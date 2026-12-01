@@ -33,7 +33,7 @@ Tooling: the environment did not initially provide Bun. Bun and optional Playwri
 3. Several frontend modules import shared analysis code from protected backend paths. Those modules were inspected, not refactored. New V2 presentation does not duplicate the extraction pipeline.
 4. Existing authentication, permissions and query clients are protected. The new live adapter uses their interfaces, rather than introducing an alternate auth/data architecture. Most canonical live mappings remain incomplete.
 5. Figma detail access stopped at a seat-level tool quota after the canonical inventory and a subset of detailed references. Figma asset URLs returned proxy HTTP 403. Missing art/glyphs were not replaced by unrelated assets.
-6. The browser-print demonstration currently produces two A4 pages. It is **not** the three canonical paginated print specimens. Server PDF generation is not implemented.
+6. The continued personal print implementation produces exactly three A4 pages, confirmed with pdfinfo. Server generation and accessible tagged PDF remain unimplemented; full visual acceptance is pending.
 7. The existing workflow validates PRs and pushes to main; it contains no deploy step. Recent GitHub deployment history shows 52 production-labelled deployments, all on main ancestry, and 41 preview-labelled deployments. Vercel is an external integration, so its current full project settings cannot be proven by repository inspection. This branch must never be merged or deployed to production as part of this assignment.
 
 ## Product-boundary decisions

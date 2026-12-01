@@ -27,7 +27,7 @@ bun run dev -- --host 0.0.0.0 --port 3000
 
 The dummy URL is not a replacement backend. The demonstration adapter makes no backend requests. Existing root authentication may attempt local session restoration; production authentication remains unchanged. Open `/frontend-v2` in development. Use `?role=representative` for the personal demonstration, `?area=index` for the inventory, and `?node=2:16` for a retrieved canonical node. All review examples are synthetic. This route returns an unavailable notice in production builds.
 
-Authenticated integration preview: `/app/v2`, protected by the same auth, onboarding, MFA and workspace-role gates as the existing application. Existing application routes retain their prior behavior. V2 currently reads the first existing call page and calls the existing Ask client; it does not substitute fixtures for unconnected live intelligence. Existing call review, settings, integrations and billing remain reachable through their established routes.
+Authenticated integration preview: `/app/v2`, protected by the same auth, onboarding, MFA and workspace-role gates as the existing application. Existing application routes retain their prior behavior. V2 paginates the existing call client and uses existing scoped Ask/history clients with preserved citations; it does not substitute fixtures for unconnected live intelligence. Existing call review, settings, integrations and billing remain reachable through their established routes.
 
 ## Build and checks
 
@@ -80,3 +80,9 @@ Dearth should replace/mock-map adapters without rebuilding presentation. Existin
 - [QA_RESULTS.md](QA_RESULTS.md): actual checks, visual comparisons and untested work.
 
 Do not merge, enable auto-merge, deploy production, run migrations or modify backend services as part of this handoff.
+
+## Continuation results and remaining work
+
+The retry recovered 78 additional detailed references (157 total; 45 still unavailable) and added shared role-specific publications/three-page personal print, advanced investigations, versioned knowledge review, the recommendation planner, call save/share/dispute drafts, retained call exploration state, existing-client call pagination, and scoped live Ask history/citations. Run `qa/continuation-checks.cjs` with the same QA environment variables as the original script for the additional journeys.
+
+Remaining frontend work: retrieve the 45 unavailable detailed references; finish exact variant composition even for retrieved frames; obtain the approved brand/architecture/dock assets; complete per-state responsive/keyboard/screen-reader/visual acceptance. Remaining integration work: map existing intelligence/report/objective/knowledge/admin clients, secured media/transcript behavior, server search, report generation/share/delivery/export, full Ask orchestration and authoritative structured-action status. Existing frontend demo writes remain local and explicitly labeled.

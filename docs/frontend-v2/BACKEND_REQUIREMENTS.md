@@ -58,7 +58,7 @@ Source verification means repository inspection only, not a deployed capability 
 
 - Required functionality: Calls, total, nextOffset; deterministic order.
 - Existing verified support: loadCoachingCallsPage verified; source pagination and hydration.
-- Missing or unverified support: V2 currently maps first page only; connect pagination and server filters.
+- Missing or unverified support: V2 maps successive existing-client pages with stable IDs; connect server search/filter semantics and verify authenticated hydration.
 - Inputs: Org, authorized rep, since, offset; proposed richer search/filter.
 - Outputs: Calls, total, nextOffset; deterministic order.
 - Business and permission rules: Rep ID derived from authenticated link; shared access checked by server.
@@ -261,3 +261,7 @@ Source verification means repository inspection only, not a deployed capability 
 - Processing/failure: preserve actual service/job state, reject unauthorized or stale writes, show recoverable errors; no demo fallback.
 - Acceptance: Each failure distinguishes retry, permission, missing evidence and uncertain write.
 - Responsible owner: Frontend + Dearth.
+
+## Frontend continuation status
+
+Existing-client call pagination and scoped Ask history/context/citation mapping are implemented and contract-tested in the isolated frontend adapter. Live authenticated acceptance, server filtering, full Ask orchestration and structured-action reconciliation remain open. Knowledge draft/review, recommendation planning, share/dispute and report delivery flows are explicitly local demonstrations or unconnected drafts, with no backend writes. Publications now share separate typed personal/team/manager snapshots and three-page personal print; production snapshot, authorized delivery/share and accessible server PDF still require existing-service integration.

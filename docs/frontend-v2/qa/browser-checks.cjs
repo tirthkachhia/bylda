@@ -166,7 +166,13 @@ fs.mkdirSync(output, { recursive: true });
   });
   await check("Same report snapshot in reader, email and print", async () => {
     await visit("reports");
-    await page.getByRole("button", { name: "Read report", exact: false }).click();
+    await page
+      .locator(".b2-archive-row")
+      .filter({
+        has: page.getByRole("heading", { name: "Weekly behavioral intelligence", exact: true }),
+      })
+      .getByRole("button", { name: "Read report", exact: false })
+      .click();
     await expect(
       page.getByRole("heading", {
         name: "Strong discovery. A different approach under hesitation.",

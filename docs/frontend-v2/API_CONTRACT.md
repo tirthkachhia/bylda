@@ -5,12 +5,12 @@
 ## Verified existing interfaces
 
 | Existing interface | Source                                                                                                                       | Contract and use                                                                                                                                                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Call collection    | `src/lib/coaching/calls.ts:loadCoachingCallsPage`                                                                            | `({organizationId, repId, since}, offset = 0) -> {calls: CoachingCall[], total:number                                                                                                                                                                                      | null, nextOffset:number | null}`. Existing PostgREST hydration includes contacts, leads, reps, transcripts and insights. Fixed 50-row page; deterministic creation/id ordering. V2 currently requests only page zero. |
+| --- | --- | --- |
+| Call collection    | `src/lib/coaching/calls.ts:loadCoachingCallsPage`                                                                            | `({organizationId, repId, since}, offset = 0) -> {calls: CoachingCall[], total:number or null, nextOffset:number or null}`. Existing PostgREST hydration includes contacts, leads, reps, transcripts and insights. Fixed 50-row page; deterministic creation/id ordering. V2 requests successive returned offsets, preserves authorization scope and deduplicates call IDs. |
 | Single call        | `src/lib/coaching/calls.ts:coachingCallQuery`                                                                                | Existing organization/call lookup with optional representative scope. Current call review and authenticated recording presentation remain available at `/app/crm/calls?callId=...`.                                                                                        |
 | Access             | `src/lib/coaching/workspace-access.ts` and `src/lib/queries.ts:coachingManagerPermissionQuery`                               | Manager permission is server-backed. Representatives must have a linked representative ID. V2 rejects missing organization/member context before its calls or Ask adapter runs. Existing auth and MFA are unchanged.                                                       |
 | Ask                | `src/lib/coaching/ask-workspace.ts:askWorkspace`                                                                             | `askWorkspace(orgId, question, QuestionScope, repId?, signal?, onText?)`. Calls existing `coaching-ask` through `invokeEdge`. Returns `{answer,citations,sources_searched}`. `QuestionScope.kind` supports workspace/calls/reports/call/report/personal, with optional ID. |
-| Ask history        | same module, `askHistoryQuery`                                                                                               | Organization + user + scope + representative-scoped history. Source comments describe source-call/MFA policies. Not yet connected to V2's live restoration UI.                                                                                                             |
+| Ask history        | same module, `askHistoryQuery`                                                                                               | Organization + user + scope + representative-scoped history. Source comments describe source-call/MFA policies. Connected to V2 live restoration; requires authenticated integration acceptance.                                                                                                             |
 | SSE reader         | same module, `readWorkspaceAnswer`                                                                                           | Accepts `text/event-stream`; parses `data:` events, rejects incomplete frames/empty responses/errors and cancels reader. The current `askWorkspace` method returns the JSON response; V2 does not claim end-to-end token streaming.                                        |
 | Behavioral events  | `src/lib/coaching/intelligence.ts:workspaceIntelligenceQuery`                                                                | Loads calls, latest analysis runs and event rows. Existing event families/eligibility/assessment versions need explicit mapping before rates populate V2.                                                                                                                  |
 | Reports            | `src/components/app/coaching/use-saved-reports.ts`, `src/lib/coaching/report-views.ts`, `src/lib/queries.ts:repReportsQuery` | Existing organization/representative-filtered stored report snapshots and reader models. V2 does not invent a replacement reporting API.                                                                                                                                   |
@@ -58,6 +58,9 @@ Authoritative declarations: `src/lib/bylda-v2/types.ts`. These are TypeScript ad
 interface FrontendService {
   readonly mode: "demo" | "live";
   load(signal?: AbortSignal): Promise<WorkspaceData>;
+  loadMoreCalls?(offset: number, signal?: AbortSignal): Promise<{conversations: Conversation[]; total: number | null; nextOffset: number | null}>;
+  restoreConversation?(scope: string, signal?: AbortSignal): Promise<AskMessage[]>;
+  checkAction(action: ActionConfirmation): Promise<ActionConfirmation>;
   ask(messages: AskMessage[], scope: string, signal?: AbortSignal): Promise<AskMessage>;
   saveObjective(
     objective: DevelopmentObjective,
@@ -84,7 +87,7 @@ Missing measurement is `null`, not `{observed:0,eligible:0}` rendered as 0%. Rep
 
 ### Filtering and pagination
 
-Preserve the current call `repId` and `since` filters and row-offset pagination. V2's demonstration search/sort/density/selection run over loaded rows. The live UI explicitly identifies this as the first loaded page. Dearth should connect server search, complete filter options and page retrieval without changing this distinction. Representative search must never broaden to private peer data.
+Preserve the current call `repId` and `since` filters and row-offset pagination. V2's demonstration search/sort/density/selection run over loaded rows. The live UI shows loaded versus total rows and supports loading successive pages. Dearth should connect server search and complete filter options without changing this distinction. Representative search must never broaden to private peer data.
 
 ### Authentication and errors
 
@@ -99,3 +102,11 @@ Source stages already include queued/transcribing/transcribed/failed and report 
 Proposed action fields: `id`, `kind`, `status`, `idempotencyKey`, `summary`, `version`. Statuses: review → executing → confirmed success, failed, or uncertain. Review must bind authorized participants, evidence, scope and object version. On network uncertainty query authoritative action status before retrying. Reuse the original idempotency key. Never mint a new key merely to retry a timed-out write.
 
 The demo adapter tests review-before-execution, idempotent replay and stale-version rejection. It is in-memory and returns `persisted:false`. `live-service.ts` currently rejects unconnected writes. Its unavailable operation is **not proof the repository lacks that backend capability**.
+
+## Continued adapter work
+
+The live adapter preserves call/report IDs in `QuestionScope`, retains each returned citation's call/run/turn/speaker/text and nullable source time, and restores history through the existing organization/user/scope/representative reader. Source links open the existing secured review route. Live retrieval still sends the latest question through the existing API; full multi-message orchestration and token streaming are not claimed.
+
+Call pagination uses returned offsets with stable-ID deduplication, cancellation and error recovery. Search and sorting operate on loaded rows, not an asserted complete server result. Recording URLs remain unavailable until the existing secured player is used. Unknown processing state remains unknown.
+
+`ActionOutcomeError` distinguishes known rejected writes from uncertain outcomes. The demo status check reconciles the same action ID/idempotency key before retry. The live status/write methods reject as unconnected; production reconciliation remains a backend integration requirement.
