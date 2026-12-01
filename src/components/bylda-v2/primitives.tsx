@@ -1,0 +1,176 @@
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useWorkspace, type Destination } from "./context";
+export function Action({
+  children,
+  onClick,
+  primary = false,
+  disabled = false,
+  type = "button",
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+  type?: "button" | "submit";
+}) {
+  return (
+    <button
+      type={type}
+      className={`b2-button ${primary ? "b2-primary" : ""}`}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+export function Go({
+  children,
+  area,
+  view,
+  id,
+}: {
+  children: ReactNode;
+  area: Destination;
+  view?: string;
+  id?: string;
+}) {
+  const { go } = useWorkspace();
+  return (
+    <button className="b2-link" onClick={() => go(area, view, id)}>
+      {children} <span aria-hidden="true">›</span>
+    </button>
+  );
+}
+export function Section({
+  title,
+  meta,
+  children,
+  action,
+}: {
+  title: string;
+  meta?: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section className="b2-section">
+      <header className="b2-section-heading">
+        <h2>{title}</h2>
+        {meta && <span className="b2-meta">{meta}</span>}
+        <span className="b2-spacer" />
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+export function Tabs({
+  items,
+  value,
+  onChange,
+  label = "Views",
+}: {
+  items: string[];
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="b2-tabs">
+      {items.map((item, i) => (
+        <button
+          key={item}
+          role="tab"
+          aria-selected={value === item}
+          tabIndex={value === item ? 0 : -1}
+          onClick={() => onChange(item)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const next = (i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+              onChange(items[next]);
+              (e.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
+            }
+          }}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Modal({
+  title,
+  description,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent className="b2-modal">
+        <DialogTitle>{title}</DialogTitle>
+        {description && <DialogDescription>{description}</DialogDescription>}
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function Empty({
+  title = "No evidence available yet",
+  children,
+  action,
+}: {
+  title?: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section className="b2-empty">
+      <h2>{title}</h2>
+      <p>
+        {children ??
+          "Connect conversations to see evidence-backed intelligence. Missing measurements are not zero."}
+      </p>
+      {action}
+    </section>
+  );
+}
+export function Notice({
+  children,
+  tone = "neutral",
+}: {
+  children: ReactNode;
+  tone?: "neutral" | "warning" | "error";
+}) {
+  return (
+    <p className={`b2-notice b2-${tone}`} role={tone === "error" ? "alert" : "status"}>
+      {children}
+    </p>
+  );
+}
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId();
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<{ id?: string }>, { id })
+    : children;
+  return (
+    <div className="b2-field">
+      <label htmlFor={id}>{label}</label>
+      {control}
+    </div>
+  );
+}

@@ -1,0 +1,230 @@
+import { useEffect, useRef, useState } from "react";
+import type { AskMessage, ActionConfirmation } from "@/lib/bylda-v2/types";
+import { useWorkspace } from "./context";
+import { Action, Field, Go, Notice } from "./primitives";
+import { Position } from "./visualizations";
+import { measure } from "@/lib/bylda-v2/fixtures";
+export function Ask({ onClose }: { onClose: () => void }) {
+  const { service, role, location, notify, personalId } = useWorkspace();
+  const scope =
+    role === "manager"
+      ? `${location.area} · Last 30 days`
+      : `personal:${personalId} · own and shared evidence`;
+  const storageKey = `bylda-v2:demo:chat:${role}:${personalId}`;
+  const [messages, setMessages] = useState<AskMessage[]>([]),
+    [draft, setDraft] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [restored, setRestored] = useState(false),
+    [scopeOpen, setScopeOpen] = useState(false);
+  const composer = useRef<HTMLInputElement>(null),
+    scroller = useRef<HTMLDivElement>(null),
+    request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    composer.current?.focus();
+    if (service.mode === "demo") {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "[]");
+        if (
+          Array.isArray(saved) &&
+          saved.every(
+            (m) =>
+              m &&
+              typeof m.content === "string" &&
+              (m.role === "user" || m.role === "assistant") &&
+              Array.isArray(m.evidenceIds),
+          )
+        )
+          setMessages(saved);
+      } catch {
+        /* Storage is optional. */
+      }
+    }
+    setRestored(true);
+    return () => request.current?.abort();
+  }, [service.mode, storageKey]);
+  useEffect(() => {
+    if (restored && service.mode === "demo")
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-50)));
+      } catch {
+        /* Storage can be disabled. */
+      }
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "instant" });
+  }, [messages, restored, service.mode, storageKey]);
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.trim() || busy) return;
+    const message: AskMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: draft.trim(),
+        scope,
+        evidenceIds: [],
+      },
+      thread = [...messages, message];
+    setMessages(thread);
+    setDraft("");
+    setBusy(true);
+    setError("");
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const response = await service.ask(thread, scope, controller.signal);
+      if (!controller.signal.aborted) setMessages((v) => [...v, response]);
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  async function execute(messageId: string, action: ActionConfirmation) {
+    setMessages((v) =>
+      v.map((m) => (m.id === messageId ? { ...m, action: { ...action, status: "executing" } } : m)),
+    );
+    try {
+      const result = await service.execute(action);
+      setMessages((v) => v.map((m) => (m.id === messageId ? { ...m, action: result.value } : m)));
+      notify(
+        result.persisted
+          ? "Action saved."
+          : "Demonstration action completed. No external change was made.",
+      );
+    } catch (e) {
+      setMessages((v) =>
+        v.map((m) => (m.id === messageId ? { ...m, action: { ...action, status: "failed" } } : m)),
+      );
+      setError(e instanceof Error ? e.message : "Action failed.");
+    }
+  }
+  return (
+    <section
+      className="b2-ask-panel"
+      aria-label="Ask Bylda conversation"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <header>
+        <h2>Ask Bylda</h2>
+        <Action onClick={onClose}>Close</Action>
+        <span className="b2-meta">{scope}</span>
+        <Action onClick={() => setScopeOpen((v) => !v)}>Change scope</Action>
+      </header>
+      {scopeOpen && (
+        <Notice>
+          {role === "manager"
+            ? "Scope follows the current workspace view."
+            : "Only your own calls and explicitly shared examples can be searched. Team evidence is excluded."}
+        </Notice>
+      )}
+      <div className="b2-ask-messages" ref={scroller} role="log" aria-live="polite">
+        {!messages.length && (
+          <div className="b2-ask-welcome">
+            <h2>What would you like to understand?</h2>
+            <p>Ask about a behavior, inspect evidence, or review a development objective.</p>
+            {[
+              "What should I practice next?",
+              "Show clarification evidence",
+              "Review a coaching objective",
+            ].map((t) => (
+              <button
+                className="b2-list-row"
+                key={t}
+                onClick={() => {
+                  setDraft(t);
+                  composer.current?.focus();
+                }}
+              >
+                {t} <span>↗</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {messages.map((message) => (
+          <article className={`b2-message b2-message-${message.role}`} key={message.id}>
+            <p className="b2-meta">{message.role === "user" ? "You" : "Bylda"}</p>
+            <p>{message.content}</p>
+            {message.snapshot && (
+              <section className="b2-snapshot">
+                <p className="b2-meta">INTELLIGENCE SNAPSHOT</p>
+                <h3>{message.snapshot.title}</h3>
+                {service.mode === "demo" && (
+                  <>
+                    <p>{role === "manager" ? "Current period" : "Your observed opportunities"}</p>
+                    <Position
+                      value={role === "manager" ? measure(8, 26) : measure(2, 6)}
+                      color="clarification"
+                    />
+                  </>
+                )}
+                <Go area="intelligence">Expand full view</Go>
+              </section>
+            )}
+            {message.evidenceIds.length > 0 && (
+              <div className="b2-actions">
+                <Go area="call" id="acme">
+                  Acme · 09:06–09:44
+                </Go>
+              </div>
+            )}
+            {message.action && (
+              <section className="b2-action-review">
+                <p className="b2-meta">ACTION · {message.action.status}</p>
+                <h3>{message.action.summary}</h3>
+                {message.action.status === "review" ? (
+                  <>
+                    <p>Review the scope and participants before confirming.</p>
+                    <Action primary onClick={() => void execute(message.id, message.action!)}>
+                      Confirm demonstration action
+                    </Action>
+                  </>
+                ) : message.action.status === "uncertain" ? (
+                  <Notice tone="warning">
+                    The server has not confirmed this action. Check its status before retrying; the
+                    same idempotency key must be used.
+                  </Notice>
+                ) : message.action.status === "failed" ? (
+                  <Notice tone="error">
+                    No success is confirmed. Return to the objective and verify its state.
+                  </Notice>
+                ) : message.action.status === "success" ? (
+                  <Notice>
+                    {service.mode === "demo"
+                      ? "Demonstration completed. No objective was assigned or monitor created."
+                      : "Saved and confirmed by the server."}
+                  </Notice>
+                ) : (
+                  <p role="status">Executing…</p>
+                )}
+              </section>
+            )}
+          </article>
+        ))}
+        {busy && <p role="status">Reading available evidence…</p>}
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+      <form className="b2-ask-composer" onSubmit={send}>
+        <input
+          ref={composer}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Ask a follow-up…"
+          aria-label="Message to Ask Bylda"
+          maxLength={4000}
+        />
+        <Action type="submit" primary disabled={busy || !draft.trim()}>
+          Send
+        </Action>
+        <small>
+          Answers use evidence you have access to.
+          {service.mode === "demo" ? " Illustrative responses; no LLM request." : ""}
+        </small>
+      </form>
+    </section>
+  );
+}
