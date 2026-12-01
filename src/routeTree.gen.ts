@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as DemoRouteImport } from './routes/demo'
+import { Route as FrontendV2RouteImport } from './routes/frontend-v2'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -57,6 +58,7 @@ import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as AppSopLibraryRouteImport } from './routes/app.sop-library'
 import { Route as AppTemplatesRouteImport } from './routes/app.templates'
 import { Route as AppTutorialsRouteImport } from './routes/app.tutorials'
+import { Route as AppV2RouteImport } from './routes/app.v2'
 import { Route as AppWorkflowTemplatesRouteImport } from './routes/app.workflow-templates'
 import { Route as AuthForgotPasswordRouteImport } from './routes/auth.forgot-password'
 import { Route as AuthInviteRouteImport } from './routes/auth.invite'
@@ -124,6 +126,11 @@ const AppRoute = AppRouteImport.update({
 const DemoRoute = DemoRouteImport.update({
   id: '/demo',
   path: '/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FrontendV2Route = FrontendV2RouteImport.update({
+  id: '/frontend-v2',
+  path: '/frontend-v2',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRoute = OnboardingRouteImport.update({
@@ -344,6 +351,11 @@ const AppTemplatesRoute = AppTemplatesRouteImport.update({
 const AppTutorialsRoute = AppTutorialsRouteImport.update({
   id: '/tutorials',
   path: '/tutorials',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppV2Route = AppV2RouteImport.update({
+  id: '/v2',
+  path: '/v2',
   getParentRoute: () => AppRoute,
 } as any)
 const AppWorkflowTemplatesRoute = AppWorkflowTemplatesRouteImport.update({
@@ -593,6 +605,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/app': typeof AppRouteWithChildren
   '/demo': typeof DemoRoute
+  '/frontend-v2': typeof FrontendV2Route
   '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/signup': typeof SignupRoute
@@ -636,6 +649,7 @@ export interface FileRoutesByFullPath {
   '/app/sop-library': typeof AppSopLibraryRoute
   '/app/templates': typeof AppTemplatesRoute
   '/app/tutorials': typeof AppTutorialsRoute
+  '/app/v2': typeof AppV2Route
   '/app/workflow-templates': typeof AppWorkflowTemplatesRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/invite': typeof AuthInviteRoute
@@ -690,6 +704,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/demo': typeof DemoRoute
+  '/frontend-v2': typeof FrontendV2Route
   '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/signup': typeof SignupRoute
@@ -733,6 +748,7 @@ export interface FileRoutesByTo {
   '/app/sop-library': typeof AppSopLibraryRoute
   '/app/templates': typeof AppTemplatesRoute
   '/app/tutorials': typeof AppTutorialsRoute
+  '/app/v2': typeof AppV2Route
   '/app/workflow-templates': typeof AppWorkflowTemplatesRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/invite': typeof AuthInviteRoute
@@ -789,6 +805,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/app': typeof AppRouteWithChildren
   '/demo': typeof DemoRoute
+  '/frontend-v2': typeof FrontendV2Route
   '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/signup': typeof SignupRoute
@@ -832,6 +849,7 @@ export interface FileRoutesById {
   '/app/sop-library': typeof AppSopLibraryRoute
   '/app/templates': typeof AppTemplatesRoute
   '/app/tutorials': typeof AppTutorialsRoute
+  '/app/v2': typeof AppV2Route
   '/app/workflow-templates': typeof AppWorkflowTemplatesRoute
   '/auth/forgot-password': typeof AuthForgotPasswordRoute
   '/auth/invite': typeof AuthInviteRoute
@@ -889,6 +907,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/app'
     | '/demo'
+    | '/frontend-v2'
     | '/onboarding'
     | '/pricing'
     | '/signup'
@@ -932,6 +951,7 @@ export interface FileRouteTypes {
     | '/app/sop-library'
     | '/app/templates'
     | '/app/tutorials'
+    | '/app/v2'
     | '/app/workflow-templates'
     | '/auth/forgot-password'
     | '/auth/invite'
@@ -986,6 +1006,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/demo'
+    | '/frontend-v2'
     | '/onboarding'
     | '/pricing'
     | '/signup'
@@ -1029,6 +1050,7 @@ export interface FileRouteTypes {
     | '/app/sop-library'
     | '/app/templates'
     | '/app/tutorials'
+    | '/app/v2'
     | '/app/workflow-templates'
     | '/auth/forgot-password'
     | '/auth/invite'
@@ -1084,6 +1106,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/app'
     | '/demo'
+    | '/frontend-v2'
     | '/onboarding'
     | '/pricing'
     | '/signup'
@@ -1127,6 +1150,7 @@ export interface FileRouteTypes {
     | '/app/sop-library'
     | '/app/templates'
     | '/app/tutorials'
+    | '/app/v2'
     | '/app/workflow-templates'
     | '/auth/forgot-password'
     | '/auth/invite'
@@ -1183,6 +1207,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AppRoute: typeof AppRouteWithChildren
   DemoRoute: typeof DemoRoute
+  FrontendV2Route: typeof FrontendV2Route
   OnboardingRoute: typeof OnboardingRoute
   PricingRoute: typeof PricingRoute
   SignupRoute: typeof SignupRoute
@@ -1226,6 +1251,13 @@ declare module '@tanstack/react-router' {
       path: '/demo'
       fullPath: '/demo'
       preLoaderRoute: typeof DemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/frontend-v2': {
+      id: '/frontend-v2'
+      path: '/frontend-v2'
+      fullPath: '/frontend-v2'
+      preLoaderRoute: typeof FrontendV2RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -1534,6 +1566,13 @@ declare module '@tanstack/react-router' {
       path: '/tutorials'
       fullPath: '/app/tutorials'
       preLoaderRoute: typeof AppTutorialsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/v2': {
+      id: '/app/v2'
+      path: '/v2'
+      fullPath: '/app/v2'
+      preLoaderRoute: typeof AppV2RouteImport
       parentRoute: typeof AppRoute
     }
     '/app/workflow-templates': {
@@ -1972,6 +2011,7 @@ interface AppRouteChildren {
   AppSopLibraryRoute: typeof AppSopLibraryRoute
   AppTemplatesRoute: typeof AppTemplatesRoute
   AppTutorialsRoute: typeof AppTutorialsRoute
+  AppV2Route: typeof AppV2Route
   AppWorkflowTemplatesRoute: typeof AppWorkflowTemplatesRoute
   AppIndexRoute: typeof AppIndexRoute
   AppByldaClientsRoute: typeof AppByldaClientsRoute
@@ -2046,6 +2086,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSopLibraryRoute: AppSopLibraryRoute,
   AppTemplatesRoute: AppTemplatesRoute,
   AppTutorialsRoute: AppTutorialsRoute,
+  AppV2Route: AppV2Route,
   AppWorkflowTemplatesRoute: AppWorkflowTemplatesRoute,
   AppIndexRoute: AppIndexRoute,
   AppByldaClientsRoute: AppByldaClientsRoute,
@@ -2086,6 +2127,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AppRoute: AppRouteWithChildren,
   DemoRoute: DemoRoute,
+  FrontendV2Route: FrontendV2Route,
   OnboardingRoute: OnboardingRoute,
   PricingRoute: PricingRoute,
   SignupRoute: SignupRoute,

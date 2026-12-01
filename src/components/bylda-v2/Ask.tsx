@@ -1,0 +1,346 @@
+import { askSpecimen } from "@/lib/bylda-v2/ask-specimens";
+import { useEffect, useRef, useState } from "react";
+import type { AskMessage, ActionConfirmation } from "@/lib/bylda-v2/types";
+import { useWorkspace } from "./context";
+import { Action, Field, Go, Notice } from "./primitives";
+import { contextScope } from "@/lib/bylda-v2/ask-scope";
+import { ActionOutcomeError } from "@/lib/bylda-v2/action-error";
+import { time } from "@/lib/bylda-v2/format";
+import { FingerprintView, EvidenceTimeline, Position } from "./visualizations";
+import { measure } from "@/lib/bylda-v2/fixtures";
+export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: string }) {
+  const { service, role, location, notify, personalId, data } = useWorkspace();
+  const [scope, setScope] = useState(() =>
+    contextScope(role, personalId, location.area, location.id),
+  );
+  const storageKey = `bylda-v2:demo:chat:${role}:${personalId}`;
+  const [messages, setMessages] = useState<AskMessage[]>([]),
+    [draft, setDraft] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [restored, setRestored] = useState(false),
+    [scopeOpen, setScopeOpen] = useState(false);
+  const composer = useRef<HTMLInputElement>(null),
+    scroller = useRef<HTMLDivElement>(null),
+    request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setBusy(false);
+    setError("");
+    setMessages([]);
+    setRestored(false);
+    composer.current?.focus();
+    if (service.mode === "demo") {
+      try {
+        const saved = scenario
+          ? askSpecimen(scenario, scope, role)
+          : JSON.parse(sessionStorage.getItem(storageKey) ?? "[]");
+        if (
+          Array.isArray(saved) &&
+          saved.every(
+            (m) =>
+              m &&
+              typeof m.content === "string" &&
+              (m.role === "user" || m.role === "assistant") &&
+              Array.isArray(m.evidenceIds),
+          )
+        ) {
+          setMessages(saved);
+          if (saved.at(-1)?.scope) setScope(saved.at(-1).scope);
+        }
+      } catch {
+        /* Storage is optional. */
+      }
+    }
+    if (service.mode === "live" && service.restoreConversation) {
+      const controller = new AbortController();
+      void service
+        .restoreConversation(scope, controller.signal)
+        .then((history) => {
+          if (!controller.signal.aborted) setMessages(history);
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted)
+            setError(
+              error instanceof Error ? error.message : "Conversation history could not load.",
+            );
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setRestored(true);
+        });
+      return () => {
+        controller.abort();
+        request.current?.abort();
+      };
+    }
+    setRestored(true);
+    return () => request.current?.abort();
+    // Scope changes keep this conversation; history is restored once per identity/service.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [service, storageKey]);
+  useEffect(() => {
+    if (restored && service.mode === "demo")
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-50)));
+      } catch {
+        /* Storage can be disabled. */
+      }
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "instant" });
+  }, [messages, restored, service.mode, storageKey]);
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.trim() || busy) return;
+    const message: AskMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: draft.trim(),
+        scope,
+        evidenceIds: [],
+      },
+      thread = [...messages, message];
+    setMessages(thread);
+    setDraft("");
+    setBusy(true);
+    setError("");
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const response = await service.ask(thread, scope, controller.signal);
+      if (!controller.signal.aborted) setMessages((v) => [...v, response]);
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  async function execute(messageId: string, action: ActionConfirmation) {
+    setMessages((v) =>
+      v.map((m) => (m.id === messageId ? { ...m, action: { ...action, status: "executing" } } : m)),
+    );
+    try {
+      const result = await service.execute(action);
+      setMessages((v) => v.map((m) => (m.id === messageId ? { ...m, action: result.value } : m)));
+      notify(
+        result.persisted
+          ? "Action saved."
+          : "Demonstration action completed. No external change was made.",
+      );
+    } catch (e) {
+      setMessages((v) =>
+        v.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                action: {
+                  ...action,
+                  status: e instanceof ActionOutcomeError ? e.outcome : "uncertain",
+                },
+              }
+            : m,
+        ),
+      );
+      setError(e instanceof Error ? e.message : "Action failed.");
+    }
+  }
+  return (
+    <section
+      className="b2-ask-panel"
+      aria-label="Ask Bylda conversation"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <header>
+        <h2>Ask Bylda</h2>
+        <Action onClick={onClose}>Close</Action>
+        <span className="b2-meta">{scope}</span>
+        <Action onClick={() => setScopeOpen((v) => !v)}>Change scope</Action>
+      </header>
+      {scopeOpen && (
+        <div className="b2-ask-scope">
+          <Action
+            onClick={() => {
+              setScope(contextScope(role, personalId, location.area, location.id));
+              setScopeOpen(false);
+            }}
+          >
+            Current view
+          </Action>
+          <Action
+            onClick={() => {
+              setScope(`personal:${personalId} · own and shared evidence`);
+              setScopeOpen(false);
+            }}
+          >
+            My conversations
+          </Action>
+          {role === "manager" && (
+            <Action
+              onClick={() => {
+                setScope("workspace · Last 30 days");
+                setScopeOpen(false);
+              }}
+            >
+              Team workspace
+            </Action>
+          )}
+        </div>
+      )}
+      <div className="b2-ask-messages" ref={scroller} role="log" aria-live="polite">
+        {!messages.length && (
+          <div className="b2-ask-welcome">
+            <h2>What would you like to understand?</h2>
+            <p>Ask about a behavior, inspect evidence, or review a development objective.</p>
+            {[
+              "What should I practice next?",
+              "Show clarification evidence",
+              "Review a coaching objective",
+            ].map((t) => (
+              <button
+                className="b2-list-row"
+                key={t}
+                onClick={() => {
+                  setDraft(t);
+                  composer.current?.focus();
+                }}
+              >
+                {t} <span>↗</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {messages.map((message) => (
+          <article className={`b2-message b2-message-${message.role}`} key={message.id}>
+            <p className="b2-meta">{message.role === "user" ? "You" : "Bylda"}</p>
+            <p>{message.content}</p>
+            {message.snapshot && (
+              <section className="b2-snapshot">
+                <p className="b2-meta">INTELLIGENCE SNAPSHOT</p>
+                <h3>{message.snapshot.title}</h3>
+                {service.mode === "demo" &&
+                  (message.snapshot.kind === "fingerprint" ? (
+                    data.people[0] && <FingerprintView values={data.people[0].fingerprint} />
+                  ) : message.snapshot.kind === "timeline" ? (
+                    <EvidenceTimeline
+                      evidence={data.conversations.find((c) => c.id === "acme")?.evidence ?? []}
+                    />
+                  ) : message.snapshot.kind === "report" ? (
+                    <>
+                      <p className="b2-editorial">
+                        {data.reports.find((r) => r.id === message.snapshot?.id)?.headline ??
+                          "Snapshot unavailable"}
+                      </p>
+                      <Go area="report" id={message.snapshot.id}>
+                        Read publication
+                      </Go>
+                    </>
+                  ) : (
+                    <>
+                      <p>{role === "manager" ? "Current period" : "Your observed opportunities"}</p>
+                      <Position
+                        value={role === "manager" ? measure(8, 26) : measure(2, 6)}
+                        color="clarification"
+                      />
+                    </>
+                  ))}
+                <Go area="intelligence">Expand full view</Go>
+              </section>
+            )}
+            {message.sources?.map((source) => (
+              <a
+                key={source.id}
+                className="b2-evidence-reference"
+                href={`/app/crm/calls?${new URLSearchParams({ callId: source.conversationId, runId: source.runId, turnId: String(source.turnId), ...(source.seconds !== null ? { at: String(source.seconds) } : {}) })}`}
+              >
+                <span className="b2-count">{time(source.seconds)}</span> {source.speaker}:{" "}
+                {source.text}
+              </a>
+            ))}
+            {service.mode === "demo" && message.evidenceIds.length > 0 && (
+              <div className="b2-actions">
+                <Go area="call" id="acme">
+                  Acme · 09:06–09:44
+                </Go>
+              </div>
+            )}
+            {message.action && (
+              <section className="b2-action-review">
+                <p className="b2-meta">ACTION · {message.action.status}</p>
+                <h3>{message.action.summary}</h3>
+                {message.action.status === "review" ? (
+                  <>
+                    <p>Review the scope and participants before confirming.</p>
+                    <Action primary onClick={() => void execute(message.id, message.action!)}>
+                      {service.mode === "demo" ? "Confirm demonstration action" : "Confirm action"}
+                    </Action>
+                  </>
+                ) : message.action.status === "uncertain" ? (
+                  <Notice tone="warning">
+                    The server has not confirmed this action. Check its status before retrying; the
+                    same idempotency key must be used.
+                    <Action
+                      onClick={() => {
+                        const action = message.action!;
+                        if (!service.checkAction) return;
+                        void service
+                          .checkAction(action)
+                          .then((result) =>
+                            setMessages((v) =>
+                              v.map((m) => (m.id === message.id ? { ...m, action: result } : m)),
+                            ),
+                          )
+                          .catch((e) =>
+                            setError(
+                              e instanceof Error
+                                ? e.message
+                                : "The action status is still unknown.",
+                            ),
+                          );
+                      }}
+                    >
+                      Check status
+                    </Action>
+                  </Notice>
+                ) : message.action.status === "failed" ? (
+                  <Notice tone="error">
+                    No success is confirmed. Return to the objective and verify its state.
+                  </Notice>
+                ) : message.action.status === "success" ? (
+                  <Notice>
+                    {service.mode === "demo"
+                      ? "Demonstration completed. No objective was assigned or monitor created."
+                      : "Saved and confirmed by the server."}
+                  </Notice>
+                ) : (
+                  <p role="status">Executing…</p>
+                )}
+              </section>
+            )}
+          </article>
+        ))}
+        {busy && <p role="status">Reading available evidence…</p>}
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+      <form className="b2-ask-composer" onSubmit={send}>
+        <input
+          ref={composer}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Ask a follow-up…"
+          aria-label="Message to Ask Bylda"
+          maxLength={4000}
+        />
+        <Action type="submit" primary disabled={busy || !restored || !draft.trim()}>
+          Send
+        </Action>
+        <small>
+          Answers use evidence you have access to.
+          {service.mode === "demo" ? " Illustrative responses; no LLM request." : ""}
+        </small>
+      </form>
+    </section>
+  );
+}

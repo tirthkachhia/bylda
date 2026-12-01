@@ -79,6 +79,8 @@ function AppLayout() {
   useEffect(() => {
     saveLastAppPath(path);
   }, [path]);
+  // V2 supplies its own presentation shell inside the same existing auth/MFA gates.
+  if (path === "/app/v2") return <Outlet />;
   return (
     <LiveWorkspaceShell>
       <Outlet />
