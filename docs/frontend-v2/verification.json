@@ -18,7 +18,9 @@
     "docs/frontend-v2/canonical-screen-inventory.json",
     "docs/frontend-v2/qa/browser-checks.cjs",
     "docs/frontend-v2/qa/continuation-checks.cjs",
+    "docs/frontend-v2/qa/final-reference-checks.cjs",
     "docs/frontend-v2/verification.json",
+    "src/components/bylda-v2/AdminReview.tsx",
     "src/components/bylda-v2/Administration.tsx",
     "src/components/bylda-v2/Ask.tsx",
     "src/components/bylda-v2/ByldaWorkspace.tsx",
@@ -26,17 +28,21 @@
     "src/components/bylda-v2/Calls.tsx",
     "src/components/bylda-v2/Development.tsx",
     "src/components/bylda-v2/DevelopmentPlanning.tsx",
+    "src/components/bylda-v2/DevelopmentReview.tsx",
     "src/components/bylda-v2/Entry.tsx",
     "src/components/bylda-v2/Home.tsx",
     "src/components/bylda-v2/Intelligence.tsx",
     "src/components/bylda-v2/Investigations.tsx",
+    "src/components/bylda-v2/KnowledgeCollections.tsx",
     "src/components/bylda-v2/KnowledgeWorkflow.tsx",
     "src/components/bylda-v2/Publication.tsx",
+    "src/components/bylda-v2/RecoveryStates.tsx",
     "src/components/bylda-v2/Reports.tsx",
     "src/components/bylda-v2/context.tsx",
     "src/components/bylda-v2/primitives.tsx",
     "src/components/bylda-v2/visualizations.tsx",
     "src/lib/bylda-v2/action-error.ts",
+    "src/lib/bylda-v2/admin-fixtures.ts",
     "src/lib/bylda-v2/ask-scope.ts",
     "src/lib/bylda-v2/ask-specimens.ts",
     "src/lib/bylda-v2/continuation.test.ts",
@@ -51,6 +57,7 @@
     "src/lib/bylda-v2/live-service.ts",
     "src/lib/bylda-v2/objectives.ts",
     "src/lib/bylda-v2/report-fixtures.ts",
+    "src/lib/bylda-v2/review-fixtures.ts",
     "src/lib/bylda-v2/types.ts",
     "src/routeTree.gen.ts",
     "src/routes/app.tsx",
@@ -67,26 +74,28 @@
   "typecheck": "passed",
   "vitest": {
     "files": 82,
-    "tests": 584,
+    "tests": 585,
     "passed": true
   },
-  "new_tests": 25,
+  "new_tests": 26,
   "lint": {
     "errors": 0,
     "existing_warnings": 10,
     "new_frontend_warnings": 0
   },
   "browser_checks": {
-    "passed": 27,
-    "total": 27,
+    "passed": 42,
+    "total": 42,
     "original_journeys": 14,
-    "continuation_journeys": 13
+    "continuation_journeys": 13,
+    "final_reference_journeys": 15,
+    "recovered_routes_mobile_sweep": 45
   },
   "coverage": {
     "canonical": 202,
-    "detailed_references": 157,
-    "newly_recovered_references": 78,
-    "blocked_references": 45,
+    "detailed_references": 202,
+    "newly_recovered_references_latest_pass": 45,
+    "blocked_references": 0,
     "complete_visual_acceptance": false
   },
   "personal_print": {
@@ -99,5 +108,9 @@
     "demo_unavailable": true,
     "fixture_workspace_rendered": false
   },
-  "continuation": "Recovered designs, advanced frontend flows and existing-client pagination/scoped Ask mapping; authenticated integration acceptance remains open."
+  "continuation": "All canonical references retrieved; new administration, recovery, separate coaching review and knowledge collections. Approved assets and exact visual/accessibility/production acceptance remain open.",
+  "targeted_follow_up_validation": {
+    "passed": 1,
+    "total": 1
+  }
 }

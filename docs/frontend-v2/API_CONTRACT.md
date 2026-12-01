@@ -110,3 +110,7 @@ The live adapter preserves call/report IDs in `QuestionScope`, retains each retu
 Call pagination uses returned offsets with stable-ID deduplication, cancellation and error recovery. Search and sorting operate on loaded rows, not an asserted complete server result. Recording URLs remain unavailable until the existing secured player is used. Unknown processing state remains unknown.
 
 `ActionOutcomeError` distinguishes known rejected writes from uncertain outcomes. The demo status check reconciles the same action ID/idempotency key before retry. The live status/write methods reject as unconnected; production reconciliation remains a backend integration requirement.
+
+### Demo-only administration and review state
+
+`WorkspaceData.administration`, `reviewQueueExclusions`, and objectives marked `illustrativeReview` are isolated frontend specimens. They are not new backend tables, endpoints or authorization claims. Representative fixtures omit administration and separate manager review examples; live loading never substitutes them. Proposed member roles only affect the local specimen. Review-list exclusion leaves the conversation and its measurement evidence intact.

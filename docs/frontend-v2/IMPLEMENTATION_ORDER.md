@@ -1,6 +1,6 @@
 # Backend integration order for Dearth
 
-This is integration sequencing, not a declaration of frontend design completion. Restore Figma detail/asset access and finish all canonical variants independently of this sequence.
+This is integration sequencing, not a declaration of frontend design completion. Obtain approved static assets and finish all canonical variants independently of this sequence.
 
 1. **P0 — access, ingestion and evidence.** Keep existing Supabase auth/MFA and organization/representative gates. Reuse existing call importer, job status, playback, transcript, behavior-run/event and source-navigation clients. Map eligible denominators and evidence references. Verify the V2 pagination adapter and connect server search. Validate representative own/shared visibility and post-call feedback against actual authorized test data.
 2. **P1 — manager intelligence and publications.** Reuse workspace intelligence, feedback exclusions and stored report queries. Confirm versioned cohort comparisons and reporting periods. Map immutable report snapshots into archive/reader/email/print. Connect existing report scheduling/delivery capabilities before proposing new services.

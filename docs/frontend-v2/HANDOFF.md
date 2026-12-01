@@ -1,6 +1,6 @@
 # Bylda V2 frontend handoff
 
-**This branch is incomplete and must not be treated as the completed 202-view frontend or merged/deployed as a production replacement.** It contains an interactive frontend implementation pass and an explicit integration blueprint. Figma's seat-level MCP tool limit blocked the remaining detailed designs; exact asset downloads were rejected by the environment proxy. See [SCREEN_COVERAGE.md](SCREEN_COVERAGE.md), [QA_RESULTS.md](QA_RESULTS.md), and [INTEGRATION_CHECKLIST.md](INTEGRATION_CHECKLIST.md).
+**This branch is incomplete and must not be treated as the completed 202-view frontend or merged/deployed as a production replacement.** It contains an interactive frontend implementation pass and an explicit integration blueprint. All 202 detailed design references are now available. Exact asset downloads remain rejected by the environment proxy; exact variants, visual/accessibility acceptance and production integrations remain incomplete. See [SCREEN_COVERAGE.md](SCREEN_COVERAGE.md), [QA_RESULTS.md](QA_RESULTS.md), and [INTEGRATION_CHECKLIST.md](INTEGRATION_CHECKLIST.md).
 
 - Repository: https://github.com/tirthkachhia/bylda
 - Branch: `feature/bylda-frontend-v2`
@@ -61,7 +61,7 @@ Set `BYLDA_CHROMIUM` if Chromium is elsewhere. These checks cover demonstrated f
 - `demo-service.ts`: per-instance memory, explicit `persisted:false`; demonstration chat restoration is role-scoped session storage.
 - `live-service.ts`: compatibility wrapper over existing call and Ask clients; unconnected writes reject.
 - `objectives.ts`: denominator, comparability and versioned objective state rules.
-- `coverage.ts`: every canonical Figma view, detailed-reference availability, partial/blocked status and component family.
+- `coverage.ts`: every canonical Figma view, detailed-reference availability, partial implementation status and component family.
 - Two new route files and generated route registration. The sole existing layout edit selects the V2 presentation shell after the original gates.
 
 Dearth should replace/mock-map adapters without rebuilding presentation. Existing backend semantics must remain authoritative. Use the verified existing queries before proposing new data models or endpoints. The current broad `load()` interface is a frontend scaffold; production integration should preserve independent query pagination/error/cache boundaries.
@@ -83,6 +83,18 @@ Do not merge, enable auto-merge, deploy production, run migrations or modify bac
 
 ## Continuation results and remaining work
 
-The retry recovered 78 additional detailed references (157 total; 45 still unavailable) and added shared role-specific publications/three-page personal print, advanced investigations, versioned knowledge review, the recommendation planner, call save/share/dispute drafts, retained call exploration state, existing-client call pagination, and scoped live Ask history/citations. Run `qa/continuation-checks.cjs` with the same QA environment variables as the original script for the additional journeys.
+The earlier retry recovered 78 additional detailed references (157 total at that point) and added shared role-specific publications/three-page personal print, advanced investigations, versioned knowledge review, the recommendation planner, call save/share/dispute drafts, retained call exploration state, existing-client call pagination, and scoped live Ask history/citations. Run `qa/continuation-checks.cjs` with the same QA environment variables as the original script for the additional journeys.
 
-Remaining frontend work: retrieve the 45 unavailable detailed references; finish exact variant composition even for retrieved frames; obtain the approved brand/architecture/dock assets; complete per-state responsive/keyboard/screen-reader/visual acceptance. Remaining integration work: map existing intelligence/report/objective/knowledge/admin clients, secured media/transcript behavior, server search, report generation/share/delivery/export, full Ask orchestration and authoritative structured-action status. Existing frontend demo writes remain local and explicitly labeled.
+The latest pass retrieved the last 45 references, so all 202 now have detailed context. Remaining frontend work: finish exact variant composition even for retrieved frames; obtain the approved brand/architecture/dock assets; complete per-state responsive/keyboard/screen-reader/visual acceptance. Remaining integration work: map existing intelligence/report/objective/knowledge/admin clients, secured media/transcript behavior, server search, report generation/share/delivery/export, full Ask orchestration and authoritative structured-action status. Existing frontend demo writes remain local and explicitly labeled.
+
+## Final-reference continuation
+
+All 202 canonical views now have detailed code and screenshot references. `AdminReview.tsx` adds the canonical team/access/role review, source permission/disconnect, notification, account/security, retention/deletion, workspaces, audit and billing presentations. Administration data is explicitly illustrative and absent from representative/live adapters. Local role drafts never grant application permissions. Unconfirmed pricing remains placeholders, and credential/provider changes route through the existing secured application.
+
+`RecoveryStates.tsx` adds the canonical loading/processing, source/transcript gaps, contradictory evidence, changed definitions, missing outcomes, stale data, disabled actions, confirmation, undo, retry, dispute and source-health contexts. Loading skeletons offer a retry specimen after ten seconds; real jobs are never timer-advanced. Review-list undo changes membership, not the conversation or its measurements. Dispute review preserves original readings and does not silently recalculate immutable reports.
+
+`DevelopmentReview.tsx` adds the separate Jordan 2/9 → 7/11 comparison and Priya 2/5 → 6/6 → 2/4 follow-up example. Completing the separate Jordan example never completes the existing 12-of-20 objective. Reopening reviews a later window and larger sample target while preserving objective identity/version. Priya's absolute source dates are unspecified; only the supplied relative periods are shown. Reminder drafts do not schedule a real reminder.
+
+`KnowledgeCollections.tsx` adds the supplied methodology and approved-example collections. Library edit/history/review links now open the versioned workflow. Separate design quotations have no linked recordings, and representatives do not see the example still in review.
+
+Run `qa/final-reference-checks.cjs` with the same QA environment as the other browser suites for the final journeys and 45-route mobile sweep. Exact assets still fail normal `curl -L` download with proxy HTTP 403. No screenshot, alternate image or hand-drawn icon substitutes for a missing asset.

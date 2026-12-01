@@ -133,28 +133,69 @@ export function ByldaWorkspace({
   }, []);
   const area = effectiveLocation.area,
     entry = area === "access" || area === "onboarding",
+    stateDestination: Destination | null =
+      area !== "states"
+        ? null
+        : ["empty", "first-use", "limited", "developing", "skeleton", "stale", "success"].includes(
+              effectiveLocation.view ?? "",
+            )
+          ? "home"
+          : [
+                "loading",
+                "processing",
+                "no-results",
+                "error",
+                "source",
+                "transcript",
+                "outcome",
+                "disabled",
+                "undo",
+                "disputed",
+              ].includes(effectiveLocation.view ?? "")
+            ? "calls"
+            : ["conflicting", "periods", "permission", "retry"].includes(
+                  effectiveLocation.view ?? "",
+                )
+              ? "intelligence"
+              : effectiveLocation.view === "confirmation"
+                ? "reports"
+                : null,
     active: Destination | null =
-      area === "call"
-        ? "calls"
-        : area === "report"
-          ? "reports"
-          : ["people", "prospects", "knowledge", "development"].includes(area)
-            ? "intelligence"
-            : primaryDestinations.some(([key]) => key === area)
-              ? area
-              : null;
+      area === "states"
+        ? stateDestination
+        : area === "call"
+          ? "calls"
+          : area === "report"
+            ? "reports"
+            : ["people", "prospects", "knowledge", "development"].includes(area)
+              ? "intelligence"
+              : primaryDestinations.some(([key]) => key === area)
+                ? area
+                : null;
   const title =
-    area === "home"
-      ? role === "manager"
-        ? "Team intelligence"
-        : "My intelligence"
-      : area === "call"
-        ? "Calls"
-        : area === "report"
-          ? "Reports"
-          : ["people", "prospects", "knowledge"].includes(area)
-            ? "Intelligence"
-            : area.charAt(0).toUpperCase() + area.slice(1);
+    area === "admin"
+      ? "Settings"
+      : area === "states"
+        ? stateDestination === "home"
+          ? "Team intelligence"
+          : stateDestination === "calls"
+            ? "Calls"
+            : stateDestination === "reports"
+              ? "Reports"
+              : stateDestination === "intelligence"
+                ? "Intelligence"
+                : "Settings"
+        : area === "home"
+          ? role === "manager"
+            ? "Team intelligence"
+            : "My intelligence"
+          : area === "call"
+            ? "Calls"
+            : area === "report"
+              ? "Reports"
+              : ["people", "prospects", "knowledge"].includes(area)
+                ? "Intelligence"
+                : area.charAt(0).toUpperCase() + area.slice(1);
   const Page =
     {
       home: Home,
@@ -212,14 +253,24 @@ export function ByldaWorkspace({
                 <strong>{title}</strong>
                 <span className="b2-meta b2-context-meta">
                   {service.mode === "demo"
-                    ? role === "manager"
-                      ? "142 analyzed conversations · 8 representatives"
-                      : "Jordan Richards · 24 analyzed conversations"
+                    ? area === "admin"
+                      ? "Northline · illustrative organization"
+                      : area === "development" || area === "knowledge"
+                        ? "Northline · illustrative workspace"
+                        : area === "states"
+                          ? "Illustrative review specimen"
+                          : area === "call"
+                            ? (data.conversations.find((c) => c.id === effectiveLocation.id)
+                                ?.representative ?? "Authorized conversation")
+                            : area === "report"
+                              ? (data.reports.find((r) => r.id === effectiveLocation.id)?.period
+                                  .label ?? "Dated publication")
+                              : role === "manager"
+                                ? "142 analyzed conversations · 8 representatives"
+                                : "Jordan Richards · 24 analyzed conversations"
                     : "Existing workspace · integration preview"}
                 </span>
                 <span className="b2-spacer" />
-                {role === "manager" && <Go area="development">Recommendations</Go>}
-                <Go area="reports">Reports</Go>
                 <button
                   className="b2-notification-trigger"
                   aria-label="Notifications"
@@ -373,8 +424,8 @@ function ViewIndex() {
     <>
       <h1>Canonical product coverage</h1>
       <Notice>
-        202 canonical views. Detailed inspection is incomplete because Figma returned a seat-level
-        tool-call limit. Component presence is not visual or functional acceptance.
+        Detailed references were retrieved for all 202 canonical views. Approved static assets
+        remain unavailable. Component presence is not visual or functional acceptance.
       </Notice>
       <div className="b2-toolbar">
         <input

@@ -4,11 +4,11 @@
 
 ## Automated checks
 
-Baseline before implementation: build and TypeScript passed; Vitest 559 tests in 79 files passed; ESLint zero errors and 10 existing warnings. Final checks: **production build passed; frontend rebuild after the final identity-state correction passed; TypeScript passed; 584 tests in 82 files passed; ESLint zero errors and the same 10 pre-existing warnings. Changed V2 frontend files have zero lint errors or warnings.** The full run includes all 25 adapter/domain tests.
+Baseline before implementation: build and TypeScript passed; Vitest 559 tests in 79 files passed; ESLint zero errors and 10 existing warnings. Final checks: **production build passed; frontend rebuild after the final completion-guard correction passed; TypeScript passed; 585 tests in 82 files passed; ESLint zero errors and the same 10 pre-existing warnings. Changed V2 frontend files have zero lint errors or warnings.** The full run includes all 26 adapter/domain tests.
 
 A local production-build HTTP check returned 200 for `/frontend-v2`, rendered “Development preview unavailable”, and did not contain the demonstration banner. This confirms the dev-only route guard in the built application.
 
-The adapter/domain suites have 25 passing tests covering measured-zero versus unavailable counts, invalid denominators, overlapping periods, insufficient objective samples, stable objective identity/version, representative-only data and Ask, optimistic version conflicts, reviewed/idempotent actions, cancellation, detached report snapshots, fail-closed live access, existing scoped call/Ask signatures, failed live loads and rejected unconnected writes.
+The adapter/domain suites have 26 passing tests covering measured-zero versus unavailable counts, invalid denominators, overlapping periods, insufficient objective samples, stable objective identity/version, representative-only data and Ask, optimistic version conflicts, reviewed/idempotent actions, cancellation, detached report snapshots, fail-closed live access, existing scoped call/Ask signatures, failed live loads and rejected unconnected writes.
 
 The full repository Vitest run includes existing worker/schema tests against their isolated safe test services. No production service or database was migrated or written.
 
@@ -53,7 +53,7 @@ Verified native label association, native required/email/password validation, ta
 
 ## Completion blockers
 
-Detailed references for 45 canonical views remain unavailable after recovering 78 more references on retry; requests hit the connected Figma MCP seat limit. Figma asset URLs received HTTP 403 from the execution environment proxy. Normal retries used the connected Figma tools and freshly returned asset URLs; the seat limit recurred and asset requests still returned HTTP 403. No alternate source bypass was used. Missing designs/assets and unconnected canonical adapters prevent declaring the complete assignment done.
+All 202 canonical detailed code/screenshot references are now retrieved; the previous 45-view seat-limit blocker is resolved. A normal download retry using a freshly returned Figma asset URL still failed with proxy HTTP 403. No alternate source bypass was used. Missing approved assets, partial exact compositions, incomplete per-state visual/accessibility acceptance and unconnected production adapters prevent declaring the complete assignment done.
 
 ## Continuation checks
 
@@ -64,3 +64,15 @@ The continued adapter/domain tests additionally cover report audience/period sep
 The initial continuation run found test locator ambiguity (duplicate visible headings and nested cell text); selectors were scoped to the intended publication/toolbar/cell. The complete suite was rerun after those corrections. No application failure was hidden by a fixture fallback.
 
 The live workspace now remounts on organization, user, representative or manager-scope changes so prior workspace state cannot render under a changed identity. This is a frontend state boundary; the existing auth/MFA/authorization checks remain unchanged. TypeScript and the production build were rerun after this adjustment.
+
+## Final-reference checks
+
+`qa/final-reference-checks.cjs` adds 15 checks: administration keyboard focus; local reviewed member access; source permissions/missing outcomes without provider authorization; exact deletion phrase without deleting a call; audit filtering; separate coaching completion without changing the 12-of-20 objective; identity-preserving follow-up reopening with a reviewed new window; methodology and approved-example access; ten-second skeleton recovery; contradictory evidence and incompatible definitions; retry without replay; review-list undo without deleting evidence; local send/dispute review; mobile reachability/no-document-overflow for all 45 recovered routes; no uncaught browser errors.
+
+The prior 14-journey and 13-continuation suites are rerun with the new implementation. The final combined browser count is 42 checks. These are fixture-backed interaction and reachability checks, not full acceptance of all 202 exact compositions. The final source audit and full TypeScript/Vitest/build/lint records are reflected in `verification.json`.
+
+Compared the new desktop Team presentation with `7:2942`: the supplied members, statuses, table/actions and vertical navigation are present. The context header now shows the illustrative organization instead of team call counts. Architectural/brand/dock assets remain absent and table/spacing density differs; visual acceptance is not claimed. All recovered mobile routes stay within document width, with wide tables internally scrollable. System reduced motion is used for deterministic checks; no screen-reader or tagged-PDF acceptance is claimed.
+
+The first cold original-suite visit timed out at its implicit 5-second readiness assertion while the dev server compiled new modules under parallel QA. The readiness wait now explicitly allows 30 seconds, matching the other scripts, and the original suite was rerun in full. Other interaction assertions remain unchanged.
+
+A final domain review found that dispute → review could previously bypass the sample requirement at completion. Completion now independently requires a valid follow-up sample that meets the planned target, even after dispute review. A new regression exercises the real 12-of-20 example through that path and rejects missing/invalid completion samples. The complete repository suite was rerun after the correction. An additional targeted browser rerun verified that an invalid follow-up target reports its error inside the active review dialog before a valid window can be saved.

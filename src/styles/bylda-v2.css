@@ -1065,6 +1065,73 @@
   max-width: 900px;
   padding-top: 12px;
 }
+.b2-admin-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 900px);
+  gap: 40px;
+  align-items: start;
+  margin-top: 18px;
+}
+.b2-example-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto;
+  gap: 24px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--b2-line);
+  align-items: start;
+}
+.b2-admin-layout > aside .b2-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: transparent;
+  border: 0;
+  gap: 12px;
+}
+.b2-admin-layout .b2-tabs button {
+  text-align: left;
+}
+.b2-admin-layout .b2-tabs button[aria-selected="true"] {
+  background: #0059b81a;
+  color: var(--b2-blue);
+}
+.b2-admin-layout table {
+  margin: 18px 0;
+}
+.b2-admin-layout .b2-admin-content form {
+  max-width: none;
+}
+.b2-job-stages {
+  padding-left: 24px;
+  margin: 24px 0;
+}
+.b2-root .b2-positive {
+  color: #17692c;
+}
+.b2-job-stages li {
+  padding: 8px;
+}
+.b2-job-stages [data-stage="complete"]::marker {
+  color: #17692c;
+}
+.b2-job-stages [data-stage="pending"] {
+  color: var(--b2-secondary);
+}
+@media (max-width: 700px) {
+  .b2-example-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .b2-admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .b2-admin-layout > aside .b2-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
 .b2-admin-content > h1 {
   margin-bottom: 20px;
 }

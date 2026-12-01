@@ -214,7 +214,7 @@ Source verification means repository inspection only, not a deployed capability 
 
 - Required functionality: Context-conditioned profiles, consistency and evidence investigations.
 - Existing verified support: Existing rep history and behavioral trend sources.
-- Missing or unverified support: Detailed designs blocked; canonical query/aggregation requirements need review.
+- Missing or unverified support: Detailed designs retrieved; canonical query/aggregation requirements need review.
 - Inputs: Comparable role/context segments, periods, sample/version.
 - Outputs: Context-conditioned profiles, consistency and evidence investigations.
 - Business and permission rules: Do not compare incomparable cohorts or infer personality.
@@ -253,7 +253,7 @@ Source verification means repository inspection only, not a deployed capability 
 
 - Required functionality: Recoverable presentation with retained selection and correct limitation.
 - Existing verified support: Existing query errors, processing statuses and permission gates.
-- Missing or unverified support: Connect adapter states individually; detailed designs blocked except partial-data state.
+- Missing or unverified support: Connect actual adapter states individually; all canonical state references are now retrieved.
 - Inputs: Actual loading/error/stale/partial/permission state.
 - Outputs: Recoverable presentation with retained selection and correct limitation.
 - Business and permission rules: No fixture fallback in live mode; no animated fake progress.
@@ -265,3 +265,5 @@ Source verification means repository inspection only, not a deployed capability 
 ## Frontend continuation status
 
 Existing-client call pagination and scoped Ask history/context/citation mapping are implemented and contract-tested in the isolated frontend adapter. Live authenticated acceptance, server filtering, full Ask orchestration and structured-action reconciliation remain open. Knowledge draft/review, recommendation planning, share/dispute and report delivery flows are explicitly local demonstrations or unconnected drafts, with no backend writes. Publications now share separate typed personal/team/manager snapshots and three-page personal print; production snapshot, authorized delivery/share and accessible server PDF still require existing-service integration.
+
+All 202 canonical detailed references are now retrieved. Administration and system-state frontend specimens exist, but their account/provider/job/permission/audit state must come from the existing services. Treat the proposed Figma permission matrix as a review input, never an authorization implementation. Review-list membership changes must not delete conversation evidence. Canonical dispute exclusions require an authorized recalculation/versioning policy; immutable report redaction/deletion policy needs review. Separate illustrative coaching examples are not production objectives or collected future measurements.

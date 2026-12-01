@@ -1,4 +1,5 @@
 import { DevelopmentPlanning } from "./DevelopmentPlanning";
+import { DevelopmentReview } from "./DevelopmentReview";
 import { useState } from "react";
 import {
   canTransition,
@@ -13,7 +14,7 @@ import { ObservationStrip, Position } from "./visualizations";
 export function Development() {
   const { data, setData, service, role, personalId, location, notify } = useWorkspace();
   const rows = data.objectives.filter(
-    (o) => role === "manager" || o.participantIds.includes(personalId),
+    (o) => !o.illustrativeReview && (role === "manager" || o.participantIds.includes(personalId)),
   );
   const [selected, setSelected] = useState(location.id ?? ""),
     [creating, setCreating] = useState(location.view === "create"),
@@ -72,6 +73,8 @@ export function Development() {
   }
   if (["recommendation", "plan", "create-experiment"].includes(location.view ?? ""))
     return <DevelopmentPlanning />;
+  if (["before-and-after", "follow-up-example"].includes(location.view ?? ""))
+    return <DevelopmentReview />;
   return (
     <>
       <div className="b2-toolbar">

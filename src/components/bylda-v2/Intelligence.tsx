@@ -4,6 +4,7 @@ import {
   ProspectInvestigation,
 } from "./Investigations";
 import { KnowledgeWorkflow } from "./KnowledgeWorkflow";
+import { KnowledgeCollections } from "./KnowledgeCollections";
 import { useState } from "react";
 import {
   behaviorKeys,
@@ -640,8 +641,7 @@ export function Knowledge() {
     [selected, setSelected] = useState("clarify"),
     [filter, setFilter] = useState("All objects"),
     [edit, setEdit] = useState(location.view === "save"),
-    [draft, setDraft] = useState(""),
-    [history, setHistory] = useState(false);
+    [draft, setDraft] = useState("");
   const objects = data.knowledge
       .filter((k) => role === "manager" || k.visibility === "personal" || k.maturity === "reviewed")
       .filter((k) => filter !== "Needs review" || k.maturity === "candidate"),
@@ -668,6 +668,8 @@ export function Knowledge() {
   };
   if (["edit", "approval", "version-history", "playbook", "object"].includes(location.view ?? ""))
     return <KnowledgeWorkflow />;
+  if (["winning-examples", "methodology"].includes(location.view ?? ""))
+    return <KnowledgeCollections />;
   return (
     <>
       <IntelligenceNav />
@@ -678,6 +680,12 @@ export function Knowledge() {
           onChange={setFilter}
         />
         <span className="b2-spacer" />
+        <Go area="knowledge" view="winning-examples">
+          Winning examples
+        </Go>
+        <Go area="knowledge" view="methodology">
+          Methodology
+        </Go>
         <Action onClick={() => setEdit(true)}>New knowledge draft</Action>
       </div>
       {!item ? (
@@ -752,25 +760,16 @@ export function Knowledge() {
               <p>Insurance phone sales · presentation and summary. Not for a clear refusal.</p>
             </Section>
             <div className="b2-actions">
-              <Action onClick={() => setHistory(true)}>Version history</Action>
-              <Action
-                onClick={() => {
-                  setDraft(item.title);
-                  setEdit(true);
-                }}
-              >
+              <Go area="knowledge" view="version-history" id={item.id}>
+                Version history
+              </Go>
+              <Go area="knowledge" view="edit" id={item.id}>
                 Edit draft
-              </Action>
+              </Go>
               {role === "manager" && (
-                <Action
-                  onClick={() =>
-                    notify(
-                      "Approval requires server authorization and a versioned review. No approval was recorded.",
-                    )
-                  }
-                >
+                <Go area="knowledge" view="approval" id={item.id}>
                   Review approval
-                </Action>
+                </Go>
               )}
             </div>
           </aside>
@@ -792,19 +791,6 @@ export function Knowledge() {
         <Action disabled={!draft.trim()} primary onClick={save}>
           Save demonstration draft
         </Action>
-      </Modal>
-      <Modal
-        title="Version history"
-        description="Only the current version is available in this adapter."
-        open={history}
-        onClose={() => setHistory(false)}
-      >
-        <p>
-          {item?.title} · version {item?.version}
-        </p>
-        <Notice>
-          Historical versions have not been loaded. No previous content has been fabricated.
-        </Notice>
       </Modal>
     </>
   );

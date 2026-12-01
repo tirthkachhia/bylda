@@ -12,6 +12,14 @@ const transitions: Record<ObjectiveStatus, ObjectiveStatus[]> = {
 };
 export function canTransition(objective: DevelopmentObjective, next: ObjectiveStatus) {
   if (!transitions[objective.status].includes(next)) return false;
+  if (
+    next === "completed" &&
+    (!Number.isSafeInteger(objective.targetEligible) ||
+      objective.targetEligible <= 0 ||
+      rate(objective.followUp) === null ||
+      (objective.followUp?.eligible ?? 0) < objective.targetEligible)
+  )
+    return false;
   if (next === "review" && objective.status === "observing")
     return (objective.followUp?.eligible ?? 0) >= objective.targetEligible;
   return true;

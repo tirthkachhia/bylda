@@ -20,7 +20,7 @@ function FrontendPreview() {
     node = canonicalViews.find((v) => v.id === search.node),
     role =
       node?.name.startsWith("Rep ·") ||
-      ["7:2582", "7:2774", "30:2551", "30:2632"].includes(node?.id ?? "")
+      ["7:2582", "7:2774", "30:2551", "30:2632", "7:4773"].includes(node?.id ?? "")
         ? "representative"
         : search.role,
     service = useMemo(() => createDemoService(role), [role]);

@@ -71,14 +71,16 @@ export function Tabs({
   value,
   onChange,
   label = "Views",
+  orientation = "horizontal",
 }: {
   items: string[];
   value: string;
   onChange: (value: string) => void;
   label?: string;
+  orientation?: "horizontal" | "vertical";
 }) {
   return (
-    <div role="tablist" aria-label={label} className="b2-tabs">
+    <div role="tablist" aria-label={label} aria-orientation={orientation} className="b2-tabs">
       {items.map((item, i) => (
         <button
           key={item}
@@ -87,9 +89,17 @@ export function Tabs({
           tabIndex={value === item ? 0 : -1}
           onClick={() => onChange(item)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            if (
+              ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)
+            ) {
               e.preventDefault();
-              const next = (i + (e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+              const next =
+                e.key === "Home"
+                  ? 0
+                  : e.key === "End"
+                    ? items.length - 1
+                    : (i + (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1) + items.length) %
+                      items.length;
               onChange(items[next]);
               (e.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
             }

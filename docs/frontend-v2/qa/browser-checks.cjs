@@ -19,7 +19,6 @@ fs.mkdirSync(output, { recursive: true });
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  expect.configure({ timeout: 15000 });
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(e.message));
   const results = [];
@@ -30,7 +29,7 @@ fs.mkdirSync(output, { recursive: true });
     await expect(
       page.getByText("Illustrative demo · no backend writes", { exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".b2-root")).toHaveAttribute("data-ready", "true");
+    await page.locator('.b2-root[data-ready="true"]').waitFor({ timeout: 30000 });
   };
   const check = async (name, fn) => {
     try {
@@ -282,7 +281,7 @@ fs.mkdirSync(output, { recursive: true });
     await visit("states");
     await page.getByLabel("Review state", { exact: true }).selectOption("error");
     await expect(
-      page.getByRole("heading", { name: "Intelligence could not load", exact: true }),
+      page.getByRole("heading", { name: "maple-intro.wav could not be analyzed", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Return to home", exact: true }).click();
     await expect(

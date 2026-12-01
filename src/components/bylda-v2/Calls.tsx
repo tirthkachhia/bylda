@@ -74,7 +74,9 @@ export function Calls() {
         (!rep || c.representativeId === rep) &&
         (!outcome || c.outcome === outcome) &&
         `${c.title} ${c.finding} ${c.representative}`.toLowerCase().includes(q.toLowerCase()) &&
-        (queue !== "Review queue" || /uncertain|before|hesitation|not isolated/i.test(c.finding)) &&
+        (queue !== "Review queue" ||
+          (/uncertain|before|hesitation|not isolated|resurfaced/i.test(c.finding) &&
+            !data.reviewQueueExclusions?.includes(c.id))) &&
         (queue !== "Strong examples" || c.outcome === "Next step set"),
     )
     .sort((a, b) =>
@@ -172,6 +174,13 @@ export function Calls() {
             onChange={setQueue}
             label="Call collection"
           />
+          {queue === "Review queue" &&
+            !!data.reviewQueueExclusions?.length &&
+            service.mode === "demo" && (
+              <Action onClick={() => setData({ ...data, reviewQueueExclusions: [] })}>
+                Undo review-list removal
+              </Action>
+            )}
           <p className="b2-meta">
             {rows.length} loaded conversations
             {service.mode === "demo"
@@ -344,6 +353,23 @@ export function Calls() {
                 : "Interpret the source evidence before drawing conclusions about buyer intent."}
             </Notice>
             <div className="b2-actions">
+              {queue === "Review queue" && service.mode === "demo" && (
+                <Action
+                  onClick={() => {
+                    setData({
+                      ...data,
+                      reviewQueueExclusions: [
+                        ...new Set([...(data.reviewQueueExclusions ?? []), current.id]),
+                      ],
+                    });
+                    notify(
+                      "Call removed from the local review list. Its conversation, evidence and counts are unchanged.",
+                    );
+                  }}
+                >
+                  Remove from review list
+                </Action>
+              )}
               <Action primary onClick={() => go("call", undefined, current.id)}>
                 Open call analysis
               </Action>

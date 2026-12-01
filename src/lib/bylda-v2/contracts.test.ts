@@ -22,6 +22,17 @@ describe("evidence presentation boundaries", () => {
     expect(() => transitionObjective(objective, "review", "2026-12-14")).toThrow();
     expect(() => transitionObjective(objective, "completed", "2026-12-14")).toThrow();
   });
+  it("does not bypass the completion sample requirement through dispute review", () => {
+    const source = createDemoData().objectives[0];
+    const disputed = transitionObjective(source, "disputed", "2026-12-14");
+    const reviewed = transitionObjective(disputed, "review", "2026-12-14");
+    expect(reviewed.followUp?.eligible).toBe(12);
+    expect(() => transitionObjective(reviewed, "completed", "2026-12-14")).toThrow();
+    for (const followUp of [null, measure(21, 20)])
+      expect(() =>
+        transitionObjective({ ...reviewed, followUp }, "completed", "2026-12-14"),
+      ).toThrow();
+  });
   it("keeps the same objective identity and version across review and completion", () => {
     const source = createDemoData().objectives[0];
     const ready = { ...source, followUp: measure(12, 20) };

@@ -117,6 +117,8 @@ export type ObjectiveStatus =
   | "monitoring"
   | "disputed";
 export type DevelopmentObjective = {
+  illustrativeReview?: boolean;
+  priorWindow?: Measurement;
   id: string;
   version: number;
   title: string;
@@ -189,6 +191,8 @@ export type AskMessage = {
   }[];
 };
 export type WorkspaceData = {
+  reviewQueueExclusions?: string[];
+  administration?: import("./admin-fixtures").AdminSpecimen;
   investigations?: InvestigationData;
   callPage?: { total: number | null; nextOffset: number | null };
   teamFingerprint: Fingerprint | null;

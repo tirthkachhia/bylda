@@ -1,4 +1,6 @@
 import * as investigation from "./investigation-fixtures";
+import { createAdminSpecimen } from "./admin-fixtures";
+import { createReviewExamples } from "./review-fixtures";
 import { createReportFixtures } from "./report-fixtures";
 import type { Fingerprint, Measurement, Period, WorkspaceData, ReportSnapshot } from "./types";
 export const demoPeriod: Period = { start: "2026-10-31", end: "2026-11-29", label: "Last 30 days" };
@@ -349,6 +351,7 @@ export function createDemoData(): WorkspaceData {
       [18, 26],
       [16, 24],
     ]),
+    administration: createAdminSpecimen(),
     people,
     conversations,
     findings: [
@@ -410,6 +413,16 @@ export function createDemoData(): WorkspaceData {
       },
     ],
     knowledge: [
+      {
+        id: "northline-methodology",
+        title: "Northline sales methodology",
+        maturity: "reviewed",
+        version: 2,
+        guidance:
+          "Understand the situation. Summarize before quoting. Understand every concern first. Agree the next step and time.",
+        evidenceIds: [],
+        visibility: "organization",
+      },
       {
         id: "price-handling",
         title: "Handling “it costs too much”",
@@ -493,6 +506,7 @@ export function createDemoData(): WorkspaceData {
           { status: "observing", at: "2026-12-02" },
         ],
       },
+      ...createReviewExamples(),
     ],
     reports: createReportFixtures(
       report,

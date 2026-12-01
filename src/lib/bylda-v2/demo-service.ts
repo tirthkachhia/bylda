@@ -12,6 +12,7 @@ export function createDemoService(role: Role = "manager"): FrontendService {
       if (role === "representative") {
         scoped.teamFingerprint = null;
         scoped.investigations = undefined;
+        scoped.administration = undefined;
         scoped.people = scoped.people.filter((p) => p.id === "jordan");
         scoped.conversations = scoped.conversations.filter(
           (c) => c.representativeId === "jordan" || c.shared,
@@ -22,7 +23,10 @@ export function createDemoService(role: Role = "manager"): FrontendService {
           (r) => r.scope === "personal" && r.ownerId === "jordan",
         );
         scoped.objectives = scoped.objectives.filter(
-          (o) => o.participantIds.length === 1 && o.participantIds[0] === "jordan",
+          (o) =>
+            !o.illustrativeReview &&
+            o.participantIds.length === 1 &&
+            o.participantIds[0] === "jordan",
         );
         scoped.findings = scoped.findings.map((f) => ({
           ...f,
