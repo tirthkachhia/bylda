@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { canonicalViews } from "@/lib/bylda-v2/coverage";
-import { WorkspaceContext, type Destination, type LocationState } from "./context";
+import {
+  WorkspaceContext,
+  type Destination,
+  type LocationState,
+  type CallViewMemory,
+} from "./context";
 import { Home } from "./Home";
 import { Calls, CallAnalysis } from "./Calls";
 import { Behavioral, People, Prospects, Knowledge } from "./Intelligence";
@@ -48,17 +53,27 @@ export function ByldaWorkspace({
       ? {
           area: canonical.area as Destination,
           view: canonical.view ?? undefined,
-          id: canonical.id === "6:2308" ? "weekly-jordan-2026-11-29" : location.id,
+          id: canonical.targetId ?? location.id,
           node: location.node,
         }
       : location;
+  const callView = useRef<CallViewMemory | null>(null);
+  const scrollMemory = useRef<Record<string, number>>({});
+  useEffect(() => {
+    callView.current = null;
+    scrollMemory.current = {};
+  }, [service]);
+  useEffect(() => {
+    if (service.mode === "demo" && effectiveLocation.view?.startsWith("ask-")) setAskOpen(true);
+  }, [service.mode, effectiveLocation.view]);
   const go = useCallback(
     (area: Destination, view?: string, id?: string) => {
       setAccount(false);
       setNotifications(false);
+      scrollMemory.current[effectiveLocation.area] = content.current?.scrollTop ?? 0;
       onNavigate({ area, view, id });
     },
-    [onNavigate],
+    [onNavigate, effectiveLocation.area],
   );
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -94,7 +109,7 @@ export function ByldaWorkspace({
   }, [service, revision]);
   useEffect(() => {
     content.current?.focus({ preventScroll: true });
-    content.current?.scrollTo(0, 0);
+    content.current?.scrollTo(0, scrollMemory.current[effectiveLocation.area] ?? 0);
   }, [effectiveLocation.area, effectiveLocation.view, effectiveLocation.id]);
   const closeAsk = useCallback(() => {
     setAskOpen(false);
@@ -170,6 +185,7 @@ export function ByldaWorkspace({
         reload: () => setRevision((v) => v + 1),
         setData,
         personalId,
+        callView,
       }}
     >
       <div
@@ -291,7 +307,14 @@ export function ByldaWorkspace({
             </button>
           </>
         )}
-        {askOpen && <Ask onClose={closeAsk} />}
+        {askOpen && (
+          <Ask
+            onClose={closeAsk}
+            scenario={
+              effectiveLocation.view?.startsWith("ask-") ? effectiveLocation.view : undefined
+            }
+          />
+        )}
         <Modal
           title="Account"
           description="Workspace navigation and account settings."

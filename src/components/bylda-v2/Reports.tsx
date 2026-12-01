@@ -1,13 +1,15 @@
+import { Publication } from "./Publication";
 import { useState } from "react";
 import type { ReportSnapshot } from "@/lib/bylda-v2/types";
 import { useWorkspace } from "./context";
 import { Action, Empty, Field, Go, Modal, Notice, Section } from "./primitives";
-import { EvidenceTimeline, FingerprintView, ObservationStrip } from "./visualizations";
 export function Reports() {
-  const { data, role, personalId, go, notify } = useWorkspace(),
+  const { data, role, personalId, go, notify, location } = useWorkspace(),
     [type, setType] = useState("all"),
-    [generate, setGenerate] = useState(false),
-    [schedule, setSchedule] = useState(false);
+    [generate, setGenerate] = useState(location.view === "generate"),
+    [schedule, setSchedule] = useState(
+      ["schedule", "settings", "delivery"].includes(location.view ?? ""),
+    );
   const reports = data.reports.filter(
     (r) =>
       (role === "manager" || (r.scope === "personal" && r.ownerId === personalId)) &&
@@ -55,7 +57,8 @@ export function Reports() {
                 </p>
                 <h2>{r.title}</h2>
                 <p className="b2-meta">
-                  {r.scope === "personal" ? "Jordan Richards" : "Inside sales"} · {r.calls} calls
+                  {r.audience ?? "Authorized publication"}
+                  {r.calls !== null ? ` · ${r.calls} calls` : ""}
                 </p>
               </div>
               <div className="b2-archive-finding">
@@ -116,8 +119,13 @@ export function Reports() {
 }
 export function ReportReader() {
   const { data, location, role, personalId, go } = useWorkspace(),
-    [format, setFormat] = useState<"reader" | "email" | "print">("reader"),
-    [action, setAction] = useState<"share" | "export" | "schedule" | null>(null);
+    [format, setFormat] = useState<"reader" | "email" | "print">(
+      location.view === "email" ? "email" : location.view === "print" ? "print" : "reader",
+    ),
+    [action, setAction] = useState<"share" | "export" | "schedule" | null>(
+      location.view === "share" ? "share" : location.view === "export" ? "export" : null,
+    ),
+    [shareReviewed, setShareReviewed] = useState(false);
   const report = data.reports.find((r) => r.id === location.id);
   if (!report || !report.available)
     return (
@@ -158,7 +166,7 @@ export function ReportReader() {
             <Notice>Adaptive depth: include only findings the reporting period supports.</Notice>
           </nav>
         )}
-        <Publication report={report} format={format} />
+        <Publication report={report} format={format} summary={location.view === "summary"} />
         {format === "reader" && (
           <aside className="b2-inspector b2-no-print">
             <p className="b2-meta">ILLUSTRATIVE SNAPSHOT</p>
@@ -185,10 +193,32 @@ export function ReportReader() {
         >
           {action === "share" ? (
             <>
-              <Field label="Recipient email">
-                <input type="email" placeholder="person@example.com" />
-              </Field>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setShareReviewed(true);
+                }}
+              >
+                <Field label="Recipient email">
+                  <input
+                    type="email"
+                    required
+                    placeholder="person@example.com"
+                    onChange={() => setShareReviewed(false)}
+                  />
+                </Field>
+                <p className="b2-meta">
+                  Snapshot {report.id} · v{report.version} · {report.period.label}
+                </p>
+                <Field label="Evidence access">
+                  <select>
+                    <option>Summary only · source permissions remain separate</option>
+                  </select>
+                </Field>
+                <Action type="submit">Review share draft</Action>
+              </form>
               <Notice>
+                {shareReviewed ? "Share draft reviewed locally. " : ""}
                 Server authorization and share-link generation are not connected. No link was
                 created or email sent.
               </Notice>
@@ -199,6 +229,7 @@ export function ReportReader() {
               <Action
                 primary
                 onClick={() => {
+                  setFormat("print");
                   setAction(null);
                   window.setTimeout(() => window.print(), 100);
                 }}
@@ -215,95 +246,6 @@ export function ReportReader() {
         </Modal>
       )}
     </>
-  );
-}
-function Publication({
-  report,
-  format,
-}: {
-  report: ReportSnapshot;
-  format: "reader" | "email" | "print";
-}) {
-  const { data, go } = useWorkspace();
-  const evidence = data.conversations
-    .flatMap((c) => c.evidence)
-    .filter((e) => report.evidenceIds.includes(e.id));
-  return (
-    <article
-      className="b2-publication"
-      aria-label={
-        format === "email" ? "Email briefing preview" : "Behavioral intelligence publication"
-      }
-    >
-      <header className="b2-publication-header">
-        <strong>Bylda</strong>
-        <span className="b2-meta">{report.period.label}</span>
-      </header>
-      <div className="b2-publication-title">
-        <p className="b2-meta">PERSONAL DEVELOPMENT SERIES / BEHAVIORAL INTELLIGENCE REPORT</p>
-        <h1>{report.title}</h1>
-        <h2>Jordan Richards</h2>
-        <p>{report.period.label} · Weekly · illustrative</p>
-        <p className="b2-meta">
-          {report.calls} analyzed calls · 4 of 6 next steps set · 1 development priority
-        </p>
-      </div>
-      <section id="report-executive">
-        <p className="b2-meta">EXECUTIVE INTELLIGENCE</p>
-        <h2 className="b2-editorial b2-publication-headline">{report.headline}</h2>
-        <p>{report.introduction}</p>
-        <p>
-          A useful working hypothesis is to carry your discovery approach into objection handling.
-          The small sample does not establish a stable selling style.
-        </p>
-        <FingerprintView values={report.fingerprint} />
-      </section>
-      {(format === "email" ? report.chapters.filter((c) => c.id === "focus") : report.chapters).map(
-        (chapter, i) => (
-          <section className="b2-report-chapter" id={`chapter-${chapter.id}`} key={chapter.id}>
-            <p className="b2-meta">CHAPTER 0{i + 1}</p>
-            <h2>{chapter.title}</h2>
-            <p>{chapter.body}</p>
-            {chapter.id === "profile" &&
-              ["discovery", "clarification", "next-step"].map((key) => (
-                <div className="b2-list-row" key={key}>
-                  <span>{key}</span>
-                  <ObservationStrip value={report.fingerprint[key as "discovery"]} />
-                </div>
-              ))}
-            {chapter.id === "conversations" && (
-              <>
-                <EvidenceTimeline
-                  evidence={evidence}
-                  onSelect={(seconds) => go("call", `moment-${seconds}`, "acme")}
-                />
-                {evidence.map((e) => (
-                  <button
-                    key={e.id}
-                    className="b2-evidence-reference"
-                    onClick={() => go("call", `moment-${e.start}`, e.conversationId)}
-                  >
-                    {e.summary} ›
-                  </button>
-                ))}
-                <Notice>
-                  Existing demonstration references; source recordings are not linked.
-                </Notice>
-              </>
-            )}
-          </section>
-        ),
-      )}
-      <footer id="report-limitations">
-        <strong>Coverage and limits</strong>
-        {report.limitations.map((l) => (
-          <p key={l}>{l}</p>
-        ))}
-        <p className="b2-meta">
-          SNAPSHOT {report.id} / v{report.version}
-        </p>
-      </footer>
-    </article>
   );
 }
 export function DeliveryDialog({

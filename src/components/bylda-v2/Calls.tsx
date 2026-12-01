@@ -1,3 +1,4 @@
+import { CallExchangeActions } from "./CallExchangeActions";
 import { time } from "@/lib/bylda-v2/format";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "./context";
@@ -5,24 +6,68 @@ import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "./primit
 import { EvidenceTimeline, FingerprintView } from "./visualizations";
 import type { Conversation } from "@/lib/bylda-v2/types";
 export function Calls() {
-  const { data, role, personalId, go, location, service, notify } = useWorkspace();
+  const { data, role, personalId, go, location, service, notify, callView, setData } =
+    useWorkspace();
   const [lens, setLens] = useState(
       ["Table", "Fingerprints", "Patterns"].includes(location.view ?? "")
         ? location.view!
-        : "Table",
+        : (callView.current?.lens ?? "Table"),
     ),
-    [q, setQ] = useState(""),
-    [rep, setRep] = useState(""),
-    [outcome, setOutcome] = useState(""),
-    [queue, setQueue] = useState("All calls"),
-    [sort, setSort] = useState("newest"),
-    [density, setDensity] = useState("Compact"),
-    [selected, setSelected] = useState(location.id ?? ""),
-    [checked, setChecked] = useState<string[]>([]),
-    [filters, setFilters] = useState(false),
+    [q, setQ] = useState(callView.current?.q ?? ""),
+    [rep, setRep] = useState(callView.current?.rep ?? ""),
+    [outcome, setOutcome] = useState(callView.current?.outcome ?? ""),
+    [queue, setQueue] = useState(
+      location.view === "review-queue" ? "Review queue" : (callView.current?.queue ?? "All calls"),
+    ),
+    [sort, setSort] = useState(callView.current?.sort ?? "newest"),
+    [density, setDensity] = useState(
+      location.view === "comfortable"
+        ? "Comfortable"
+        : location.view === "technical"
+          ? "Technical"
+          : (callView.current?.density ?? "Compact"),
+    ),
+    [selected, setSelected] = useState(location.id ?? callView.current?.selected ?? ""),
+    [checked, setChecked] = useState<string[]>(callView.current?.checked ?? []),
+    [filters, setFilters] = useState(
+      callView.current?.filters ?? ["filters", "sort"].includes(location.view ?? ""),
+    ),
     [importOpen, setImportOpen] = useState(location.view === "import"),
     [compare, setCompare] = useState(false);
-  const rows = data.conversations
+  const [pageLoading, setPageLoading] = useState(false);
+  const pageRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => pageRequest.current?.abort(), []);
+  useEffect(() => {
+    callView.current = { q, rep, outcome, queue, sort, density, selected, checked, filters, lens };
+  }, [callView, q, rep, outcome, queue, sort, density, selected, checked, filters, lens]);
+  async function loadMore() {
+    if (pageLoading || !service.loadMoreCalls || data.callPage?.nextOffset == null) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setPageLoading(true);
+    try {
+      const next = await service.loadMoreCalls(data.callPage.nextOffset, controller.signal);
+      if (!controller.signal.aborted)
+        setData({
+          ...data,
+          conversations: [
+            ...new Map(
+              [...data.conversations, ...next.conversations].map((c) => [c.id, c]),
+            ).values(),
+          ],
+          callPage: { total: next.total, nextOffset: next.nextOffset },
+        });
+    } catch (error) {
+      if (!controller.signal.aborted)
+        notify(error instanceof Error ? error.message : "The next call page could not load.");
+    } finally {
+      if (!controller.signal.aborted) setPageLoading(false);
+    }
+  }
+  const authorizedCalls = data.conversations.filter(
+    (c) => role === "manager" || c.representativeId === personalId || c.shared,
+  );
+  const rows = authorizedCalls
     .filter(
       (c) =>
         (role === "manager" || c.representativeId === personalId || c.shared) &&
@@ -66,7 +111,7 @@ export function Calls() {
         </select>
         <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
           <option value="">Any outcome</option>
-          {[...new Set(rows.map((c) => c.outcome).filter(Boolean))].map((o) => (
+          {[...new Set(authorizedCalls.map((c) => c.outcome).filter(Boolean))].map((o) => (
             <option key={o!}>{o}</option>
           ))}
         </select>
@@ -131,7 +176,7 @@ export function Calls() {
             {rows.length} loaded conversations
             {service.mode === "demo"
               ? " · illustrative speaker sequences"
-              : " · first page of existing call library"}
+              : ` · ${data.callPage?.total ?? "unknown"} total in the existing call library`}
           </p>
           {checked.length > 0 && (
             <div className="b2-toolbar">
@@ -257,6 +302,11 @@ export function Calls() {
                 </Section>
               ))}
             </div>
+          )}
+          {data.callPage?.nextOffset != null && (
+            <Action disabled={pageLoading} onClick={() => void loadMore()}>
+              {pageLoading ? "Loading more conversations…" : "Load more conversations"}
+            </Action>
           )}
           <Notice tone="warning">
             {service.mode === "demo"
@@ -396,16 +446,32 @@ export function CallAnalysis() {
   const c = location.id
     ? data.conversations.find((c) => c.id === location.id)
     : data.conversations[0];
-  const [tab, setTab] = useState("Overview"),
+  const [tab, setTab] = useState(
+      ["behaviors", "transcript", "objection-sequence", "dispute-finding"].includes(
+        location.view ?? "",
+      )
+        ? "Behaviors"
+        : "Overview",
+    ),
     [selected, setSelected] = useState(546),
-    [layers, setLayers] = useState(false),
-    [transcript, setTranscript] = useState(false),
+    [layers, setLayers] = useState(location.view === "expanded-timeline-layers"),
+    [transcript, setTranscript] = useState(location.view === "transcript"),
     [playing, setPlaying] = useState(false);
+  const [exchangeAction, setExchangeAction] = useState<"save" | "share" | "dispute" | null>(
+    location.view === "save-to-knowledge"
+      ? "save"
+      : location.view === "share"
+        ? "share"
+        : location.view === "dispute-finding"
+          ? "dispute"
+          : null,
+  );
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     setPlaying(false);
-    setSelected(0);
-  }, [c?.id]);
+    const match = /^moment-(\d+(?:\.\d+)?)$/.exec(location.view ?? "");
+    setSelected(match ? Number(match[1]) : 546);
+  }, [c?.id, location.view]);
   if (!c)
     return <Empty title="Conversation unavailable" action={<Go area="calls">Back to calls</Go>} />;
   if (role !== "manager" && c.representativeId !== personalId && !c.shared)
@@ -440,12 +506,8 @@ export function CallAnalysis() {
           {c.representative} · {c.occurredAt} · {time(c.duration)} · {c.status}
         </span>
         <span className="b2-spacer" />
-        <Go area="knowledge" view="save" id={c.id}>
-          Save
-        </Go>
-        <Go area="admin" view="sharing">
-          Share
-        </Go>
+        <Action onClick={() => setExchangeAction("save")}>Save</Action>
+        <Action onClick={() => setExchangeAction("share")}>Share</Action>
       </div>
       <Tabs items={["Overview", "Behaviors"]} value={tab} onChange={setTab} />
       <div className="b2-toolbar">
@@ -601,12 +663,15 @@ export function CallAnalysis() {
             <Go area="development" view="create" id={c.id}>
               Add to development
             </Go>
-            <Go area="development" view="dispute" id={c.id}>
-              Dispute
-            </Go>
+            <Action onClick={() => setExchangeAction("dispute")}>Dispute</Action>
           </div>
         </aside>
       </div>
+      <CallExchangeActions
+        conversation={c}
+        mode={exchangeAction}
+        onClose={() => setExchangeAction(null)}
+      />
     </>
   );
 }

@@ -1,3 +1,9 @@
+import {
+  BehavioralInvestigation,
+  PeopleInvestigation,
+  ProspectInvestigation,
+} from "./Investigations";
+import { KnowledgeWorkflow } from "./KnowledgeWorkflow";
 import { useState } from "react";
 import {
   behaviorKeys,
@@ -39,10 +45,27 @@ export function IntelligenceNav() {
   );
 }
 export function Behavioral() {
-  const { data, service, role, go, personalId } = useWorkspace(),
-    [selected, setSelected] = useState<BehaviorKey>("clarification"),
-    [lens, setLens] = useState("Landscape"),
-    [definition, setDefinition] = useState(false),
+  const { data, service, role, go, personalId, location } = useWorkspace(),
+    [selected, setSelected] = useState<BehaviorKey>(
+      behaviorKeys.includes(location.id as BehaviorKey)
+        ? (location.id as BehaviorKey)
+        : "clarification",
+    ),
+    [lens, setLens] = useState(
+      (
+        {
+          patterns: "Patterns",
+          segmentation: "Segmentation",
+          trends: "Trends",
+          evidence: "Evidence",
+          "outcome-relationships": "Outcome relationships",
+          "fingerprint-comparison": "Fingerprint comparison",
+          "behavior-detail": "Behavior detail",
+          "compare-periods": "Compare periods",
+        } as Record<string, string>
+      )[location.view ?? ""] ?? "Landscape",
+    ),
+    [definition, setDefinition] = useState(location.view === "define"),
     [name, setName] = useState("");
   const totals = behaviorKeys.map((key) => data.teamFingerprint?.[key] ?? null);
   const selectedIndex = behaviorKeys.indexOf(selected),
@@ -81,6 +104,23 @@ export function Behavioral() {
       </>
     );
   }
+  if (
+    [
+      "Patterns",
+      "Segmentation",
+      "Trends",
+      "Outcome relationships",
+      "Evidence",
+      "Fingerprint comparison",
+      "Behavior detail",
+    ].includes(lens)
+  )
+    return (
+      <>
+        <IntelligenceNav />
+        <BehavioralInvestigation kind={lens} />
+      </>
+    );
   return (
     <>
       <IntelligenceNav />
@@ -92,6 +132,9 @@ export function Behavioral() {
             "Compare periods",
             "Segmentation",
             "Outcome relationships",
+            "Trends",
+            "Evidence",
+            "Fingerprint comparison",
           ]}
           value={lens}
           onChange={setLens}
@@ -284,8 +327,16 @@ export function Behavioral() {
 export function People() {
   const { data, location, go, role, personalId } = useWorkspace(),
     [selected, setSelected] = useState(location.id ?? personalId),
-    [lens, setLens] = useState("Behavioral profile"),
-    [compare, setCompare] = useState(false),
+    [lens, setLens] = useState(
+      location.view === "consistency"
+        ? "Consistency"
+        : location.view === "contextual-adaptability"
+          ? "Contextual adaptability"
+          : location.view === "coaching-history"
+            ? "Coaching history"
+            : "Behavioral profile",
+    ),
+    [compare, setCompare] = useState(location.view === "compare"),
     [other, setOther] = useState("alex");
   const rows = data.people.filter((p) => role === "manager" || p.id === personalId),
     person = rows.find((p) => p.id === selected) ?? rows[0];
@@ -294,6 +345,13 @@ export function People() {
       <>
         <IntelligenceNav />
         <Empty title="Representative profiles are not connected" />
+      </>
+    );
+  if (person.id === "jordan" && ["Consistency", "Contextual adaptability"].includes(lens))
+    return (
+      <>
+        <IntelligenceNav />
+        <PeopleInvestigation kind={lens} />
       </>
     );
   return (
@@ -449,7 +507,7 @@ export function People() {
   );
 }
 export function Prospects() {
-  const { data, go } = useWorkspace(),
+  const { data, go, location } = useWorkspace(),
     [selected, setSelected] = useState("decision"),
     [stage, setStage] = useState<number | null>(null);
   const concern = data.concerns.find((c) => c.id === selected) ?? data.concerns[0];
@@ -458,6 +516,15 @@ export function Prospects() {
       <>
         <IntelligenceNav />
         <Empty title="Buyer concerns are not connected" />
+      </>
+    );
+  if (["buying-signals", "objections-and-responses"].includes(location.view ?? ""))
+    return (
+      <>
+        <IntelligenceNav />
+        <ProspectInvestigation
+          kind={location.view === "buying-signals" ? "Buying signals" : "Objections and responses"}
+        />
       </>
     );
   return (
@@ -599,6 +666,8 @@ export function Knowledge() {
     setDraft("");
     notify("Demonstration draft added in memory. No organization knowledge was saved.");
   };
+  if (["edit", "approval", "version-history", "playbook", "object"].includes(location.view ?? ""))
+    return <KnowledgeWorkflow />;
   return (
     <>
       <IntelligenceNav />

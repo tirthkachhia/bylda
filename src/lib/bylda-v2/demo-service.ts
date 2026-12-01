@@ -11,6 +11,7 @@ export function createDemoService(role: Role = "manager"): FrontendService {
       const scoped = structuredClone(data);
       if (role === "representative") {
         scoped.teamFingerprint = null;
+        scoped.investigations = undefined;
         scoped.people = scoped.people.filter((p) => p.id === "jordan");
         scoped.conversations = scoped.conversations.filter(
           (c) => c.representativeId === "jordan" || c.shared,
@@ -64,6 +65,27 @@ export function createDemoService(role: Role = "manager"): FrontendService {
           summary: "Clarify before answering · Jordan Richards · next 6 eligible situations",
           version: 1,
         };
+      if (reply.snapshot) {
+        if (/fingerprint|profile/.test(question))
+          reply.snapshot = {
+            ...reply.snapshot,
+            kind: "fingerprint",
+            title: "Observed behavioral profile",
+          };
+        else if (/timeline|moment|exchange/.test(question))
+          reply.snapshot = {
+            ...reply.snapshot,
+            kind: "timeline",
+            title: "Acme · summarized evidence sequence",
+          };
+        else if (/report|publication/.test(question))
+          reply.snapshot = {
+            ...reply.snapshot,
+            kind: "report",
+            title: "Weekly behavioral intelligence",
+            id: "weekly-jordan-2026-11-29",
+          };
+      }
       return reply;
     },
     async saveObjective(objective, expectedVersion) {
@@ -82,6 +104,9 @@ export function createDemoService(role: Role = "manager"): FrontendService {
       const result = { ...action, status: "success" as const };
       executions.set(action.idempotencyKey, result);
       return { mode: "demo", persisted: false, value: result };
+    },
+    async checkAction(action) {
+      return executions.get(action.idempotencyKey) ?? { ...action, status: "review" };
     },
   };
 }

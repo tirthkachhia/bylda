@@ -17,6 +17,18 @@ export type Destination =
   | "states"
   | "index";
 export type LocationState = { area: Destination; view?: string; id?: string; node?: string };
+export type CallViewMemory = {
+  q: string;
+  rep: string;
+  outcome: string;
+  queue: string;
+  sort: string;
+  density: string;
+  selected: string;
+  checked: string[];
+  filters: boolean;
+  lens: string;
+};
 export type WorkspaceContextValue = {
   data: WorkspaceData;
   role: Role;
@@ -27,6 +39,7 @@ export type WorkspaceContextValue = {
   reload: () => void;
   setData: (data: WorkspaceData) => void;
   personalId: string;
+  callView: { current: CallViewMemory | null };
 };
 export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 export function useWorkspace() {

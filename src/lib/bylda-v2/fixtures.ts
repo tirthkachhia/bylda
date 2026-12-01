@@ -1,4 +1,6 @@
-import type { Fingerprint, Measurement, Period, WorkspaceData } from "./types";
+import * as investigation from "./investigation-fixtures";
+import { createReportFixtures } from "./report-fixtures";
+import type { Fingerprint, Measurement, Period, WorkspaceData, ReportSnapshot } from "./types";
 export const demoPeriod: Period = { start: "2026-10-31", end: "2026-11-29", label: "Last 30 days" };
 export const weeklyPeriod: Period = {
   start: "2026-11-23",
@@ -271,12 +273,23 @@ export function createDemoData(): WorkspaceData {
     premature: null,
     "next-step": measure(2, 2, weeklyPeriod),
   };
-  const report = {
+  const report: ReportSnapshot = {
     id: "weekly-jordan-2026-11-29",
     version: 1,
     title: "Weekly behavioral intelligence",
     scope: "personal" as const,
     ownerId: "jordan",
+    audience: "Jordan Richards",
+    cadence: "weekly",
+    series: "PERSONAL DEVELOPMENT SERIES",
+    coverageLine: "6 analyzed calls · 4 of 6 next steps set · 1 development priority",
+    executiveNote:
+      "A useful working hypothesis is to carry your discovery approach into objection handling. The small sample does not establish a stable selling style.",
+    emailSummary:
+      "You explored practical buyer needs in both eligible discovery situations. In both eligible objection situations, you answered before exploring the underlying concern. Carry your discovery strength into those moments.",
+    emailFocus:
+      "Clarify before answering. Ask one question to establish what an ambiguous concern means before responding. Respect explicit refusals.",
+    printChapterGroups: [["profile"], ["conversations", "outcomes"], ["progression", "focus"]],
     period: weeklyPeriod,
     createdAt: "2026-11-30T13:00:00Z",
     calls: 6,
@@ -320,6 +333,15 @@ export function createDemoData(): WorkspaceData {
     ],
   };
   return {
+    investigations: {
+      suggestedPatterns: investigation.suggestedPatterns,
+      segments: investigation.clarificationSegments,
+      weeks: investigation.clarificationWeeks,
+      evidence: investigation.investigationEvidence,
+      buyerContexts: investigation.buyerContexts,
+      buyingSignals: investigation.buyingSignals,
+      objectionResponses: investigation.objectionResponses,
+    },
     teamFingerprint: fingerprint([
       [18, 24],
       [8, 26],
@@ -389,6 +411,24 @@ export function createDemoData(): WorkspaceData {
     ],
     knowledge: [
       {
+        id: "price-handling",
+        title: "Handling “it costs too much”",
+        maturity: "reviewed",
+        version: 4,
+        guidance: "Ask what it is being compared with. Then answer that comparison.",
+        evidenceIds: [],
+        visibility: "organization",
+        draft: {
+          version: 5,
+          title: "Handling “it costs too much”",
+          guidance: "Ask what it is being compared with. Wait. Then answer that comparison.",
+          whenToUse: "The buyer says the price is higher than expected.",
+          avoid: "Offering a discount before you know the concern.",
+          changeNote: "Added the pause after the question.",
+          status: "draft",
+        },
+      },
+      {
         id: "clarify",
         title: "Clarify before responding",
         maturity: "reviewed",
@@ -454,29 +494,15 @@ export function createDemoData(): WorkspaceData {
         ],
       },
     ],
-    reports: [
-      {
-        ...report,
-        id: "team-2026-11",
-        title: "Team behavioral intelligence · 30 days",
-        scope: "team",
-        ownerId: null,
-        period: demoPeriod,
-        calls: 142,
-        headline: "Stronger discovery, inconsistent commitment",
-        available: false,
-      },
-      {
-        ...report,
-        id: "manager-2026-11-29",
-        title: "Weekly leadership intelligence",
-        scope: "manager",
-        ownerId: null,
-        calls: 38,
-        headline: "Three representatives need review.",
-        available: false,
-      },
+    reports: createReportFixtures(
       report,
-    ],
+      fingerprint([
+        [18, 24],
+        [8, 26],
+        [19, 24],
+        [18, 26],
+        [16, 24],
+      ]),
+    ),
   };
 }

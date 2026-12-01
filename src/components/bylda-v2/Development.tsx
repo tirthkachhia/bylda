@@ -1,3 +1,4 @@
+import { DevelopmentPlanning } from "./DevelopmentPlanning";
 import { useState } from "react";
 import {
   canTransition,
@@ -69,6 +70,8 @@ export function Development() {
     };
     void save(value, 0);
   }
+  if (["recommendation", "plan", "create-experiment"].includes(location.view ?? ""))
+    return <DevelopmentPlanning />;
   return (
     <>
       <div className="b2-toolbar">

@@ -52,9 +52,11 @@ export function FingerprintView({
         aria-label="Behavioral fingerprint. Longer means more frequent, not better. Values are listed beside the figure."
       >
         {[0.25, 0.5, 0.75, 1].map((r) => (
-          <polygon
+          <circle
             key={r}
-            points={behaviorKeys.map((_, i) => point(i, radius * r).join(",")).join(" ")}
+            cx={center}
+            cy={center}
+            r={radius * r}
             fill="none"
             stroke="var(--b2-line)"
           />
@@ -66,6 +68,18 @@ export function FingerprintView({
           return (
             <g key={key} data-behavior={key}>
               <line x1={center} y1={center} x2={end[0]} y2={end[1]} stroke="var(--b2-line)" />
+              {r !== null && (
+                <line
+                  x1={center}
+                  y1={center}
+                  x2={end[0]}
+                  y2={end[1]}
+                  stroke="var(--behavior-ink)"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  opacity=".18"
+                />
+              )}
               {r !== null ? (
                 <line
                   x1={center}
@@ -73,7 +87,8 @@ export function FingerprintView({
                   x2={p[0]}
                   y2={p[1]}
                   stroke="var(--behavior-ink)"
-                  strokeWidth="3"
+                  strokeWidth="8"
+                  strokeLinecap="round"
                 />
               ) : null}
               <circle
@@ -101,10 +116,17 @@ export function FingerprintView({
     </div>
   );
 }
-export function ObservationStrip({ value }: { value: Measurement | null }) {
+export function ObservationStrip({
+  value,
+  behavior,
+}: {
+  value: Measurement | null;
+  behavior?: string;
+}) {
   if (!value || rate(value) === null) return <span>Not measured</span>;
   return (
     <span
+      data-behavior={behavior}
       className="b2-observation"
       aria-label={`${value.observed} observed in ${value.eligible} eligible situations`}
     >

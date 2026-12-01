@@ -14,13 +14,13 @@ export const Route = createFileRoute("/app/v2")({
   component: LiveV2,
 });
 function LiveV2() {
-  const { currentOrgId } = useAuth(),
+  const { currentOrgId, user } = useAuth(),
     access = useCoachingWorkspaceAccess(),
     search = Route.useSearch(),
     navigate = useNavigate();
   const service = useMemo(
-    () => createLiveService(currentOrgId ?? "", access.rep?.id ?? null, access.manager),
-    [currentOrgId, access.rep?.id, access.manager],
+    () => createLiveService(currentOrgId ?? "", access.rep?.id ?? null, access.manager, user?.id),
+    [currentOrgId, access.rep?.id, access.manager, user?.id],
   );
   if (access.pending) return <p role="status">Checking workspace access…</p>;
   if (access.error)
@@ -40,6 +40,7 @@ function LiveV2() {
     );
   return (
     <ByldaWorkspace
+      key={`${currentOrgId}:${user?.id}:${access.manager}:${access.rep?.id}`}
       service={service}
       role={access.manager ? "manager" : "representative"}
       personalId={access.rep?.id ?? ""}

@@ -50,7 +50,7 @@ export type Conversation = {
   duration: number | null;
   outcome: string | null;
   finding: string;
-  status: "analyzed" | "processing" | "failed";
+  status: "analyzed" | "processing" | "failed" | "unknown";
   transcriptStatus: "complete" | "partial" | "unavailable";
   evidence: EvidenceReference[];
   fingerprint: Fingerprint;
@@ -95,6 +95,16 @@ export type KnowledgeObject = {
   guidance: string;
   evidenceIds: string[];
   visibility: "personal" | "organization";
+  history?: { version: number; title: string; guidance: string }[];
+  draft?: {
+    version: number;
+    title: string;
+    guidance: string;
+    whenToUse: string;
+    avoid: string;
+    changeNote: string;
+    status: "draft" | "submitted" | "changes-requested" | "rejected";
+  };
 };
 export type ObjectiveStatus =
   | "draft"
@@ -128,7 +138,15 @@ export type ReportSnapshot = {
   ownerId: string | null;
   period: Period;
   createdAt: string;
-  calls: number;
+  calls: number | null;
+  audience?: string;
+  cadence?: "daily" | "weekly" | "monthly" | "custom";
+  series?: string;
+  coverageLine?: string;
+  executiveNote?: string;
+  emailSummary?: string;
+  emailFocus?: string;
+  printChapterGroups?: string[][];
   headline: string;
   introduction: string;
   fingerprint: Fingerprint;
@@ -160,8 +178,19 @@ export type AskMessage = {
   evidenceIds: string[];
   snapshot?: IntelligenceSnapshot;
   action?: ActionConfirmation;
+  sources?: {
+    id: string;
+    conversationId: string;
+    runId: string;
+    turnId: number;
+    seconds: number | null;
+    speaker: string;
+    text: string;
+  }[];
 };
 export type WorkspaceData = {
+  investigations?: InvestigationData;
+  callPage?: { total: number | null; nextOffset: number | null };
   teamFingerprint: Fingerprint | null;
   conversations: Conversation[];
   people: RepresentativeProfile[];
@@ -175,6 +204,50 @@ export type WorkspaceData = {
 export type WriteReceipt<T> =
   | { mode: "demo"; persisted: false; value: T }
   | { mode: "live"; persisted: true; value: T };
+export type InvestigationData = {
+  suggestedPatterns: {
+    id: string;
+    title: string;
+    calls: number;
+    reps: number;
+    maturity: string;
+    note: string;
+  }[];
+  segments: { name: string; observed: number; eligible: number }[];
+  weeks: readonly (readonly [number, number])[];
+  evidence: {
+    id: string;
+    time: string;
+    name: string;
+    reading: string;
+    quote: string;
+    group: string;
+  }[];
+  buyerContexts: {
+    id: string;
+    label: string;
+    description: string;
+    eligible: number;
+    direct: number;
+    clarifies: number;
+  }[];
+  buyingSignals: {
+    id: string;
+    title: string;
+    calls: number;
+    nextStep: number | null;
+    noNextStep: number | null;
+    unknown: number | null;
+    response: string;
+  }[];
+  objectionResponses: {
+    title: string;
+    used: number;
+    resolved: number;
+    known: number;
+    example: string;
+  }[];
+};
 export interface FrontendService {
   readonly mode: "demo" | "live";
   load(signal?: AbortSignal): Promise<WorkspaceData>;
@@ -184,6 +257,12 @@ export interface FrontendService {
     expectedVersion: number,
   ): Promise<WriteReceipt<DevelopmentObjective>>;
   execute(action: ActionConfirmation): Promise<WriteReceipt<ActionConfirmation>>;
+  restoreConversation?(scope: string, signal?: AbortSignal): Promise<AskMessage[]>;
+  checkAction?(action: ActionConfirmation): Promise<ActionConfirmation>;
+  loadMoreCalls?(
+    offset: number,
+    signal?: AbortSignal,
+  ): Promise<{ conversations: Conversation[]; total: number | null; nextOffset: number | null }>;
 }
 export const behaviorLabels: Record<BehaviorKey, string> = {
   discovery: "Needs discovery",

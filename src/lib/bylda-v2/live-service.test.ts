@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ calls: vi.fn(), ask: vi.fn() }));
+const mocks = vi.hoisted(() => ({ calls: vi.fn(), ask: vi.fn(), history: vi.fn() }));
 vi.mock("@/lib/coaching/calls", () => ({ loadCoachingCallsPage: mocks.calls }));
-vi.mock("@/lib/coaching/ask-workspace", () => ({ askWorkspace: mocks.ask }));
+vi.mock("@/lib/coaching/ask-workspace", () => ({
+  askWorkspace: mocks.ask,
+  askHistoryQuery: (...args: unknown[]) => ({ queryFn: () => mocks.history(...args) }),
+}));
 import { createLiveService } from "./live-service";
 describe("live frontend compatibility", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -53,5 +56,64 @@ describe("live frontend compatibility", () => {
       "rep",
       undefined,
     );
+  });
+});
+
+describe("live source preservation", () => {
+  it("preserves source identity and an unknown timestamp in contextual Ask", async () => {
+    mocks.ask.mockResolvedValue({
+      answer: "A source-backed answer",
+      citations: [
+        {
+          id: "citation",
+          call_id: "call",
+          run_id: "run",
+          turn_id: 4,
+          start_s: null,
+          speaker: "buyer",
+          text: "Exact source text",
+        },
+      ],
+      sources_searched: 1,
+    });
+    const result = await createLiveService("org", null, true).ask(
+      [{ id: "q", role: "user", content: "This moment?", scope: "call:call", evidenceIds: [] }],
+      "call:call · authorized workspace",
+    );
+    expect(mocks.ask).toHaveBeenCalledWith(
+      "org",
+      "This moment?",
+      { kind: "call", id: "call" },
+      undefined,
+      undefined,
+    );
+    expect(result.sources?.[0]).toMatchObject({
+      conversationId: "call",
+      runId: "run",
+      turnId: 4,
+      seconds: null,
+    });
+    expect(result.evidenceIds).toEqual(["citation"]);
+  });
+  it("restores chronological question/answer pairs through the existing user-scoped history client", async () => {
+    mocks.history.mockResolvedValue([
+      { id: "new", question: "second", answer: "answer2", citations: [], created_at: "2026-12-02" },
+      { id: "old", question: "first", answer: "answer1", citations: [], created_at: "2026-12-01" },
+    ]);
+    const history = await createLiveService("org", "rep", false, "user").restoreConversation!(
+      "personal:rep",
+    );
+    expect(mocks.history).toHaveBeenCalledWith("org", "user", { kind: "personal" }, "rep");
+    expect(history.map((m) => m.content)).toEqual(["first", "answer1", "second", "answer2"]);
+  });
+  it("keeps paginated reads in the same authorized representative scope", async () => {
+    mocks.calls.mockResolvedValue({ calls: [], total: 75, nextOffset: null });
+    const page = await createLiveService("org", "rep", false).loadMoreCalls!(50);
+    expect(mocks.calls).toHaveBeenCalledWith(
+      { organizationId: "org", repId: "rep", since: null },
+      50,
+    );
+    expect(page.total).toBe(75);
+    expect(page.nextOffset).toBeNull();
   });
 });

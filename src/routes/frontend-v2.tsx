@@ -1,3 +1,4 @@
+import { canonicalViews } from "@/lib/bylda-v2/coverage";
 import { useMemo } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ByldaWorkspace } from "@/components/bylda-v2/ByldaWorkspace";
@@ -16,7 +17,13 @@ export const Route = createFileRoute("/frontend-v2")({
 function FrontendPreview() {
   const search = Route.useSearch(),
     navigate = useNavigate(),
-    service = useMemo(() => createDemoService(search.role), [search.role]);
+    node = canonicalViews.find((v) => v.id === search.node),
+    role =
+      node?.name.startsWith("Rep ·") ||
+      ["7:2582", "7:2774", "30:2551", "30:2632"].includes(node?.id ?? "")
+        ? "representative"
+        : search.role,
+    service = useMemo(() => createDemoService(role), [role]);
   if (!import.meta.env.DEV)
     return (
       <main>
@@ -29,9 +36,9 @@ function FrontendPreview() {
     );
   return (
     <ByldaWorkspace
-      key={search.role}
+      key={role}
       service={service}
-      role={search.role}
+      role={role}
       location={search as LocationState}
       onNavigate={(location) =>
         void navigate({
@@ -41,7 +48,7 @@ function FrontendPreview() {
             view: location.view,
             id: location.id,
             node: location.node,
-            role: search.role,
+            role,
           },
         })
       }
