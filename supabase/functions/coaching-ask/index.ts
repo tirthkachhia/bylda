@@ -8,27 +8,31 @@ import {
   type AskSource,
 } from "../_shared/coaching/ask-evidence.ts";
 import { evidenceReviewTool } from "../_shared/coaching/evidence-review.ts";
+import {
+  AskContextError,
+  authorizeAskContext,
+  isAskUuid,
+  parseAskScope,
+} from "../_shared/coaching/ask-context.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: coachingCors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const body = await req.json().catch(() => null);
-  const uuid = (value: unknown): value is string =>
-    typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
   if (
-    !uuid(body?.organization_id) ||
+    !isAskUuid(body?.organization_id) ||
     typeof body?.question !== "string" ||
     !body.question.trim() ||
     body.question.length > 2000
   )
     return json({ error: "Provide a workspace and question up to 2,000 characters" }, 400);
-  const scope = body.scope;
-  if (
-    !scope ||
-    !["workspace", "calls", "reports", "call", "report", "personal"].includes(scope.kind) ||
-    (["call", "report"].includes(scope.kind) && !uuid(scope.id))
-  )
-    return json({ error: "Invalid question scope" }, 400);
+  let scope;
+  try {
+    scope = parseAskScope(body.scope, body.rep_id);
+  } catch (error) {
+    if (error instanceof AskContextError) return json({ error: error.message }, error.status);
+    throw error;
+  }
   const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
@@ -43,6 +47,13 @@ Deno.serve(async (req: Request) => {
     .eq("user_id", user.id)
     .maybeSingle();
   if (membershipError || !member) return json({ error: "Workspace access required" }, 403);
+  let context;
+  try {
+    context = await authorizeAskContext(client, body.organization_id, user.id, scope, body.rep_id);
+  } catch (error) {
+    if (error instanceof AskContextError) return json({ error: error.message }, error.status);
+    return json({ error: "Evidence access could not be checked" }, 503);
+  }
   let reportCalls: string[] | undefined;
   if (scope.kind === "report" || scope.kind === "reports") {
     let reports = client
@@ -51,10 +62,14 @@ Deno.serve(async (req: Request) => {
       .eq("organization_id", body.organization_id)
       .eq("status", "completed")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(scope.kind === "report" ? 1 : 4);
     if (scope.kind === "report") reports = reports.eq("id", scope.id);
+    if (context.repId) reports = reports.eq("rep_id", context.repId);
     const { data, error } = await reports;
     if (error) return json({ error: "Report evidence could not load" }, 503);
+    if (scope.kind === "report" && !data?.length)
+      return json({ error: "Report evidence is unavailable" }, 404);
     reportCalls = [...new Set((data ?? []).flatMap((report) => report.call_ids ?? []))] as string[];
   }
   const abstain = () =>
@@ -71,10 +86,11 @@ Deno.serve(async (req: Request) => {
     .select("id,call_id,source_snapshot,started_at")
     .eq("organization_id", body.organization_id)
     .order("started_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(24);
   if (scope.kind === "call") query = query.eq("call_id", scope.id);
   if (reportCalls) query = query.in("call_id", reportCalls);
-  if (uuid(body.rep_id)) query = query.eq("rep_id", body.rep_id);
+  if (context.repId) query = query.eq("rep_id", context.repId);
   const { data: runs, error } = await query;
   if (error) return json({ error: "Call evidence could not load" }, 503);
   const seen = new Set<string>(),
@@ -112,7 +128,7 @@ Deno.serve(async (req: Request) => {
   }
   if (!sources.length) return abstain();
   try {
-    const scopeKey = `${scope.kind}:${scope.id ?? ""}:${body.rep_id ?? ""}`;
+    const scopeKey = context.scopeKey;
     const { data: history, error: historyError } = await client
       .from("coaching_ask_history")
       .select("question")

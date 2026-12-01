@@ -16,6 +16,14 @@ export function createLiveService(
       "This capability is awaiting backend integration. No changes were saved.",
     );
   };
+  const askContext = (scope: string) => {
+    const parsed = questionScope(scope, manager);
+    const repId =
+      manager && parsed.kind !== "personal" ? undefined : (representativeId ?? undefined);
+    if (parsed.kind === "personal" && !repId)
+      throw new Error("A linked personal representative is required.");
+    return { scope: parsed, repId };
+  };
   return {
     mode: "live",
     async load(signal) {
@@ -51,14 +59,17 @@ export function createLiveService(
     async ask(messages, scope, signal) {
       if (!organizationId || (!manager && !representativeId))
         throw new Error("Authorized workspace membership is required.");
+      signal?.throwIfAborted();
       const question = messages.at(-1)?.content ?? "";
+      const context = askContext(scope);
       const response = await askWorkspace(
         organizationId,
         question,
-        questionScope(scope, manager),
-        manager ? undefined : (representativeId ?? undefined),
+        context.scope,
+        context.repId,
         signal,
       );
+      signal?.throwIfAborted();
       return {
         id: crypto.randomUUID(),
         role: "assistant",
@@ -79,11 +90,12 @@ export function createLiveService(
     async restoreConversation(scope, signal) {
       if (!organizationId || !userId || (!manager && !representativeId)) return [];
       signal?.throwIfAborted();
+      const context = askContext(scope);
       const rows = await askHistoryQuery(
         organizationId,
         userId,
-        questionScope(scope, manager),
-        manager ? undefined : (representativeId ?? undefined),
+        context.scope,
+        context.repId,
       ).queryFn();
       signal?.throwIfAborted();
       return [...rows].reverse().flatMap((row) => [
@@ -119,6 +131,17 @@ export function createLiveService(
 }
 
 function mapLiveCall(c: CoachingCall): Conversation {
+  const status: Conversation["status"] = ["failed", "analysis_failed"].includes(
+    c.coaching_stage ?? "",
+  )
+    ? "failed"
+    : ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
+          c.coaching_stage ?? "",
+        )
+      ? "processing"
+      : c.coaching_stage === "analyzed" || (!c.coaching_stage && c.insight)
+        ? "analyzed"
+        : "unknown";
   return {
     id: c.id,
     title: c.company || c.contactName || "Conversation",
@@ -127,18 +150,16 @@ function mapLiveCall(c: CoachingCall): Conversation {
     occurredAt: c.started_at ?? c.created_at,
     duration: c.duration,
     outcome: c.disposition,
-    finding: c.insight?.summary ?? "Behavioral evidence has not been mapped to this view.",
-    status:
-      c.coaching_stage === "failed"
-        ? "failed"
-        : c.insight
-          ? "analyzed"
-          : ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-                c.coaching_stage ?? "",
-              )
-            ? "processing"
-            : "unknown",
-    transcriptStatus: c.transcript ? "complete" : "unavailable",
+    finding:
+      status === "failed"
+        ? "Processing failed. Open the existing call review to inspect available sources and retry."
+        : status === "processing"
+          ? "Processing is in progress. A current analysis is not available yet."
+          : status === "analyzed"
+            ? (c.insight?.summary ?? "Behavioral evidence has not been mapped to this view.")
+            : "The current processing state is unavailable.",
+    status,
+    transcriptStatus: c.transcript?.trim() ? "complete" : "unavailable",
     evidence: [],
     fingerprint: {
       discovery: null,

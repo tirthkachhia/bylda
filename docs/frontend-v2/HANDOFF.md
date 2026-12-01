@@ -1,5 +1,7 @@
 # Bylda V2 frontend handoff
 
+Backend follow-up: [BACKEND_INTEGRATION_FIXES.md](BACKEND_INTEGRATION_FIXES.md) records the subsequent authorized Ask-scope and pipeline-state corrections. The original frontend-only protected-file audit predates those changes.
+
 **This branch is incomplete and must not be treated as the completed 202-view frontend or merged/deployed as a production replacement.** It contains an interactive frontend implementation pass and an explicit integration blueprint. All 202 detailed design references are now available. Exact asset downloads remain rejected by the environment proxy; exact variants, visual/accessibility acceptance and production integrations remain incomplete. See [SCREEN_COVERAGE.md](SCREEN_COVERAGE.md), [QA_RESULTS.md](QA_RESULTS.md), and [INTEGRATION_CHECKLIST.md](INTEGRATION_CHECKLIST.md).
 
 - Repository: https://github.com/tirthkachhia/bylda
