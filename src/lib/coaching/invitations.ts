@@ -24,6 +24,9 @@ export async function loadCoachingInvitations(
     .limit(100);
   if (signal) q = q.abortSignal(signal);
   const { data, error } = await q;
+  // Legacy invitations already granted membership; the invite route still verifies it.
+  // Only an absent migration allows the legacy path, never a permission/network failure.
+  if (["42P01", "PGRST205"].includes(error?.code)) return [];
   if (error) throw error;
   return data ?? [];
 }

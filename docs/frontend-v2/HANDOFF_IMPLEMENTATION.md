@@ -38,7 +38,7 @@ The canonical five axes have **no default mapping**. In Development → Methodol
 
 ## Rollout order and remaining acceptance
 
-Apply the eight migrations to an isolated Supabase test project before deploying the changed `coaching-ask`, `coaching-report`, `coaching-scheduled-reports`, `team-invite` and `coaching-data-controls` functions or enabling the new live UI. Preserve existing scheduler credentials and delivery-channel configuration. Migration replay and edge checks are automated locally; this work does not run production migrations or manually deploy services.
+Apply the eight migrations to an isolated Supabase test project before deploying the changed `coaching-ask`, `coaching-report`, `coaching-scheduled-reports`, `team-invite` and `coaching-data-controls` functions or enabling the new live UI. Legacy membership-based invitation verification and scoped Ask history remain compatible when the additive invitation/action schema is absent; permission/network failures never trigger that compatibility path. Preserve existing scheduler credentials and delivery-channel configuration. Migration replay and edge checks are automated locally; this work does not run production migrations or manually deploy services.
 
 Then exercise manager and representative accounts through invitation acceptance, consented upload, provider playback, source deep links, reviewed objective/knowledge/Ask writes, DST schedule delivery and exports. No isolated authenticated test project was supplied during this implementation, so those remote acceptance checks are not represented as complete.
 
@@ -48,7 +48,7 @@ Exact Figma assets, all 202 variant/overlay compositions, approved theme details
 
 - TypeScript: passes.
 - ESLint: zero errors; ten existing React-refresh warnings outside the changed implementation.
-- Application tests: 678 passing across 88 files, including real PostgreSQL-compatible migration/RLS/lifecycle tests using PGlite and production authorization helper definitions.
+- Application tests: 682 passing across 89 files, including real PostgreSQL-compatible migration/RLS/lifecycle tests using PGlite and production authorization helper definitions.
 - CRM worker tests: nine passing.
 - Production build: passes.
 - Deno check: all five changed edge entry points pass.

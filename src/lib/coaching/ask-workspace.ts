@@ -29,17 +29,24 @@ export const askHistoryQuery = (
       snapshot?: IntelligenceSnapshot;
     }>
   > => {
-    // The new table is guarded by user, workspace, source-call and MFA policies.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase as any)
-      .from("coaching_ask_history")
-      .select("id,question,answer,citations,created_at,action_id,action_key,snapshot")
-      .eq("organization_id", org)
-      .eq("user_id", user)
-      .eq("scope_key", askScopeKey(scope, repId))
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(20);
+    // Preserve scoped legacy history while the additive action columns are rolling out.
+    const history = (fields: string) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabase as any)
+        .from("coaching_ask_history")
+        .select(fields)
+        .eq("organization_id", org)
+        .eq("user_id", user)
+        .eq("scope_key", askScopeKey(scope, repId))
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(20);
+    let response = await history(
+      "id,question,answer,citations,created_at,action_id,action_key,snapshot",
+    );
+    if (["42703", "PGRST204"].includes(response.error?.code))
+      response = await history("id,question,answer,citations,created_at");
+    const { data, error } = response;
     if (error) throw error;
     return await Promise.all(
       (data ?? []).map(
