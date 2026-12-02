@@ -5,11 +5,13 @@ const state = vi.hoisted(() => ({
   failed: "",
   ranges: [] as Array<[number, number]>,
   dateFilter: "",
+  rpcArgs: [] as unknown[],
+  signals: [] as AbortSignal[],
 }));
 vi.mock("@/lib/guest", () => ({ guestStore: { get: () => ({ isGuest: false }) } }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    from: (table: string) => {
+  supabase: (() => {
+    const from = (table: string) => {
       const filters: Array<(r: Row) => boolean> = [];
       let range: [number, number] | null = null;
       const result = () => {
@@ -22,6 +24,10 @@ vi.mock("@/integrations/supabase/client", () => ({
       };
       const query = {
         select: () => query,
+        abortSignal: (signal: AbortSignal) => {
+          state.signals.push(signal);
+          return query;
+        },
         eq: (key: string, value: unknown) => {
           filters.push((r) => r[key] === value);
           return query;
@@ -48,8 +54,15 @@ vi.mock("@/integrations/supabase/client", () => ({
           Promise.resolve(result()).then(resolve),
       };
       return query;
-    },
-  },
+    };
+    return {
+      from,
+      rpc: (...args: unknown[]) => {
+        state.rpcArgs = args;
+        return from("search_results");
+      },
+    };
+  })(),
 }));
 import { coachingCallQuery, loadCoachingCallsPage, repCallCountsQuery } from "../coaching/calls";
 beforeEach(() => {
@@ -84,6 +97,8 @@ beforeEach(() => {
   state.failed = "";
   state.ranges = [];
   state.dateFilter = "";
+  state.rpcArgs = [];
+  state.signals = [];
 });
 describe("call hydration and exact-source reads", () => {
   it("returns 50 hydrated calls and an explicit next page without losing the 51st", async () => {
@@ -125,6 +140,50 @@ describe("call hydration and exact-source reads", () => {
     await expect(
       loadCoachingCallsPage({ organizationId: "org", repId: null, since: "not-a-date" }),
     ).rejects.toThrow("Invalid call date range");
+  });
+});
+
+describe("server search and cancellation", () => {
+  it("searches on the server and retains organization, personal and outcome filters", async () => {
+    state.tables.search_results = [
+      { ...state.tables.calls[0], disposition: "meeting" },
+      { ...state.tables.calls[1], disposition: "other" },
+      { ...state.tables.calls[2], organization_id: "foreign", disposition: "meeting" },
+      { ...state.tables.calls[3], rep_id: "peer", disposition: "meeting" },
+    ];
+    const signal = new AbortController().signal;
+    const result = await loadCoachingCallsPage(
+      {
+        organizationId: "org",
+        repId: "rep",
+        since: null,
+        search: "  buyer concern  ",
+        outcome: "meeting",
+      },
+      0,
+      signal,
+    );
+    expect(state.rpcArgs).toEqual([
+      "coaching_search_calls",
+      { p_org: "org", p_query: "buyer concern" },
+      { count: "exact" },
+    ]);
+    expect(result.total).toBe(1);
+    expect(result.calls.map((c) => c.id)).toEqual(["call-0"]);
+    expect(state.signals).toHaveLength(6);
+    expect(state.signals.every((s) => s === signal)).toBe(true);
+  });
+  it("does not query after cancellation", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      loadCoachingCallsPage(
+        { organizationId: "org", repId: null, since: null, search: "term" },
+        0,
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(state.rpcArgs).toEqual([]);
   });
 });
 

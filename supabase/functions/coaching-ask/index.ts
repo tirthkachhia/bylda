@@ -14,6 +14,7 @@ import {
   isAskUuid,
   parseAskScope,
 } from "../_shared/coaching/ask-context.ts";
+import { askActionKind, proposedAskAction } from "../_shared/coaching/ask-actions.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: coachingCors });
@@ -54,11 +55,27 @@ Deno.serve(async (req: Request) => {
     if (error instanceof AskContextError) return json({ error: error.message }, error.status);
     return json({ error: "Evidence access could not be checked" }, 503);
   }
+  const admin = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const scopeKey = context.scopeKey;
+  const { data: history, error: historyError } = await client
+    .from("coaching_ask_history")
+    .select("question,answer,citations")
+    .eq("organization_id", body.organization_id)
+    .eq("user_id", user.id)
+    .eq("scope_key", scopeKey)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(5);
+  if (historyError) return json({ error: "Conversation history could not load" }, 503);
   let reportCalls: string[] | undefined;
+  let reportRunIds: string[] | undefined;
   if (scope.kind === "report" || scope.kind === "reports") {
     let reports = client
       .from("coaching_reports")
-      .select("call_ids")
+      .select("call_ids,input,report")
       .eq("organization_id", body.organization_id)
       .eq("status", "completed")
       .order("created_at", { ascending: false })
@@ -66,38 +83,167 @@ Deno.serve(async (req: Request) => {
       .limit(scope.kind === "report" ? 1 : 4);
     if (scope.kind === "report") reports = reports.eq("id", scope.id);
     if (context.repId) reports = reports.eq("rep_id", context.repId);
-    const { data, error } = await reports;
+    const reportResult = await reports;
+    let data = reportResult.data;
+    const error = reportResult.error;
     if (error) return json({ error: "Report evidence could not load" }, 503);
-    if (scope.kind === "report" && !data?.length)
-      return json({ error: "Report evidence is unavailable" }, 404);
+    if (scope.kind === "report" && !data?.length) {
+      const { data: team, error: teamError } = await client.rpc("coaching_team_publication", {
+        p_org: body.organization_id,
+        p_id: scope.id,
+      });
+      if (teamError || !team?.available)
+        return json({ error: "Report evidence is unavailable" }, 404);
+      const ids = (team.reports ?? [])
+        .map((r: { id: string }) => r.id)
+        .filter(isAskUuid)
+        .slice(0, 100);
+      let source = client
+        .from("coaching_reports")
+        .select("call_ids,input,report")
+        .eq("organization_id", body.organization_id)
+        .eq("status", "completed")
+        .in("id", ids);
+      if (context.repId) source = source.eq("rep_id", context.repId);
+      const loaded = await source;
+      if (loaded.error) return json({ error: "Report evidence could not load" }, 503);
+      data = loaded.data;
+    }
     reportCalls = [...new Set((data ?? []).flatMap((report) => report.call_ids ?? []))] as string[];
+    reportRunIds = [
+      ...new Set(
+        (data ?? [])
+          .flatMap((report) => [
+            ...(Array.isArray(report.input?.behavior_run_ids) ? report.input.behavior_run_ids : []),
+            ...(Array.isArray(report.report?.patterns)
+              ? report.report.patterns.flatMap(
+                  (p: { cited?: Array<{ behavior_source?: { run_id?: string } }> }) =>
+                    (p.cited ?? []).map((c) => c.behavior_source?.run_id),
+                )
+              : []),
+            ...(report.report?.strength?.cited ?? []).map(
+              (c: { behavior_source?: { run_id?: string } }) => c.behavior_source?.run_id,
+            ),
+          ])
+          .filter(isAskUuid),
+      ),
+    ] as string[];
   }
-  const abstain = () =>
-    json({
-      answer:
-        "The saved evidence is insufficient to answer this question. Try a specific call or source turn.",
+  const abstain = async (
+    message = "The saved evidence is insufficient to answer this question. Try a specific call or source turn.",
+  ) => {
+    const answer = {
+      answer: message,
       citations: [],
       sources_searched: 0,
+    };
+    const { error } = await admin.from("coaching_ask_history").insert({
+      organization_id: body.organization_id,
+      user_id: user.id,
+      scope_key: scopeKey,
+      question: body.question,
+      answer: answer.answer,
+      citations: [],
+      call_ids: [],
     });
-  if (reportCalls && !reportCalls.length) return abstain();
+    return error ? json({ error: "Conversation history could not be saved" }, 503) : json(answer);
+  };
+  if (askActionKind(body.question)) {
+    const [
+      { data: definitions, error: definitionError },
+      { data: representatives, error: representativeError },
+    ] = await Promise.all([
+      client
+        .from("coaching_behavior_definitions")
+        .select("id,label,behavior_key,minimum_events,version")
+        .eq("organization_id", body.organization_id)
+        .order("version", { ascending: false })
+        .limit(100),
+      client.from("reps").select("id,name").eq("organization_id", body.organization_id).limit(500),
+    ]);
+    if (definitionError || representativeError)
+      return json({ error: "Action scope could not be checked" }, 503);
+    const latestDefinitions = [
+      ...new Map([...(definitions ?? [])].reverse().map((d) => [d.behavior_key, d])).values(),
+    ];
+    const proposal = proposedAskAction(
+      body.question,
+      latestDefinitions,
+      representatives ?? [],
+      context.repId,
+    );
+    if (!proposal)
+      return abstain(
+        "A reviewed action needs one approved behavior definition and unambiguous authorized participants. Use Development to review a custom objective or Home to configure a monitor; nothing was assigned or monitored.",
+      );
+    const { data: action, error } = await client.rpc("prepare_coaching_action", {
+      p_org: body.organization_id,
+      p_kind: proposal.kind,
+      p_input: proposal.input,
+    });
+    if (error) return json({ error: "The reviewed action could not be prepared" }, 503);
+    const answer =
+      "Review the proposed action, its participants, source limitations and window before confirming. No objective has been assigned and no monitor has been created yet.";
+    const { error: saveError } = await admin.from("coaching_ask_history").insert({
+      organization_id: body.organization_id,
+      user_id: user.id,
+      scope_key: scopeKey,
+      question: body.question,
+      answer,
+      citations: [],
+      call_ids: [],
+      action_id: action.id,
+      action_key: action.idempotencyKey,
+    });
+    if (saveError)
+      return json({ error: "The reviewed action could not be saved to this conversation" }, 503);
+    return json({ answer, citations: [], sources_searched: 0, action });
+  }
+  if ((reportCalls && !reportCalls.length) || (reportRunIds && !reportRunIds.length))
+    return abstain();
   // The user's RLS client authorizes every read, including report-linked calls.
   let query = client
     .from("coaching_analysis_runs")
-    .select("id,call_id,source_snapshot,started_at")
+    .select("id,call_id,rep_id,source_snapshot,started_at")
     .eq("organization_id", body.organization_id)
     .order("started_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(24);
   if (scope.kind === "call") query = query.eq("call_id", scope.id);
   if (reportCalls) query = query.in("call_id", reportCalls);
+  if (reportRunIds) query = query.in("id", reportRunIds);
   if (context.repId) query = query.eq("rep_id", context.repId);
   const { data: runs, error } = await query;
   if (error) return json({ error: "Call evidence could not load" }, 503);
+  const priorRunIds = [
+    ...new Set(
+      (history ?? []).flatMap((h) =>
+        Array.isArray(h.citations)
+          ? h.citations.map((c: { run_id?: string }) => c.run_id).filter(isAskUuid)
+          : [],
+      ),
+    ),
+  ]
+    .filter((id) => !reportRunIds || reportRunIds.includes(id))
+    .slice(0, 24);
+  let continued = client
+    .from("coaching_analysis_runs")
+    .select("id,call_id,rep_id,source_snapshot,started_at")
+    .eq("organization_id", body.organization_id)
+    .in("id", priorRunIds)
+    .order("started_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(24);
+  if (scope.kind === "call") continued = continued.eq("call_id", scope.id);
+  if (reportCalls) continued = continued.in("call_id", reportCalls);
+  if (context.repId) continued = continued.eq("rep_id", context.repId);
+  const prior = priorRunIds.length ? await continued : { data: [], error: null };
+  if (prior.error) return json({ error: "Earlier cited evidence could not load" }, 503);
   const seen = new Set<string>(),
     sources: AskSource[] = [];
   const words = body.question.toLowerCase().match(/[a-z]{4,}/g) ?? [];
   let budget = 28000;
-  for (const run of runs ?? []) {
+  for (const run of [...(prior.data ?? []), ...(runs ?? [])]) {
     if (seen.has(run.call_id) || seen.size >= 6) continue;
     seen.add(run.call_id);
     const snapshot = run.source_snapshot;
@@ -128,16 +274,6 @@ Deno.serve(async (req: Request) => {
   }
   if (!sources.length) return abstain();
   try {
-    const scopeKey = context.scopeKey;
-    const { data: history, error: historyError } = await client
-      .from("coaching_ask_history")
-      .select("question")
-      .eq("organization_id", body.organization_id)
-      .eq("user_id", user.id)
-      .eq("scope_key", scopeKey)
-      .order("created_at", { ascending: false })
-      .limit(5);
-    if (historyError) return json({ error: "Conversation history could not load" }, 503);
     const result = await callPAL(
       {
         systemPrompt:
@@ -146,7 +282,9 @@ Deno.serve(async (req: Request) => {
           question: body.question,
           scope,
           sources,
-          prior_questions: [...(history ?? [])].reverse(),
+          prior_conversation: [...(history ?? [])]
+            .reverse()
+            .map((h) => ({ question: h.question, answer: h.answer })),
           history_scope:
             "Prior questions provide conversational context only. They are not evidence; all answer claims still require current supplied source IDs.",
         }),
@@ -187,10 +325,22 @@ Deno.serve(async (req: Request) => {
       )
     )
       return abstain();
-    const admin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const snapshot =
+      scope.kind === "report"
+        ? {
+            id: scope.id,
+            kind: "report",
+            title: "Saved report evidence",
+            evidenceIds: answer.citations.map((c) => c.id),
+          }
+        : scope.kind === "call"
+          ? {
+              id: scope.id,
+              kind: "timeline",
+              title: "Retained call evidence",
+              evidenceIds: answer.citations.map((c) => c.id),
+            }
+          : undefined;
     const { error: saveError } = await admin.from("coaching_ask_history").insert({
       organization_id: body.organization_id,
       user_id: user.id,
@@ -199,6 +349,7 @@ Deno.serve(async (req: Request) => {
       answer: answer.answer,
       citations: answer.citations,
       call_ids: [...new Set(answer.citations.map((source) => source.call_id))],
+      snapshot: snapshot ?? null,
     });
     if (saveError)
       return json({ error: "The verified answer could not be saved. Try again." }, 503);
@@ -213,7 +364,11 @@ Deno.serve(async (req: Request) => {
       await admin.from("credit_ledger").insert(creditRow);
       if (usageRow) await admin.from("usage_events").insert(usageRow);
     }
-    return json({ ...answer, sources_searched: sources.length });
+    return json({
+      ...answer,
+      sources_searched: sources.length,
+      ...(snapshot ? { snapshot } : {}),
+    });
   } catch {
     return json({ error: "The evidence could not be verified. Try again." }, 502);
   }

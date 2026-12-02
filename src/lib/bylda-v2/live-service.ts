@@ -3,6 +3,10 @@ import { askWorkspace, askHistoryQuery } from "@/lib/coaching/ask-workspace";
 import { questionScope } from "./ask-scope";
 import { ActionOutcomeError } from "./action-error";
 import { emptyWorkspace, type FrontendService, type Conversation } from "./types";
+import type { ActionConfirmation } from "./types";
+import { supabase } from "@/integrations/supabase/client";
+import { isAskUuid } from "../../../supabase/functions/_shared/coaching/ask-context";
+import { saveLiveObjective } from "./development-service";
 /** Calls only verified existing clients. Unmapped intelligence stays unavailable, never demo-filled. */
 export function createLiveService(
   organizationId: string,
@@ -10,11 +14,37 @@ export function createLiveService(
   manager: boolean,
   userId?: string,
 ): FrontendService {
-  const unavailable = async (): Promise<never> => {
-    throw new ActionOutcomeError(
-      "failed",
-      "This capability is awaiting backend integration. No changes were saved.",
-    );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabase as any;
+  const writeKeys = new Map<string, string>();
+  const validAction = (action: ActionConfirmation) => {
+    if (
+      !organizationId ||
+      (!manager && !representativeId) ||
+      !isAskUuid(action.id) ||
+      !isAskUuid(action.idempotencyKey)
+    )
+      throw new ActionOutcomeError(
+        "failed",
+        "A reviewed server action is required. No changes were saved.",
+      );
+  };
+  const checkAction = async (action: ActionConfirmation): Promise<ActionConfirmation> => {
+    validAction(action);
+    const { data, error } = await db.rpc("check_coaching_action", {
+      p_org: organizationId,
+      p_id: action.id,
+      p_key: action.idempotencyKey,
+    });
+    if (error) throw error;
+    if (
+      !data ||
+      data.id !== action.id ||
+      data.idempotencyKey !== action.idempotencyKey ||
+      !["review", "success"].includes(data.status)
+    )
+      throw new Error("Action status is unavailable.");
+    return data;
   };
   const askContext = (scope: string) => {
     const parsed = questionScope(scope, manager);
@@ -26,6 +56,7 @@ export function createLiveService(
   };
   return {
     mode: "live",
+    context: userId ? { organizationId, userId, representativeId, manager } : undefined,
     async load(signal) {
       if (!organizationId || (!manager && !representativeId))
         throw new Error("Authorized workspace membership is required.");
@@ -76,6 +107,8 @@ export function createLiveService(
         content: response.answer,
         scope,
         evidenceIds: response.citations.map((c) => c.id),
+        action: response.action,
+        snapshot: response.snapshot,
         sources: response.citations.map((c) => ({
           id: c.id,
           conversationId: c.call_id,
@@ -112,6 +145,8 @@ export function createLiveService(
           content: row.answer,
           scope,
           evidenceIds: row.citations.map((c) => c.id),
+          action: row.action,
+          snapshot: row.snapshot,
           sources: row.citations.map((c) => ({
             id: c.id,
             conversationId: c.call_id,
@@ -124,9 +159,72 @@ export function createLiveService(
         },
       ]);
     },
-    checkAction: unavailable,
-    saveObjective: unavailable,
-    execute: unavailable,
+    checkAction,
+    async saveObjective(objective, expectedVersion) {
+      if (!organizationId || (!manager && !representativeId) || !objective.definitionId)
+        throw new ActionOutcomeError(
+          "failed",
+          "An approved source definition and authorized workspace are required. No changes were saved.",
+        );
+      const attempt = `${objective.id}:${expectedVersion}:${objective.status}`,
+        key = writeKeys.get(attempt) ?? crypto.randomUUID();
+      writeKeys.set(attempt, key);
+      const value = await saveLiveObjective(
+        organizationId,
+        objective.id,
+        expectedVersion,
+        {
+          definitionId: objective.definitionId,
+          title: objective.title,
+          participantIds: objective.participantIds,
+          targetEligible: objective.targetEligible,
+          observationEnd: objective.observationEnd,
+          status: objective.status,
+          reviewed: true,
+        },
+        key,
+      );
+      return { mode: "live", persisted: true, value };
+    },
+    async execute(action) {
+      validAction(action);
+      if (action.status !== "review")
+        throw new ActionOutcomeError("failed", "Review this action before executing it.");
+      try {
+        const { data, error } = await db.rpc("execute_coaching_action", {
+          p_org: organizationId,
+          p_id: action.id,
+          p_version: action.version,
+          p_key: action.idempotencyKey,
+        });
+        if (error) {
+          if (/^(22|23|40|42|55|P000[12]|PGRST)/.test(error.code ?? ""))
+            throw new ActionOutcomeError("failed", error.message);
+          throw error;
+        }
+        if (
+          !data ||
+          data.status !== "success" ||
+          data.id !== action.id ||
+          data.idempotencyKey !== action.idempotencyKey
+        )
+          throw new Error("The confirmed outcome was not returned.");
+        return { mode: "live", persisted: true, value: data as ActionConfirmation };
+      } catch (error) {
+        if (error instanceof ActionOutcomeError) throw error;
+        try {
+          const current = await checkAction(action);
+          if (current.status === "success")
+            return { mode: "live", persisted: true, value: current };
+        } catch {
+          /* Preserve the original key when verification is also interrupted. */
+        }
+        throw new ActionOutcomeError(
+          "uncertain",
+          "The action outcome is uncertain. Check its status using the original key before retrying.",
+        );
+      }
+    },
   };
 }
 

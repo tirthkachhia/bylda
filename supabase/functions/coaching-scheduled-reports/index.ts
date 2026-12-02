@@ -14,6 +14,8 @@ Deno.serve(async (req: Request) => {
     difference |= secret.charCodeAt(i) ^ (supplied.charCodeAt(i) || 0);
   if (difference) return json({ error: "Unauthorized" }, 401);
   const db = createClient(url, key);
+  const { error: monitorError } = await db.rpc("evaluate_coaching_monitors");
+  if (monitorError) console.error("[coaching-scheduled-reports] monitor evaluation failed");
   let deliveryProcessed = false;
   try {
     deliveryProcessed = await sendQueuedReportDelivery(db);
@@ -68,6 +70,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           rep_id: schedule.rep_id,
           days: schedule.days,
+          cadence: schedule.cadence,
           requested_by: schedule.created_by,
           request_key: `${schedule.id}:${schedule.next_run_at}`,
         }),
@@ -82,26 +85,19 @@ Deno.serve(async (req: Request) => {
     }
     // Advance only after this occurrence finishes (or records its failure). The
     // unique request key prevents duplicate reports after a worker/network retry.
-    const interval = (schedule.cadence === "weekly" ? 7 : 1) * 86400000;
-    let next = Date.parse(schedule.next_run_at);
-    do {
-      next += interval;
-    } while (next <= Date.now());
-    const { error: saveError } = await db
-      .from("coaching_report_schedules")
-      .update({
-        next_run_at: lastError ? schedule.next_run_at : new Date(next).toISOString(),
-        last_report_id: reportId ?? schedule.last_report_id,
-        last_error: lastError,
-        lease_token: null,
-        lease_expires_at: null,
-      })
-      .eq("id", schedule.id)
-      .eq("lease_token", schedule.lease_token);
-    if (saveError)
+    const { data: completed, error: saveError } = await db.rpc("finish_coaching_report_schedule", {
+      p_id: schedule.id,
+      p_lease: schedule.lease_token,
+      p_report: reportId,
+      p_error: lastError,
+    });
+    if (saveError || !completed) {
       console.error("[coaching-scheduled-reports] schedule completion failed", schedule.id);
+      continue;
+    }
     if (reportId && schedule.created_by)
       await db.from("notifications").insert({
+        organization_id: schedule.organization_id,
         user_id: schedule.created_by,
         type: "coaching_report",
         message: `Scheduled coaching report ready. Open Reports to review it.`,

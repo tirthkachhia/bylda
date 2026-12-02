@@ -118,7 +118,14 @@ export function segmentLines(call: Pick<CoachingCall, "id" | "segments" | "trans
       : [];
 }
 
-export type CallsScope = { organizationId: string; repId: string | null; since: string | null };
+export type CallsScope = {
+  organizationId: string;
+  repId: string | null;
+  since: string | null;
+  search?: string;
+  outcome?: string | null;
+  oldestFirst?: boolean;
+};
 export type CoachingCallsPage = {
   calls: CoachingCall[];
   total: number | null;
@@ -130,14 +137,18 @@ const db = supabase as any;
 const CALL_SELECT =
   "id,rep_id,contact_id,lead_id,provider,direction,status,duration,disposition,started_at,created_at,metadata,recording_url";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function hydrateCalls(organizationId: string, rows: any[]): Promise<CoachingCall[]> {
+async function hydrateCalls(
+  organizationId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rows: any[],
+  signal?: AbortSignal,
+): Promise<CoachingCall[]> {
   if (!rows.length) return [];
   const ids = rows.map((c) => c.id),
     contactIds = [...new Set(rows.map((c) => c.contact_id).filter(Boolean))],
     leadIds = [...new Set(rows.map((c) => c.lead_id).filter(Boolean))],
     repIds = [...new Set(rows.map((c) => c.rep_id).filter(Boolean))];
-  const [contacts, leads, reps, transcripts, insights] = await Promise.all([
+  const queries = [
     contactIds.length
       ? db
           .from("contacts")
@@ -165,7 +176,11 @@ async function hydrateCalls(organizationId: string, rows: any[]): Promise<Coachi
       .select("id,call_id,summary,sales_profile,vertical_insights")
       .eq("organization_id", organizationId)
       .in("call_id", ids),
-  ]);
+  ];
+  const [contacts, leads, reps, transcripts, insights] = await Promise.all(
+    queries.map((q) => (signal && typeof q.abortSignal === "function" ? q.abortSignal(signal) : q)),
+  );
+  signal?.throwIfAborted();
   for (const result of [contacts, leads, reps, transcripts, insights])
     if (result.error) throw result.error;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -205,27 +220,39 @@ async function hydrateCalls(organizationId: string, rows: any[]): Promise<Coachi
 export async function loadCoachingCallsPage(
   scope: CallsScope,
   offset = 0,
+  signal?: AbortSignal,
 ): Promise<CoachingCallsPage> {
+  signal?.throwIfAborted();
   if (!scope.organizationId || isGuest()) return { calls: [], total: 0, nextOffset: null };
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid call page.");
-  let query = db
-    .from("calls")
-    .select(CALL_SELECT, { count: "exact" })
-    .eq("organization_id", scope.organizationId);
+  const search = scope.search?.trim() ?? "";
+  if (search.length > 200) throw new Error("Search is limited to 200 characters.");
+  let query = search
+    ? db
+        .rpc(
+          "coaching_search_calls",
+          { p_org: scope.organizationId, p_query: search },
+          { count: "exact" },
+        )
+        .select(CALL_SELECT)
+    : db.from("calls").select(CALL_SELECT, { count: "exact" });
+  query = query.eq("organization_id", scope.organizationId);
+  if (signal) query = query.abortSignal(signal);
   if (scope.repId) query = query.eq("rep_id", scope.repId);
+  if (scope.outcome) query = query.eq("disposition", scope.outcome);
   if (scope.since) {
     if (!Number.isFinite(Date.parse(scope.since))) throw new Error("Invalid call date range.");
     const since = new Date(scope.since).toISOString();
     query = query.or(`started_at.gte.${since},and(started_at.is.null,created_at.gte.${since})`);
   }
   const { data, error, count } = await query
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending: scope.oldestFirst === true })
     .order("id")
     .range(offset, offset + 50);
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Call data is unavailable.");
   return {
-    calls: await hydrateCalls(scope.organizationId, data.slice(0, 50)),
+    calls: await hydrateCalls(scope.organizationId, data.slice(0, 50), signal),
     total: count ?? null,
     nextOffset: data.length > 50 ? offset + 50 : null,
   };
@@ -237,7 +264,8 @@ export const coachingCallQuery = (organizationId: string, callId: string | null,
       ? ["coaching-call", organizationId, callId, repId]
       : ["coaching-call", organizationId, callId],
     enabled: !!organizationId && !!callId && !isGuest(),
-    queryFn: async (): Promise<CoachingCall | null> => {
+    queryFn: async (context): Promise<CoachingCall | null> => {
+      const signal = context?.signal;
       if (!organizationId || !callId) throw new Error("A workspace and source call are required.");
       let query = db
         .from("calls")
@@ -245,10 +273,11 @@ export const coachingCallQuery = (organizationId: string, callId: string | null,
         .eq("organization_id", organizationId)
         .eq("id", callId);
       if (repId) query = query.eq("rep_id", repId);
+      if (signal) query = query.abortSignal(signal);
       const { data, error } = await query.maybeSingle();
       if (error) throw error;
       if (!data) return null;
-      return (await hydrateCalls(organizationId, [data]))[0] ?? null;
+      return (await hydrateCalls(organizationId, [data], signal))[0] ?? null;
     },
   });
 

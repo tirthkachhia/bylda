@@ -17,6 +17,8 @@ import { Administration, SystemStates } from "./Administration";
 import { Access, Onboarding } from "./Entry";
 import { Ask } from "./Ask";
 import { Action, Empty, Go, Modal, Notice } from "./primitives";
+import { LiveWorkspacePage, LiveNotifications, WorkspaceQueryBoundary } from "./live/LiveWorkspace";
+import { LiveInvitations } from "./live/LiveInvitations";
 import "@/styles/bylda-v2.css";
 const primaryDestinations: [Destination, string][] = [
   ["home", "Home"],
@@ -88,6 +90,12 @@ export function ByldaWorkspace({
   );
   useEffect(() => {
     const controller = new AbortController();
+    if (service.mode === "live" && service.context) {
+      setData(emptyWorkspace());
+      setError("");
+      setLoading(false);
+      return () => controller.abort();
+    }
     setLoading(true);
     setError("");
     setData(emptyWorkspace());
@@ -229,190 +237,201 @@ export function ByldaWorkspace({
         callView,
       }}
     >
-      <div
-        className={`b2-root ${entry ? "b2-entry-root" : ""}`}
-        data-mode={service.mode}
-        data-ready={!loading}
+      <WorkspaceQueryBoundary
+        key={`${service.mode}:${service.context?.organizationId ?? "demo"}:${service.context?.userId ?? ""}:${service.context?.manager ?? false}:${service.context?.representativeId ?? ""}`}
       >
-        <a className="b2-skip" href="#b2-main">
-          Skip to intelligence
-        </a>
-        {service.mode === "demo" && (
-          <div className="b2-demo-label">Illustrative demo · no backend writes</div>
-        )}
-        {entry ? (
-          <main id="b2-main" ref={content} tabIndex={-1}>
-            <Page />
-          </main>
-        ) : (
-          <>
-            <div className="b2-shell">
-              <header className="b2-context">
-                <strong className="b2-wordmark">Bylda</strong>
-                <span className="b2-context-rule" />
-                <strong>{title}</strong>
-                <span className="b2-meta b2-context-meta">
-                  {service.mode === "demo"
-                    ? area === "admin"
-                      ? "Northline · illustrative organization"
-                      : area === "development" || area === "knowledge"
-                        ? "Northline · illustrative workspace"
-                        : area === "states"
-                          ? "Illustrative review specimen"
-                          : area === "call"
-                            ? (data.conversations.find((c) => c.id === effectiveLocation.id)
-                                ?.representative ?? "Authorized conversation")
-                            : area === "report"
-                              ? (data.reports.find((r) => r.id === effectiveLocation.id)?.period
-                                  .label ?? "Dated publication")
-                              : role === "manager"
-                                ? "142 analyzed conversations · 8 representatives"
-                                : "Jordan Richards · 24 analyzed conversations"
-                    : "Existing workspace · integration preview"}
-                </span>
-                <span className="b2-spacer" />
-                <button
-                  className="b2-notification-trigger"
-                  aria-label="Notifications"
-                  onClick={() => setNotifications(true)}
-                >
-                  Notifications
-                </button>
-                <button
-                  className="b2-avatar"
-                  aria-label="Account menu"
-                  onClick={() => setAccount(true)}
-                >
-                  {service.mode === "demo" ? (role === "manager" ? "TB" : "JR") : "Me"}
-                </button>
-              </header>
-              <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
-                {loading ? (
-                  <div className="b2-skeleton" aria-busy="true" role="status">
-                    <p>Loading available evidence…</p>
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                ) : error ? (
-                  <Empty
-                    title="Workspace could not load"
-                    action={
-                      <Action onClick={() => setRevision((v) => v + 1)}>Retry connection</Action>
-                    }
-                  >
-                    {error}
-                  </Empty>
-                ) : canonical && !canonical.referenceRetrieved ? (
-                  <Empty
-                    title="This canonical view is blocked"
-                    action={<Go area="index">Return to coverage index</Go>}
-                  >
-                    The Figma seat’s tool-call limit blocked detailed design inspection of{" "}
-                    {canonical.name} ({canonical.id}). This exact state has not been implemented or
-                    visually verified.
-                  </Empty>
-                ) : (
-                  <Page
-                    key={`${area}:${effectiveLocation.view ?? ""}:${effectiveLocation.id ?? ""}`}
-                  />
-                )}
-              </main>
-            </div>
-            <nav
-              className="b2-dock"
-              aria-label="Primary destinations"
-              onKeyDown={(e) => {
-                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                const buttons = Array.from(
-                    e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-                  ),
-                  index = buttons.indexOf(document.activeElement as HTMLButtonElement),
-                  next =
-                    (index + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
-                e.preventDefault();
-                buttons[next]?.focus();
-              }}
-            >
-              {primaryDestinations.map(([key, label]) => (
-                <button
-                  key={key}
-                  aria-current={active === key ? "page" : undefined}
-                  tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
-                  onClick={() => go(key)}
-                >
-                  <span className="b2-dock-icon" aria-hidden="true" />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </nav>
-            <button
-              ref={askTrigger}
-              className="b2-ask-bar"
-              aria-expanded={askOpen}
-              aria-label="Search or Ask Bylda"
-              onClick={() => setAskOpen((v) => !v)}
-            >
-              <span>Search or Ask Bylda…</span>
-              <kbd>⌘ K</kbd>
-            </button>
-          </>
-        )}
-        {askOpen && (
-          <Ask
-            onClose={closeAsk}
-            scenario={
-              effectiveLocation.view?.startsWith("ask-") ? effectiveLocation.view : undefined
-            }
-          />
-        )}
-        <Modal
-          title="Account"
-          description="Workspace navigation and account settings."
-          open={account}
-          onClose={() => setAccount(false)}
+        <div
+          className={`b2-root ${entry ? "b2-entry-root" : ""}`}
+          data-mode={service.mode}
+          data-ready={!loading}
         >
-          <div className="b2-account-links">
-            {role === "manager" && <Go area="admin">Organization settings</Go>}
-            <Go area="development">My objectives</Go>
-            <a href="/app/settings" className="b2-link">
-              Account and security ›
-            </a>
-            {service.mode === "demo" && (
-              <>
-                <Go area="index">Canonical coverage index</Go>
-                <Go area="access">Access flow</Go>
-                <Go area="onboarding">Onboarding flow</Go>
-                <Go area="states">System states</Go>
-              </>
-            )}
-            <a href="/auth/sign-in" className="b2-link">
-              Existing secure sign-in ›
-            </a>
-          </div>
-        </Modal>
-        <Modal
-          title="Notifications"
-          description="Current evidence and development notifications."
-          open={notifications}
-          onClose={() => setNotifications(false)}
-        >
-          {service.mode === "demo" ? (
-            <>
-              <p>Clarification before response: below your watch level since Nov 23.</p>
-              <Go area="development">Review objective</Go>
-              <Notice>Illustrative notification. No notification was marked as read.</Notice>
-            </>
-          ) : (
-            <Empty title="Notifications are not connected to this presentation" />
+          <a className="b2-skip" href="#b2-main">
+            Skip to intelligence
+          </a>
+          {service.mode === "demo" && (
+            <div className="b2-demo-label">Illustrative demo · no backend writes</div>
           )}
-        </Modal>
-        {toast && (
-          <div className="b2-toast" role="status">
-            {toast}
-          </div>
-        )}
-      </div>
+          {entry ? (
+            <main id="b2-main" ref={content} tabIndex={-1}>
+              <Page />
+            </main>
+          ) : (
+            <>
+              <div className="b2-shell">
+                <header className="b2-context">
+                  <strong className="b2-wordmark">Bylda</strong>
+                  <span className="b2-context-rule" />
+                  <strong>{title}</strong>
+                  <span className="b2-meta b2-context-meta">
+                    {service.mode === "demo"
+                      ? area === "admin"
+                        ? "Northline · illustrative organization"
+                        : area === "development" || area === "knowledge"
+                          ? "Northline · illustrative workspace"
+                          : area === "states"
+                            ? "Illustrative review specimen"
+                            : area === "call"
+                              ? (data.conversations.find((c) => c.id === effectiveLocation.id)
+                                  ?.representative ?? "Authorized conversation")
+                              : area === "report"
+                                ? (data.reports.find((r) => r.id === effectiveLocation.id)?.period
+                                    .label ?? "Dated publication")
+                                : role === "manager"
+                                  ? "142 analyzed conversations · 8 representatives"
+                                  : "Jordan Richards · 24 analyzed conversations"
+                      : "Existing workspace · integration preview"}
+                  </span>
+                  <span className="b2-spacer" />
+                  <button
+                    className="b2-notification-trigger"
+                    aria-label="Notifications"
+                    onClick={() => setNotifications(true)}
+                  >
+                    Notifications
+                  </button>
+                  <button
+                    className="b2-avatar"
+                    aria-label="Account menu"
+                    onClick={() => setAccount(true)}
+                  >
+                    {service.mode === "demo" ? (role === "manager" ? "TB" : "JR") : "Me"}
+                  </button>
+                </header>
+                <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
+                  {loading ? (
+                    <div className="b2-skeleton" aria-busy="true" role="status">
+                      <p>Loading available evidence…</p>
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  ) : error ? (
+                    <Empty
+                      title="Workspace could not load"
+                      action={
+                        <Action onClick={() => setRevision((v) => v + 1)}>Retry connection</Action>
+                      }
+                    >
+                      {error}
+                    </Empty>
+                  ) : service.mode === "live" && service.context ? (
+                    <LiveWorkspacePage
+                      key={`${area}:${effectiveLocation.view ?? ""}:${effectiveLocation.id ?? ""}`}
+                    />
+                  ) : canonical && !canonical.referenceRetrieved ? (
+                    <Empty
+                      title="This canonical view is blocked"
+                      action={<Go area="index">Return to coverage index</Go>}
+                    >
+                      The Figma seat’s tool-call limit blocked detailed design inspection of{" "}
+                      {canonical.name} ({canonical.id}). This exact state has not been implemented
+                      or visually verified.
+                    </Empty>
+                  ) : (
+                    <Page
+                      key={`${area}:${effectiveLocation.view ?? ""}:${effectiveLocation.id ?? ""}`}
+                    />
+                  )}
+                </main>
+              </div>
+              <nav
+                className="b2-dock"
+                aria-label="Primary destinations"
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  const buttons = Array.from(
+                      e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+                    ),
+                    index = buttons.indexOf(document.activeElement as HTMLButtonElement),
+                    next =
+                      (index + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+                  e.preventDefault();
+                  buttons[next]?.focus();
+                }}
+              >
+                {primaryDestinations.map(([key, label]) => (
+                  <button
+                    key={key}
+                    aria-current={active === key ? "page" : undefined}
+                    tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
+                    onClick={() => go(key)}
+                  >
+                    <span className="b2-dock-icon" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
+              <button
+                ref={askTrigger}
+                className="b2-ask-bar"
+                aria-expanded={askOpen}
+                aria-label="Search or Ask Bylda"
+                onClick={() => setAskOpen((v) => !v)}
+              >
+                <span>Search or Ask Bylda…</span>
+                <kbd>⌘ K</kbd>
+              </button>
+            </>
+          )}
+          {askOpen && (
+            <Ask
+              onClose={closeAsk}
+              scenario={
+                effectiveLocation.view?.startsWith("ask-") ? effectiveLocation.view : undefined
+              }
+            />
+          )}
+          <Modal
+            title="Account"
+            description="Workspace navigation and account settings."
+            open={account}
+            onClose={() => setAccount(false)}
+          >
+            <div className="b2-account-links">
+              {service.mode === "live" && service.context && <LiveInvitations />}
+              {role === "manager" && <Go area="admin">Organization settings</Go>}
+              <Go area="development">My objectives</Go>
+              <a href="/app/settings" className="b2-link">
+                Account and security ›
+              </a>
+              {service.mode === "demo" && (
+                <>
+                  <Go area="index">Canonical coverage index</Go>
+                  <Go area="access">Access flow</Go>
+                  <Go area="onboarding">Onboarding flow</Go>
+                  <Go area="states">System states</Go>
+                </>
+              )}
+              <a href="/auth/sign-in" className="b2-link">
+                Existing secure sign-in ›
+              </a>
+            </div>
+          </Modal>
+          <Modal
+            title="Notifications"
+            description="Current evidence and development notifications."
+            open={notifications}
+            onClose={() => setNotifications(false)}
+          >
+            {service.mode === "demo" ? (
+              <>
+                <p>Clarification before response: below your watch level since Nov 23.</p>
+                <Go area="development">Review objective</Go>
+                <Notice>Illustrative notification. No notification was marked as read.</Notice>
+              </>
+            ) : service.context ? (
+              <LiveNotifications />
+            ) : (
+              <Empty title="Workspace identity is unavailable" />
+            )}
+          </Modal>
+          {toast && (
+            <div className="b2-toast" role="status">
+              {toast}
+            </div>
+          )}
+        </div>
+      </WorkspaceQueryBoundary>
     </WorkspaceContext.Provider>
   );
 }

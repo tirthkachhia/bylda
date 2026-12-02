@@ -117,6 +117,7 @@ export type ObjectiveStatus =
   | "monitoring"
   | "disputed";
 export type DevelopmentObjective = {
+  definitionId?: string;
   illustrativeReview?: boolean;
   priorWindow?: Measurement;
   id: string;
@@ -254,6 +255,12 @@ export type InvestigationData = {
 };
 export interface FrontendService {
   readonly mode: "demo" | "live";
+  readonly context?: {
+    organizationId: string;
+    userId: string;
+    representativeId: string | null;
+    manager: boolean;
+  };
   load(signal?: AbortSignal): Promise<WorkspaceData>;
   ask(messages: AskMessage[], scope: string, signal?: AbortSignal): Promise<AskMessage>;
   saveObjective(

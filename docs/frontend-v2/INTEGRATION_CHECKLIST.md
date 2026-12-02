@@ -1,5 +1,7 @@
 # Dearth’s integration checklist
 
+> Current backend/live integration: [HANDOFF_IMPLEMENTATION.md](HANDOFF_IMPLEMENTATION.md) records the subsequently authorized implementation, contracts, verification and remaining acceptance. The original frontend-only status below is historical.
+
 Frontend status is a partial presentation pass. Existing support below is verified in source; deployment and production access were not exercised. All live integrations except the limited existing call/Ask adapters remain unconnected in V2. Frontend mock locations return explicitly non-persistent results.
 
 | Product area                                        | Screen/component                                | Required capability                                                         | Current frontend status                        | Verified backend support                                                               | Missing/unverified work                                                                                                     | Adapter/mock                                       | Contract                                                                                                                                              | Integration status                                       | Dependencies                               | Priority | Acceptance test                                                                                    | Owner                                  |

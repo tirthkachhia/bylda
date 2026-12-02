@@ -5,6 +5,7 @@
 // Claude to write the note (report-contract), verifies every citation, and stores
 // the result in coaching_reports. Synchronous: returns the finished report.
 import { reportBehaviorAllowed } from "../_shared/coaching/report-feedback.ts";
+import { reportingWindow } from "../_shared/coaching/report-window.ts";
 import { evidenceReviewTool } from "../_shared/coaching/evidence-review.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { buildUsageRows, callPAL } from "../_shared/pal/index.ts";
@@ -55,6 +56,9 @@ Deno.serve(async (req) => {
     days?: unknown;
     requested_by?: unknown;
     request_key?: unknown;
+    cadence?: unknown;
+    window_start?: unknown;
+    window_end?: unknown;
   } | null;
   const internal = authorization === `Bearer ${serviceKey}`;
   const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -69,9 +73,16 @@ Deno.serve(async (req) => {
 
   const repId = typeof body?.rep_id === "string" ? body.rep_id : "";
   if (!/^[0-9a-f-]{36}$/i.test(repId)) return json({ error: "rep_id is required" }, 400);
-  const days = Math.min(365, Math.max(1, Math.round(num(body?.days, 30))));
-  const periodEnd = new Date();
-  const periodStart = new Date(periodEnd.getTime() - days * 86_400_000);
+  let window;
+  try {
+    window = reportingWindow(body?.days, body?.window_start, body?.window_end);
+  } catch (error) {
+    return json(
+      { error: error instanceof Error ? error.message : "Invalid reporting window" },
+      400,
+    );
+  }
+  const { days, periodStart, periodEnd } = window;
   const period = { start: isoDate(periodStart), end: isoDate(periodEnd) };
 
   // RLS on reps proves membership: a rep the user cannot read does not exist for them.
@@ -110,16 +121,42 @@ Deno.serve(async (req) => {
         return json({ error: "Agent is outside your team" }, 403);
     }
   }
+  if (
+    !internal &&
+    body?.request_key !== undefined &&
+    (typeof body.request_key !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.request_key))
+  )
+    return json({ error: "Use a UUID request key for report generation" }, 400);
   const requestKey =
-    internal && typeof body?.request_key === "string" ? body.request_key.slice(0, 250) : null;
+    typeof body?.request_key === "string"
+      ? internal
+        ? body.request_key.slice(0, 250)
+        : `manual:${rep.organization_id}:${user.id}:${body.request_key}`
+      : null;
   if (requestKey) {
     const { data: existing, error } = await admin
       .from("coaching_reports")
-      .select("id,status,report,call_count,created_at")
+      .select(
+        "id,rep_id,source_window_days,window_start,window_end,status,report,call_count,created_at",
+      )
       .eq("request_key", requestKey)
       .eq("organization_id", rep.organization_id)
       .maybeSingle();
     if (error) return json({ error: "Could not check scheduled report" }, 500);
+    if (
+      existing &&
+      (existing.rep_id !== repId ||
+        (existing.source_window_days != null && existing.source_window_days !== days))
+    )
+      return json({ error: "This request key belongs to a different reporting scope" }, 409);
+    if (
+      existing &&
+      body?.window_start !== undefined &&
+      (Date.parse(existing.window_start ?? "") !== periodStart.getTime() ||
+        Date.parse(existing.window_end ?? "") !== periodEnd.getTime())
+    )
+      return json({ error: "This request key belongs to different source boundaries" }, 409);
     if (
       existing &&
       (existing.status === "failed" ||
@@ -162,7 +199,7 @@ Deno.serve(async (req) => {
     .limit(1)
     .maybeSingle();
   const previousWindow = {
-    start: new Date(periodStart.getTime() - days * 86_400_000),
+    start: new Date(periodStart.getTime() - (periodEnd.getTime() - periodStart.getTime())),
     end: periodStart,
   };
   const previousPeriod = { start: isoDate(previousWindow.start), end: isoDate(previousWindow.end) };
@@ -177,8 +214,10 @@ Deno.serve(async (req) => {
         `and(started_at.gte.${start.toISOString()},started_at.lt.${end.toISOString()}),and(started_at.is.null,created_at.gte.${start.toISOString()},created_at.lt.${end.toISOString()})`,
       )
       .order("created_at", { ascending: false })
-      .limit(1000);
+      .limit(1001);
     if (error) throw error;
+    if ((data ?? []).length > 1000)
+      throw new RangeError("Report window exceeds 1,000 calls. Choose a shorter period.");
     return (data ?? []).map((c) => c.id);
   };
   let periodCallIds: string[], previousPeriodCallIds: string[];
@@ -187,7 +226,8 @@ Deno.serve(async (req) => {
       callsInWindow(periodStart, periodEnd),
       callsInWindow(previousWindow.start, previousWindow.end),
     ]);
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError) return json({ error: error.message }, 422);
     return json({ error: "Could not load calls in the requested period" }, 500);
   }
   // Re-scoring an older call must not move it into a new period.
@@ -323,7 +363,8 @@ Deno.serve(async (req) => {
       "id,call_id,started_at,analysis,playbook_version_id,prompt_version,taxonomy_version,models",
     )
     .in("call_id", callIds)
-    .order("started_at", { ascending: false });
+    .order("started_at", { ascending: false })
+    .order("id", { ascending: false });
   if (behaviorError)
     return json(
       { error: "Behavioral history is unavailable; apply the behavioral-data migration" },
@@ -377,7 +418,24 @@ Deno.serve(async (req) => {
     id: string;
   };
   const reviews: Review[] = [];
+  const disputedEvents = new Set<string>();
   for (let batch = 0; batch < storedEvents.length; batch += 100) {
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await admin
+        .from("coaching_behavior_disputes")
+        .select("event_id")
+        .eq("organization_id", rep.organization_id)
+        .in(
+          "event_id",
+          storedEvents.slice(batch, batch + 100).map((e) => e.id),
+        )
+        .neq("status", "upheld")
+        .order("id")
+        .range(offset, offset + 499);
+      if (error) return json({ error: "Could not validate interpretation disputes" }, 503);
+      for (const dispute of data ?? []) disputedEvents.add(dispute.event_id);
+      if ((data ?? []).length < 500) break;
+    }
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await admin
         .from("coaching_behavior_feedback")
@@ -401,6 +459,8 @@ Deno.serve(async (req) => {
       const repEvidence = e.rep_evidence[0];
       if (
         !eventId ||
+        disputedEvents.has(eventId) ||
+        run.analysis?.coverage?.complete !== true ||
         !repEvidence ||
         !reportBehaviorAllowed(
           e,
@@ -446,7 +506,7 @@ Deno.serve(async (req) => {
         guideline_id: item.guideline_id ?? null,
         status: item.status as ReportAdherence["status"],
       });
-  const input = buildReportInput({ calls, moments, adherence });
+  const input = { ...buildReportInput({ calls, moments, adherence }), behavior_run_ids: runIds };
 
   // Canonical adherence rows for both windows, for the code-computed comparison.
   const toRows = (data: unknown[] | null): AdherenceRow[] =>
@@ -621,7 +681,22 @@ Deno.serve(async (req) => {
       created_by: user.id,
       period_start: period.start,
       period_end: period.end,
-      trigger: "manual",
+      trigger: internal ? "scheduled" : "manual",
+      publication_cadence:
+        internal && ["daily", "weekly"].includes(String(body?.cadence))
+          ? String(body?.cadence)
+          : days === 1
+            ? "daily"
+            : days === 7
+              ? "weekly"
+              : days === 30
+                ? "monthly"
+                : "custom",
+      publication_version: 1,
+      source_window_days: days,
+      time_zone: "UTC",
+      window_start: periodStart.toISOString(),
+      window_end: periodEnd.toISOString(),
       status: "running",
       call_ids: callIds,
       call_count: callIds.length,

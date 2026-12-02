@@ -1939,10 +1939,20 @@ export const repReportsQuery = (repId: string) =>
   });
 
 /** Write a one-page coaching note for a rep over the last `days` days. Synchronous; ~20-40s. */
-export async function generateRepReport(repId: string, days: number) {
+export async function generateRepReport(
+  repId: string,
+  days: number,
+  requestKey?: string,
+  window?: { start: string; end: string },
+) {
   return invokeEdge<{ ok: boolean; report_id: string; report: RepReport; call_count: number }>(
     "coaching-report",
-    { rep_id: repId, days },
+    {
+      rep_id: repId,
+      days,
+      ...(requestKey ? { request_key: requestKey } : {}),
+      ...(window ? { window_start: window.start, window_end: window.end } : {}),
+    },
     { timeoutMs: 120_000, retries: 0 },
   );
 }
