@@ -1354,6 +1354,38 @@
   margin-top: 18px;
   border-top: 1px solid var(--b2-line);
 }
+.b2-auth .b2-entry-message h2 {
+  font:
+    500 26px/32px Inter,
+    sans-serif;
+  margin-bottom: 12px;
+}
+.b2-auth .figma-field {
+  display: grid;
+  gap: 6px;
+  font:
+    400 12px/18px Inter,
+    sans-serif;
+}
+.b2-auth .figma-button {
+  border: 1px solid var(--b2-border);
+  border-radius: 4px;
+  background: white;
+  color: var(--b2-text);
+  padding: 8px 12px;
+  min-height: 36px;
+  font: inherit;
+}
+.b2-auth .figma-button.page30-primary {
+  background: var(--b2-action);
+  border-color: var(--b2-action);
+  color: white;
+}
+.b2-auth-divider {
+  margin: 16px 0 !important;
+  text-align: center;
+  color: var(--b2-secondary);
+}
 .b2-onboarding-layout {
   min-height: calc(100svh - 32px);
   display: grid;
