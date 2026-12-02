@@ -1,8 +1,16 @@
-import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Navigate,
+  Outlet,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 
 import { useEffect, useState } from "react";
 import { AuthenticatorGate } from "@/components/app/AuthenticatorGate";
-import { LiveWorkspaceShell } from "@/components/app/LiveWorkspaceShell";
+import { ConnectedWorkspace } from "@/components/bylda-v2/ConnectedWorkspace";
+import { redesignedDestination } from "@/lib/bylda-v2/legacy-navigation";
 
 import { useAuth } from "@/lib/auth";
 import { saveLastAppPath } from "@/lib/session-restore";
@@ -75,15 +83,25 @@ function ProtectedAppLayout() {
 }
 
 function AppLayout() {
-  const path = useRouterState({ select: (state) => state.location.pathname });
+  const location = useRouterState({ select: (state) => state.location });
+  const path = location.pathname;
   useEffect(() => {
     saveLastAppPath(path);
   }, [path]);
   // V2 supplies its own presentation shell inside the same existing auth/MFA gates.
   if (path === "/app/v2") return <Outlet />;
+  const destination = redesignedDestination(path, location.search as Record<string, unknown>);
+  if (destination)
+    return (
+      <Navigate
+        to="/app/v2"
+        search={{ area: destination.area, view: destination.view, id: destination.id }}
+        replace
+      />
+    );
   return (
-    <LiveWorkspaceShell>
+    <ConnectedWorkspace location={{ area: path.includes("calls") ? "call" : "admin" }}>
       <Outlet />
-    </LiveWorkspaceShell>
+    </ConnectedWorkspace>
   );
 }

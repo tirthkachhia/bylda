@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { canonicalViews } from "@/lib/bylda-v2/coverage";
@@ -32,12 +32,16 @@ export function ByldaWorkspace({
   location,
   onNavigate,
   personalId = "jordan",
+  children,
+  onSignOut,
 }: {
   service: FrontendService;
   role: Role;
   location: LocationState;
   onNavigate: (location: LocationState) => void;
   personalId?: string;
+  children?: ReactNode;
+  onSignOut?: () => Promise<void>;
 }) {
   const [data, setData] = useState<WorkspaceData>(emptyWorkspace),
     [loading, setLoading] = useState(true),
@@ -45,6 +49,7 @@ export function ByldaWorkspace({
     [revision, setRevision] = useState(0),
     [askOpen, setAskOpen] = useState(false),
     [account, setAccount] = useState(false),
+    [signingOut, setSigningOut] = useState(false),
     [notifications, setNotifications] = useState(false),
     [toast, setToast] = useState("");
   const askTrigger = useRef<HTMLButtonElement>(null),
@@ -314,6 +319,8 @@ export function ByldaWorkspace({
                     >
                       {error}
                     </Empty>
+                  ) : children ? (
+                    children
                   ) : service.mode === "live" && service.context ? (
                     <LiveWorkspacePage
                       key={`${area}:${effectiveLocation.view ?? ""}:${effectiveLocation.id ?? ""}`}
@@ -402,9 +409,21 @@ export function ByldaWorkspace({
                   <Go area="states">System states</Go>
                 </>
               )}
-              <a href="/auth/sign-in" className="b2-link">
-                Existing secure sign-in ›
-              </a>
+              {onSignOut ? (
+                <Action
+                  disabled={signingOut}
+                  onClick={() => {
+                    setSigningOut(true);
+                    void onSignOut().finally(() => setSigningOut(false));
+                  }}
+                >
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </Action>
+              ) : (
+                <a href="/auth/sign-in" className="b2-link">
+                  Existing secure sign-in ›
+                </a>
+              )}
             </div>
           </Modal>
           <Modal

@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { configureLoginWorkspace } from "@/lib/manager-access";
 import { setWorkspaceView } from "@/lib/workspace-view-session";
+import "@/styles/bylda-v2.css";
 
 export const Route = createFileRoute("/auth/sign-in")({
   validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => ({
@@ -52,8 +53,8 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
         manager
           ? (redirect ?? "/app/manager")
           : redirect?.startsWith("/app/manager")
-            ? "/app"
-            : (redirect ?? "/app"),
+            ? "/app/v2"
+            : (redirect ?? "/app/v2"),
       );
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not sign in");
@@ -72,7 +73,7 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
             <OAuthSignIn provider="google" redirect={redirect} />
             <OAuthSignIn provider="azure" redirect={redirect} />
           </div>
-          <p className="page30-auth-divider">Or sign in with email</p>
+          <p className="b2-auth-divider">Or sign in with email</p>
         </>
       )}
       <form className="space-y-4" onSubmit={onSubmit}>
@@ -98,11 +99,7 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
             className="h-11 rounded-xl border-black/[0.1] bg-white"
           />
         </Field>
-        <Button
-          className="figma-button page30-primary mt-2 w-full"
-          type="submit"
-          disabled={loading}
-        >
+        <Button className="b2-button b2-primary mt-2 w-full" type="submit" disabled={loading}>
           {loading ? "Signing in…" : "Sign in"}
         </Button>
       </form>
@@ -134,18 +131,21 @@ export function AuthShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="page30-entry" data-design-screen="authentication">
-      <Link to="/auth/sign-in" className="page30-wordmark">
-        BYLDA
-      </Link>
-      <section className="page30-entry-message" aria-label="Bylda">
-        <p>Understand your sales team without listening to every call.</p>
-      </section>
-      <main className="page30-glass page30-entry-panel">
-        <h1>{title}</h1>
-        <p className="page30-muted mb-5">{subtitle}</p>
-        {children}
-      </main>
+    <div className="b2-root b2-entry-root b2-auth" data-design-screen="authentication">
+      <div className="b2-access-layout">
+        <section className="b2-entry-message" aria-label="Bylda">
+          <h2>Understand your sales team without listening to every call.</h2>
+          <p>Behaviors, the evidence behind them, and what changed.</p>
+        </section>
+        <main className="b2-entry-card">
+          <Link to="/auth/sign-in" className="b2-wordmark">
+            Bylda
+          </Link>
+          <h1>{title}</h1>
+          <p className="b2-meta mb-5">{subtitle}</p>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

@@ -16,6 +16,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useRouterState: () => undefined,
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Navigate: ({ to }: { to: string }) => <a href={to}>Open redesigned workspace</a>,
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => state.permission,
@@ -124,9 +125,10 @@ it("does not render manager data while access is pending or denied", () => {
   expect(host.textContent).toContain("Manager access required");
   expect(state.brief).not.toHaveBeenCalled();
 });
-it("opens the finalized intelligence feed for verified managers", () => {
+it("opens the redesigned workspace for verified managers", () => {
   act(() => root.render(<ManagerHome />));
-  expect(host.textContent).toContain("Intelligence");
+  expect(host.querySelector("a")?.getAttribute("href")).toBe("/app/v2");
+  expect(state.brief).not.toHaveBeenCalled();
 });
 it("requires manager sign-in even when an agent-login account holds a manager role", () => {
   state.view = "agent";
