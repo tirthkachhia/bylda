@@ -1,5 +1,7 @@
 # Data provenance and interpretation
 
+> Current backend/live integration: [HANDOFF_IMPLEMENTATION.md](HANDOFF_IMPLEMENTATION.md) records the subsequently authorized implementation, contracts, verification and remaining acceptance. The original frontend-only status below is historical.
+
 All demonstration people, counts, events and example companies come from the retrieved canonical Figma specimens or clearly identified local UI specimens. They are illustrative, not customer measurements. The fixtures use reserved `example.com` addresses for entered QA examples. No customer recordings or transcripts were downloaded or added.
 
 | Frontend object/value                                          | Existing/proposed source                                           | Interpretation and integration rule                                                                                                                                             |

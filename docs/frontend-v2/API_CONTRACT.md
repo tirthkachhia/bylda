@@ -1,5 +1,7 @@
 # API contracts and compatibility
 
+> Current backend/live integration: [HANDOFF_IMPLEMENTATION.md](HANDOFF_IMPLEMENTATION.md) records the subsequently authorized implementation, contracts, verification and remaining acceptance. The original frontend-only status below is historical.
+
 **Repository-verified source interfaces are distinguished from proposed presentation contracts. Deployment and live service behavior were not tested. No endpoint or backend contract was created or changed.**
 
 ## Verified existing interfaces

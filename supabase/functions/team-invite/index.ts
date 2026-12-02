@@ -160,31 +160,21 @@ Deno.serve(async (req) => {
     status = "invited";
   }
 
-  if (teamId) {
-    // Membership, auth identity and team assignment commit atomically. The RPC
-    // rechecks authorization after the email provider call, including races.
-    const { data: repId, error: agentError } = await admin.rpc("attach_coaching_agent", {
+  // Sending an auth email is not an access grant. Acceptance rechecks expiry,
+  // identity, inviter role and team ownership before membership is committed.
+  const { data: invitation, error: invitationError } = await admin.rpc(
+    "issue_coaching_invitation",
+    {
       p_org: organizationId,
       p_user: inviteeId,
+      p_email: email,
+      p_role: role,
       p_caller: callerId,
       p_team: teamId,
       p_name: name,
-      p_email: email,
-    });
-    if (agentError) return json({ error: `Could not add agent: ${agentError.message}` }, 409);
-    return json({ ok: true, status, role, user_id: inviteeId, rep_id: repId });
-  }
-  // Re-inviting an existing member never silently changes their role. Role
-  // changes belong to the owner's explicit role editor.
-  const { error: memberErr } = await admin
-    .from("organization_members")
-    .upsert(
-      { organization_id: organizationId, user_id: inviteeId, role },
-      { onConflict: "organization_id,user_id", ignoreDuplicates: true },
-    );
-  if (memberErr) {
-    return json({ error: `Could not add member: ${memberErr.message}` }, 500);
-  }
-
-  return json({ ok: true, status, role, user_id: inviteeId });
+    },
+  );
+  if (invitationError)
+    return json({ error: `Could not prepare invitation: ${invitationError.message}` }, 409);
+  return json({ ok: true, ...invitation, role, email_status: status });
 });

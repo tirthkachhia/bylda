@@ -3,6 +3,7 @@ import {
   coachingCors,
   coachingJson as json,
 } from "../_shared/coaching/admin-access.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: coachingCors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -27,6 +28,8 @@ Deno.serve(async (req: Request) => {
       "coaching_policy_versions",
       "coaching_reports",
       "coaching_recorded_outcomes",
+      "coaching_behavior_disputes",
+      "coaching_behavior_definitions",
     ]) {
       const rows: unknown[] = [];
       for (let from = 0; ; from += 250) {
@@ -51,7 +54,35 @@ Deno.serve(async (req: Request) => {
       }
       output[table] = rows;
     }
-    // Secrets, credentials, private room messages and billing data are excluded.
+    const viewer = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    });
+    for (const [name, rpc] of [
+      ["coaching_objectives", "list_coaching_objectives"],
+      ["coaching_knowledge", "list_coaching_knowledge"],
+      ["coaching_team_publications", "list_coaching_team_publications"],
+    ]) {
+      const rows: unknown[] = [];
+      for (let offset = 0; ; offset += 50) {
+        const { data, error } = await viewer.rpc(rpc, { p_org: auth.orgId, p_offset: offset });
+        if (error || !Array.isArray(data))
+          return json({ error: `Export could not read ${name}` }, 503);
+        bytes += new TextEncoder().encode(JSON.stringify(data)).length;
+        if (bytes > 20000000)
+          return json(
+            {
+              error:
+                "Export exceeds the supported response size. Choose a smaller authorized scope.",
+            },
+            413,
+          );
+        rows.push(...data);
+        if (data.length < 50) break;
+      }
+      output[name] = rows;
+    }
+    // Projected knowledge preserves personal/private-source access even for workspace exports.
+    // Secrets, credentials, private room messages, write receipts and billing data are excluded.
     return json({ data: output });
   }
   if (body.action === "delete_workspace") {

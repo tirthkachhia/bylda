@@ -1,6 +1,8 @@
 import { invokeEdge } from "@/lib/invokeEdge";
 import { supabase } from "@/integrations/supabase/client";
 import type { AskSource } from "../../../supabase/functions/_shared/coaching/ask-evidence";
+import { askScopeKey } from "../../../supabase/functions/_shared/coaching/ask-context";
+import type { ActionConfirmation, IntelligenceSnapshot } from "@/lib/bylda-v2/types";
 export type { AskSource };
 
 export type QuestionScope = {
@@ -23,20 +25,57 @@ export const askHistoryQuery = (
       answer: string;
       citations: AskSource[];
       created_at: string;
+      action?: ActionConfirmation;
+      snapshot?: IntelligenceSnapshot;
     }>
   > => {
-    // The new table is guarded by user, workspace, source-call and MFA policies.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase as any)
-      .from("coaching_ask_history")
-      .select("id,question,answer,citations,created_at")
-      .eq("organization_id", org)
-      .eq("user_id", user)
-      .eq("scope_key", `${scope.kind}:${scope.id ?? ""}:${repId ?? ""}`)
-      .order("created_at", { ascending: false })
-      .limit(20);
+    // Preserve scoped legacy history while the additive action columns are rolling out.
+    const history = (fields: string) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabase as any)
+        .from("coaching_ask_history")
+        .select(fields)
+        .eq("organization_id", org)
+        .eq("user_id", user)
+        .eq("scope_key", askScopeKey(scope, repId))
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(20);
+    let response = await history(
+      "id,question,answer,citations,created_at,action_id,action_key,snapshot",
+    );
+    if (["42703", "PGRST204"].includes(response.error?.code))
+      response = await history("id,question,answer,citations,created_at");
+    const { data, error } = response;
     if (error) throw error;
-    return data ?? [];
+    return await Promise.all(
+      (data ?? []).map(
+        async (row: {
+          id: string;
+          question: string;
+          answer: string;
+          citations: AskSource[];
+          created_at: string;
+          action_id?: string;
+          action_key?: string;
+          snapshot?: IntelligenceSnapshot;
+        }) => {
+          if (!row.action_id || !row.action_key) return row;
+          // Historical text does not grant current action scope. Re-authorize the proposal.
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const checked = await (supabase as any).rpc("check_coaching_action", {
+            p_org: org,
+            p_id: row.action_id,
+            p_key: row.action_key,
+          });
+          if (checked.error) {
+            if (checked.error.code === "42501") return row;
+            throw checked.error;
+          }
+          return { ...row, action: checked.data as ActionConfirmation };
+        },
+      ),
+    );
   },
 });
 
@@ -90,6 +129,8 @@ export async function askWorkspace(
     answer: string;
     citations: AskSource[];
     sources_searched: number;
+    action?: ActionConfirmation;
+    snapshot?: IntelligenceSnapshot;
   }>(
     "coaching-ask",
     { organization_id: orgId, question, scope, rep_id: repId },

@@ -201,6 +201,11 @@ export type {
 
 /** One row of coaching_reports as repReportsQuery returns it. */
 export type RepReportRow = {
+  publication_version?: number;
+  publication_cadence?: "daily" | "weekly" | "monthly" | "custom" | null;
+  time_zone?: string;
+  window_start?: string | null;
+  window_end?: string | null;
   id: string;
   rep_id: string;
   period_start: string;

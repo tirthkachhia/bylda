@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ calls: vi.fn(), ask: vi.fn(), history: vi.fn() }));
+const mocks = vi.hoisted(() => ({ calls: vi.fn(), ask: vi.fn(), history: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
 vi.mock("@/lib/coaching/calls", () => ({ loadCoachingCallsPage: mocks.calls }));
 vi.mock("@/lib/coaching/ask-workspace", () => ({
   askWorkspace: mocks.ask,
@@ -184,5 +185,55 @@ describe("live integration regressions", () => {
       expect(c.transcriptStatus).toBe("complete");
       if (status !== "analyzed") expect(c.finding).not.toBe("Old finding");
     }
+  });
+});
+
+describe("reviewed live action outcomes", () => {
+  const action = {
+    id: "10000000-0000-4000-8000-000000000001",
+    idempotencyKey: "10000000-0000-4000-8000-000000000002",
+    kind: "assign-objective" as const,
+    status: "review" as const,
+    summary: "Reviewed assignment",
+    version: 1,
+  };
+  beforeEach(() => mocks.rpc.mockReset());
+  it("reconciles a lost response against the original action and key", async () => {
+    mocks.rpc.mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValueOnce({
+      data: { ...action, status: "success", version: 2 },
+      error: null,
+    });
+    await expect(createLiveService("org", null, true).execute(action)).resolves.toMatchObject({
+      persisted: true,
+      value: { id: action.id, status: "success" },
+    });
+    expect(mocks.rpc.mock.calls.map((x) => x[0])).toEqual([
+      "execute_coaching_action",
+      "check_coaching_action",
+    ]);
+    expect(mocks.rpc.mock.calls[1][1]).toEqual({
+      p_org: "org",
+      p_id: action.id,
+      p_key: action.idempotencyKey,
+    });
+  });
+  it("keeps an ambiguous result uncertain without issuing another write", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { message: "Network lost" } })
+      .mockResolvedValueOnce({ data: null, error: { message: "Status offline" } });
+    await expect(createLiveService("org", null, true).execute(action)).rejects.toMatchObject({
+      outcome: "uncertain",
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("returns a definite server rejection without claiming persistence", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "40001", message: "Baseline changed; review again" },
+    });
+    await expect(createLiveService("org", null, true).execute(action)).rejects.toMatchObject({
+      outcome: "failed",
+    });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 });

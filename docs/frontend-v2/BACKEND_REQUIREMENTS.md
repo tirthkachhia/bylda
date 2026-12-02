@@ -1,5 +1,7 @@
 # Backend requirements
 
+> Current backend/live integration: [HANDOFF_IMPLEMENTATION.md](HANDOFF_IMPLEMENTATION.md) records the subsequently authorized implementation, contracts, verification and remaining acceptance. The original frontend-only status below is historical.
+
 Source verification means repository inspection only, not a deployed capability test. Dearth owns backend changes. No capability is classified as missing merely because the V2 adapter is unconnected. Every proposed requirement needs his review.
 
 ## 1. Authentication and recovery (P0)

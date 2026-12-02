@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { AuthShell } from "./auth.sign-in";
 import { setWorkspaceView } from "@/lib/workspace-view-session";
+import { acceptCoachingInvitation, loadCoachingInvitations } from "@/lib/coaching/invitations";
 
 export const Route = createFileRoute("/auth/invite")({
   component: InvitePage,
@@ -25,12 +26,14 @@ function InvitePage() {
     type: searchParams.get("type") ?? undefined,
   };
   const workspaceHint = searchParams.get("workspace");
+  const invitationHint = searchParams.get("invitation");
 
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(true);
   const [tokenValid, setTokenValid] = useState(false);
+  const [invitationId, setInvitationId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Verify the invite token from the URL hash or query param on mount
@@ -54,7 +57,24 @@ function InvitePage() {
           data: { user },
         } = await supabase.auth.getUser();
         const workspace = workspaceHint ?? user?.user_metadata?.invited_workspace_id;
-        if (user && typeof workspace === "string") {
+        if (user) {
+          const invitations = await loadCoachingInvitations(user.id);
+          const pending = invitations.find(
+            (i) =>
+              (!workspace || i.organization_id === workspace) &&
+              (!invitationHint || i.id === invitationHint),
+          );
+          if (pending) {
+            setInvitationId(pending.id);
+            setTokenValid(Date.parse(pending.expires_at) > Date.now());
+            if (user.user_metadata?.full_name) setFullName(String(user.user_metadata.full_name));
+            setVerifying(false);
+            return;
+          }
+          if (typeof workspace !== "string") {
+            setVerifying(false);
+            return;
+          }
           const { data: member, error } = await supabase
             .from("organization_members")
             .select("organization_id")
@@ -100,8 +120,12 @@ function InvitePage() {
       setVerifying(false);
     };
 
-    verifyInvite();
-  }, [search.token, search.type, workspaceHint]);
+    void verifyInvite().catch(() => {
+      setTokenValid(false);
+      setVerifying(false);
+      setErrors({ form: "Invitation status could not be checked. Retry before continuing." });
+    });
+  }, [search.token, search.type, workspaceHint, invitationHint]);
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -124,17 +148,31 @@ function InvitePage() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const workspace = workspaceHint ?? user?.user_metadata?.invited_workspace_id;
-      if (user) setWorkspaceView(user.id, "agent");
+      let workspace = workspaceHint ?? user?.user_metadata?.invited_workspace_id;
+      if (user) {
+        const invitations = await loadCoachingInvitations(user.id);
+        const pending = invitationId
+          ? invitations.find((i) => i.id === invitationId)
+          : invitations.find(
+              (i) =>
+                (!workspace || i.organization_id === workspace) &&
+                (!invitationHint || i.id === invitationHint),
+            );
+        if (pending) workspace = await acceptCoachingInvitation(pending.id);
+      }
       if (workspace && user) {
         const { data: member, error: memberError } = await supabase
           .from("organization_members")
-          .select("organization_id")
+          .select("organization_id,role")
           .eq("organization_id", workspace)
           .eq("user_id", user.id)
           .maybeSingle();
         if (memberError || !member)
           throw new Error("Your workspace invitation is not ready. Ask your manager to retry it.");
+        setWorkspaceView(
+          user.id,
+          ["owner", "admin", "manager"].includes(member.role) ? "manager" : "agent",
+        );
         try {
           sessionStorage.setItem(`bylda-workspace:${user.id}`, workspace);
         } catch {
@@ -167,6 +205,14 @@ function InvitePage() {
   if (!tokenValid) {
     return (
       <AuthShell title="Invalid invite link" subtitle="This invite link is invalid or has expired.">
+        {errors.form && (
+          <>
+            <p role="alert">{errors.form}</p>
+            <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+              Retry invitation check
+            </Button>
+          </>
+        )}
         <p className="text-sm text-muted-foreground">
           Please ask your team admin to resend the invitation.
         </p>

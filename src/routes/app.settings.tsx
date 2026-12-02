@@ -357,7 +357,11 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
         } else {
           sent++;
           if (!bulk)
-            toast.success(data?.status === "added_existing" ? "Member added" : "Invite sent");
+            toast.success(
+              ["added_existing", "already_member"].includes(data?.status ?? "")
+                ? "Membership already active"
+                : "Invitation prepared; the recipient must accept it",
+            );
         }
       }
       setEmail(failures.join(", "));

@@ -1,5 +1,7 @@
 # Backend integration order for Dearth
 
+> Current backend/live integration: [HANDOFF_IMPLEMENTATION.md](HANDOFF_IMPLEMENTATION.md) records the subsequently authorized implementation, contracts, verification and remaining acceptance. The original frontend-only status below is historical.
+
 This is integration sequencing, not a declaration of frontend design completion. Obtain approved static assets and finish all canonical variants independently of this sequence.
 
 1. **P0 — access, ingestion and evidence.** Keep existing Supabase auth/MFA and organization/representative gates. Reuse existing call importer, job status, playback, transcript, behavior-run/event and source-navigation clients. Map eligible denominators and evidence references. Verify the V2 pagination adapter and connect server search. Validate representative own/shared visibility and post-call feedback against actual authorized test data.

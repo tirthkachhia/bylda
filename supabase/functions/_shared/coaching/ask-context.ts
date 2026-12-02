@@ -15,6 +15,9 @@ export class AskContextError extends Error {
     super(message);
   }
 }
+export function askScopeKey(scope: AskScope, repId?: string | null) {
+  return `${scope.kind}:${scope.id?.toLowerCase() ?? ""}:${repId?.toLowerCase() ?? ""}`;
+}
 
 /** Validate before building PostgREST filters or history keys. */
 export function parseAskScope(value: unknown, repId: unknown): AskScope {
@@ -88,5 +91,5 @@ export async function authorizeAskContext(
     if (error) throw new AskContextError("Call access could not be checked", 503);
     if (allowed !== true) throw new AskContextError("Call evidence is unavailable", 404);
   }
-  return { repId, scopeKey: `${scope.kind}:${scope.id ?? ""}:${repId ?? ""}` };
+  return { repId, scopeKey: askScopeKey(scope, repId) };
 }

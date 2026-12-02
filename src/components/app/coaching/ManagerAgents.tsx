@@ -44,7 +44,7 @@ export function ManagerAgents({
       setName("");
       setEmail("");
       toast.success(
-        result.status === "added_existing"
+        ["added_existing", "already_member"].includes(result.status)
           ? "Agent added to your team"
           : "Agent invited to your team",
       );

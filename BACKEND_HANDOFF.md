@@ -1,5 +1,7 @@
 # Page 30 intelligence and report data
 
+The requested backend follow-up is implemented in [docs/frontend-v2/HANDOFF_IMPLEMENTATION.md](docs/frontend-v2/HANDOFF_IMPLEMENTATION.md). It adds durable publication identity, zoned schedules, frozen team compilations and explicitly approved source definitions. Tone/pacing and validated commercial-impact measurements remain unavailable. The table below records the earlier gap analysis.
+
 The frontend uses existing workspace access, call insights, assignments, and saved coaching reports. The current report generator writes one report per rep and records the start and end dates of its rolling UTC window. The Daily and Weekly views identify one-day and seven-day windows from those dates. The Reports library keeps reports of every length.
 
 | Missing data                                    | Current frontend behavior                                                                                                                                                           | Backend follow-up                                                                                                                                                                                                                             |
