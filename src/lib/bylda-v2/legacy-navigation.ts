@@ -9,16 +9,25 @@ export function redesignedDestination(
     case "/app":
       return { area: "home" };
     case "/app/crm/calls":
-      if (search.callId || search.repId || search.q || search.view === "status") return null;
+      if (
+        search.callId ||
+        search.repId ||
+        search.q ||
+        search.sourceError ||
+        (search.view && search.view !== "calls")
+      )
+        return null;
       return { area: "calls", view: search.upload ? "import" : undefined };
     case "/app/people":
       return { area: "people" };
     case "/app/insights":
       return { area: "intelligence" };
     case "/app/coaching":
-      return search.assignment ? null : { area: "development" };
+      return search.assignment || search.view === "progress" ? null : { area: "development" };
     case "/app/reports":
-      return search.report || search.reportId || search.focus ? null : { area: "reports" };
+      return search.report || search.reportId || search.focus || search.period
+        ? null
+        : { area: "reports" };
     default:
       return null;
   }
