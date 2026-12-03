@@ -17,7 +17,7 @@ export function ConnectedWorkspace({
   location: LocationState;
   children?: ReactNode;
 }) {
-  const { currentOrgId, user, signOut } = useAuth(),
+  const { currentOrgId, currentOrg, user, signOut } = useAuth(),
     access = useCoachingWorkspaceAccess(),
     navigate = useNavigate(),
     queryClient = useQueryClient();
@@ -40,6 +40,7 @@ export function ConnectedWorkspace({
       service={service}
       role={access.manager ? "manager" : "representative"}
       personalId={access.rep?.id ?? ""}
+      workspaceName={currentOrg?.name}
       location={location}
       onSignOut={async () => {
         try {

@@ -1,0 +1,238 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrontendService } from "@/lib/bylda-v2/types";
+import { emptyWorkspace } from "@/lib/bylda-v2/types";
+import { WorkspaceContext, type Destination } from "../context";
+
+const state = vi.hoisted(() => ({ scopes: [] as unknown[], go: vi.fn(), refetch: vi.fn() }));
+const call = {
+  id: "live-call",
+  rep_id: "rep",
+  contactName: "Real source",
+  company: "Live company",
+  repName: "Sam Live",
+  started_at: "2026-12-02T12:00:00Z",
+  created_at: "2026-12-02T12:00:00Z",
+  duration: 180,
+  disposition: "follow_up",
+  coaching_stage: "analyzed",
+  transcript: "Retained transcript",
+  insight: { summary: "A saved call finding" },
+  audio_path: null,
+  recording_url: null,
+};
+const measurement = {
+  observed: 2,
+  eligible: 4,
+  calls: 2,
+  rateAvailable: false,
+  eventIds: [],
+  contextKeys: [],
+  period: { start: "2026-11-01", end: "2026-12-01", label: "Stored source sample" },
+};
+const report = {
+  id: "saved-report",
+  rep_id: "rep",
+  period_start: "2026-11-01",
+  period_end: "2026-12-01",
+  status: "completed",
+  call_count: 4,
+  report: { headline: "A saved report headline" },
+};
+const objective = {
+  id: "objective",
+  title: "A real objective",
+  version: 2,
+  status: "observing",
+  baseline: measurement,
+  followUp: { ...measurement, eligible: 4 },
+  targetEligible: 10,
+  canManage: true,
+  participantIds: ["rep"],
+  activeWindowEnd: "2026-12-31",
+  history: [],
+};
+const knowledge = {
+  id: "knowledge",
+  title: "Reviewed source guidance",
+  guidance: "Retained guidance text",
+  status: "reviewed",
+  version: 1,
+  currentVersion: 1,
+  visibility: "organization",
+  evidenceIds: [],
+  limitations: [],
+  history: [],
+  canEdit: false,
+  canReview: false,
+};
+vi.mock("@tanstack/react-query", async () => {
+  const actual =
+    await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
+  const query = (opts: { queryKey: readonly unknown[] }) => {
+    const key = opts.queryKey[0];
+    let data: unknown = [];
+    if (key === "reps") data = [{ id: "rep", name: "Sam Live", user_id: "actor" }];
+    if (key === "v2-home-calls") data = { calls: [call], total: 1, nextOffset: null };
+    if (key === "v2-landscape")
+      data = [
+        {
+          behavior: "clarification",
+          label: "Clarification",
+          definitionId: "definition",
+          definitionVersion: 1,
+          current: measurement,
+          previous: measurement,
+          comparable: false,
+          limitation: "Insufficient sample",
+        },
+      ];
+    return { data, isPending: false, error: null, isError: false, refetch: state.refetch };
+  };
+  return {
+    ...actual,
+    useQuery: query,
+    useQueries: ({ queries }: { queries: Array<{ queryKey: readonly unknown[] }> }) =>
+      queries.map(query),
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+    useInfiniteQuery: (opts: { queryKey: readonly unknown[] }) => {
+      const key = opts.queryKey[0];
+      state.scopes.push(opts.queryKey);
+      const pages =
+        key === "v2-calls"
+          ? [{ calls: [call], total: 1, nextOffset: null }]
+          : key === "v2-reports"
+            ? [{ reports: [report], total: 1, nextOffset: null }]
+            : key === "v2-objectives"
+              ? [[objective]]
+              : key === "v2-knowledge"
+                ? [[knowledge]]
+                : [[]];
+      return {
+        data: { pages },
+        isPending: false,
+        error: null,
+        hasNextPage: false,
+        isFetchingNextPage: false,
+        refetch: state.refetch,
+      };
+    },
+  };
+});
+vi.mock("./use-live-evidence", () => ({
+  useLiveEvidence: () => ({
+    pending: false,
+    error: null,
+    retry: state.refetch,
+    q: { data: { calls: [], runs: [] } },
+    preferences: { data: { history_days: 60 } },
+    feedback: { data: [] },
+    disputes: { data: [] },
+    data: { calls: [], runs: [] },
+    summary: { usable: [], families: [] },
+  }),
+}));
+import { LiveWorkspacePage } from "./LiveWorkspace";
+Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
+let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
+beforeEach(() => {
+  vi.clearAllMocks();
+  call.coaching_stage = "analyzed";
+  state.scopes = [];
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+function render(area: Destination, manager = true) {
+  const context = {
+    data: emptyWorkspace(),
+    role: manager ? ("manager" as const) : ("representative" as const),
+    service: {
+      mode: "live",
+      context: {
+        organizationId: "org",
+        userId: "actor",
+        manager,
+        representativeId: manager ? null : "rep",
+      },
+    } as FrontendService,
+    location: { area },
+    go: state.go,
+    notify: vi.fn(),
+    reload: vi.fn(),
+    setData: vi.fn(),
+    personalId: "rep",
+    callView: { current: null },
+  };
+  act(() =>
+    root.render(
+      <WorkspaceContext.Provider value={context}>
+        <LiveWorkspacePage />
+      </WorkspaceContext.Provider>,
+    ),
+  );
+}
+describe("PR #11 layout with the live backend", () => {
+  it("renders the designed team overview and keeps insufficient rates unavailable", () => {
+    render("home");
+    expect(host.querySelector(".b2-home-intro")).not.toBeNull();
+    expect(host.querySelector(".b2-home-main .b2-landscape")).not.toBeNull();
+    expect(host.querySelector(".b2-home-bottom")).not.toBeNull();
+    expect(host.textContent).toContain("Sam Live");
+    expect(host.textContent).not.toContain("2/4");
+    expect(host.textContent).not.toContain("Discovery is improving");
+  });
+  it("renders the designed personal home with actual recent calls", () => {
+    render("home", false);
+    expect(host.querySelector(".b2-personal-home")).not.toBeNull();
+    expect(host.textContent).toContain("Live company");
+    expect(host.textContent).not.toContain("Jordan Richards");
+  });
+  it("keeps call selection, inspector and server outcome filtering", () => {
+    render("calls");
+    expect(host.querySelector(".b2-calls-layout .b2-inspector")?.textContent).toContain(
+      "A saved call finding",
+    );
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="Outcome"]')!;
+    act(() => {
+      select.value = "follow_up";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(state.scopes).toContainEqual([
+      "v2-calls",
+      expect.objectContaining({ outcome: "follow_up", organizationId: "org" }),
+    ]);
+  });
+  it("shows the current processing state instead of presenting a retained insight as current", () => {
+    call.coaching_stage = "analyzing";
+    render("calls");
+    expect(host.textContent).toContain("Analysis is in progress");
+    expect(host.textContent).not.toContain("A saved call finding");
+  });
+  it("uses the shared PR #11 archive row for authoritative saved publications", () => {
+    render("reports");
+    expect(host.querySelector(".b2-archive-row .b2-document-thumbnail")).not.toBeNull();
+    expect(host.querySelector(".b2-archive-finding")?.textContent).toContain(
+      "A saved report headline",
+    );
+  });
+  it("preserves source guidance review in the knowledge inspector", () => {
+    render("knowledge");
+    expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
+      "Retained guidance text",
+    );
+  });
+  it("keeps objective lifecycle gates and planned-sample measurement", () => {
+    render("development");
+    expect(host.querySelector(".b2-measurements")?.textContent).toContain("4 of 10");
+    const review = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent === "Move to review",
+    );
+    expect(review?.disabled).toBe(true);
+  });
+});

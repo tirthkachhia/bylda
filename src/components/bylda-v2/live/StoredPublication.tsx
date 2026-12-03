@@ -86,6 +86,7 @@ export function StoredPublication({
     <article
       className={`b2-publication b2-live-publication b2-publication-${format}`}
       data-report-id={row.id}
+      id={`publication-${row.id}`}
     >
       <header className="b2-publication-header">
         <strong>Bylda</strong>
@@ -100,9 +101,15 @@ export function StoredPublication({
           Source window: {row.window_start} – {row.window_end} · {row.time_zone ?? "UTC"}
         </p>
       )}
-      <h1>{report.headline}</h1>
+      <div className="b2-publication-title">
+        <p className="b2-meta">BEHAVIORAL INTELLIGENCE REPORT</p>
+        <h1 className="b2-editorial b2-publication-headline">{report.headline}</h1>
+        <p>
+          {row.period_start} – {row.period_end} · saved publication
+        </p>
+      </div>
       {report.patterns.map((p, i) => (
-        <section className="b2-report-chapter" key={i}>
+        <section className="b2-report-chapter" key={i} id={`publication-${row.id}-pattern-${i}`}>
           <h2>{p.title}</h2>
           <p>{p.what_happened}</p>
           {p.say_instead && <p>Practice: {p.say_instead}</p>}
@@ -121,7 +128,7 @@ export function StoredPublication({
           <p>{report.strength.what_happened}</p>
         </section>
       )}
-      <section className="b2-report-chapter">
+      <section className="b2-report-chapter" id={`publication-${row.id}-focus`}>
         <h2>Development focus</h2>
         <p>{report.drill.focus}</p>
         <p>{report.drill.line_to_practice}</p>

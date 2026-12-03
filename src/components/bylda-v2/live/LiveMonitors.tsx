@@ -10,19 +10,11 @@ import {
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Notice, Section } from "../primitives";
 import { QueryState } from "./QueryState";
+import { FingerprintView, Position } from "../visualizations";
+import { landscapeQuery, landscapeFingerprint } from "@/lib/bylda-v2/landscape";
 import { isAskUuid } from "../../../../supabase/functions/_shared/coaching/ask-context";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
-type Landscape = {
-  behavior: string;
-  label: string;
-  definitionId: string;
-  definitionVersion: number;
-  current: SourceMeasurement;
-  previous: SourceMeasurement;
-  comparable: boolean;
-  limitation: string;
-};
 type Monitor = {
   id: string;
   definition_id: string;
@@ -44,82 +36,101 @@ export function ConfiguredLandscape() {
       ? location.id
       : null
     : c.representativeId;
-  const q = useQuery({
-    queryKey: ["v2-landscape", c.organizationId, selectedRep, days],
-    queryFn: async ({ signal }): Promise<Landscape[]> => {
-      const until = new Date(),
-        since = new Date(until.getTime() - days * 86400000);
-      const { data, error } = await db
-        .rpc("coaching_behavior_landscape", {
-          p_org: c.organizationId,
-          p_since: since.toISOString(),
-          p_until: until.toISOString(),
-          p_rep: selectedRep,
-        })
-        .abortSignal(signal);
-      if (error) throw error;
-      return data;
-    },
-  });
+  const q = useQuery(landscapeQuery(c.organizationId, selectedRep ?? null, days));
+  const [selected, setSelected] = useState(location.id ?? "");
+  const current = q.data?.find((x) => x.behavior === selected) ?? q.data?.[0];
   return (
-    <Section title="Approved behavior methodology">
-      <Field label="Source window">
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-          <option value={30}>Last 30 days</option>
-          <option value={60}>Last 60 days</option>
-          <option value={90}>Last 90 days</option>
-        </select>
-      </Field>
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {!q.data?.length ? (
-          <Notice>
-            No five-axis mapping has been approved. Existing observations below remain available
-            without inventing a canonical rate.{" "}
-            {c.manager && (
-              <Go area="development" view="methodology">
-                Review methodology
-              </Go>
+    <>
+      <div className="b2-toolbar">
+        <Field label="Source window">
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={30}>Last 30 days</option>
+            <option value={60}>Last 60 days</option>
+            <option value={90}>Last 90 days</option>
+          </select>
+        </Field>
+        <span className="b2-spacer" />
+        <Go area="development" view="methodology">
+          Methodology
+        </Go>
+      </div>
+      <div className="b2-intelligence-layout">
+        <Section title="Behavioral landscape" meta="observed / eligible opportunities">
+          <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+            {!q.data?.length ? (
+              <Notice>
+                No behavior mapping has been approved yet. Existing source observations remain
+                available below.
+              </Notice>
+            ) : (
+              <div className="b2-table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Behavior</th>
+                      <th>Current sample</th>
+                      <th>Previous period</th>
+                      <th>Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {q.data.map((x) => (
+                      <tr key={x.behavior} aria-selected={current?.behavior === x.behavior}>
+                        <th>
+                          <button
+                            className="b2-text-button"
+                            onClick={() => setSelected(x.behavior)}
+                          >
+                            {x.label}
+                          </button>
+                        </th>
+                        <td>
+                          <Position
+                            value={x.current.rateAvailable ? x.current : null}
+                            color={x.behavior}
+                          />
+                          <small className="b2-meta">{x.current.calls} calls</small>
+                        </td>
+                        <td>
+                          <Position value={x.comparable ? x.previous : null} color={x.behavior} />
+                        </td>
+                        <td className="b2-count">
+                          {x.comparable
+                            ? `${Math.round(100 * (x.current.observed / x.current.eligible - x.previous.observed / x.previous.eligible))}pp`
+                            : "Not comparable"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
+          </QueryState>
+          <Notice>
+            Selected model-extracted events, not exhaustive exposure. Period differences are
+            descriptive, not an effect attributed to coaching.
           </Notice>
-        ) : (
-          q.data.map((x) => (
-            <article className="b2-card" key={x.behavior}>
-              <h3>
-                {x.label} · definition v{x.definitionVersion}
-              </h3>
+        </Section>
+        <aside className="b2-inspector" aria-label="Selected behavior">
+          <p className="b2-meta">SELECTED BEHAVIOR</p>
+          <h2>{current?.label ?? "Behavioral profile"}</h2>
+          <FingerprintView values={landscapeFingerprint(q.data)} />
+          {current && (
+            <>
               <p>
-                {x.current.observed} strengths / {x.current.eligible} eligible selected events ·{" "}
-                {x.current.calls} calls.
+                {current.current.observed} strengths / {current.current.eligible} eligible selected
+                events · {current.current.calls} calls.
               </p>
-              {x.current.rateAvailable ? (
-                <p>
-                  {Math.round((x.current.observed / x.current.eligible) * 100)}% within this
-                  selected sample.
-                </p>
-              ) : (
-                <p>
-                  Rate unavailable: the source sample or comparable context does not meet this
-                  definition’s evidence minimums.
-                </p>
-              )}
-              {x.comparable ? (
-                <p>
-                  Prior disjoint window: {x.previous.observed}/{x.previous.eligible} selected events
-                  across {x.previous.calls} calls. This is a descriptive comparison, not an effect
-                  attributed to coaching.
-                </p>
-              ) : (
-                <p>
-                  Period comparison unavailable: comparable source versions, contexts, cohort
-                  coverage or samples are insufficient.
-                </p>
-              )}
-              <p>{x.limitation}</p>
-            </article>
-          ))
-        )}
-      </QueryState>
-    </Section>
+              <p className="b2-meta">Definition v{current.definitionVersion}</p>
+              <Notice>{current.limitation}</Notice>
+            </>
+          )}
+          <Go area="development" view="create">
+            Plan an objective
+          </Go>
+        </aside>
+      </div>
+    </>
   );
 }
 

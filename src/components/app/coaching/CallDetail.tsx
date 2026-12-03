@@ -35,6 +35,7 @@ export function CallDetail({
   highlightedTurnId = null,
   focusedOccurrenceKey = null,
   confidenceFloor = "medium",
+  presentation = "default",
 }: {
   call: CoachingCall;
   tab: DetailTab;
@@ -52,6 +53,7 @@ export function CallDetail({
   highlightedTurnId?: number | null;
   focusedOccurrenceKey?: string | null;
   confidenceFloor?: "medium" | "high";
+  presentation?: "default" | "workspace";
 }) {
   const root = useRef<HTMLDivElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement>(null);
@@ -79,7 +81,7 @@ export function CallDetail({
     setHighlight(highlightedTurnId);
     setMoment(focusedOccurrenceKey);
   }, [seekSeconds, seekRequest, highlightedTurnId, focusedOccurrenceKey, sourceRunId]);
-  const processing = ["queued", "transcribing", "scoring", "analyzing"].includes(
+  const processing = ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
     call.coaching_stage ?? "",
   );
   const analysis = sourceAnalysis;
@@ -249,7 +251,11 @@ export function CallDetail({
     <div
       ref={root}
       tabIndex={-1}
-      className="page30-glass space-y-4 p-4 sm:p-6"
+      className={
+        presentation === "workspace"
+          ? "b2-call-review space-y-4"
+          : "page30-glass space-y-4 p-4 sm:p-6"
+      }
       data-design-screen="call-review"
     >
       <header>

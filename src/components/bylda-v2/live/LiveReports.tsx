@@ -1,3 +1,4 @@
+import { ReportArchiveRow } from "../ReportArchiveRow";
 import { StoredPublication } from "./StoredPublication";
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ export function LiveReports() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const reps = useQuery(repsQuery(c.organizationId));
+  const [kind, setKind] = useState("all");
   const generationKey = useRef(crypto.randomUUID());
   const q = useInfiniteQuery({
     queryKey: ["v2-reports", c.organizationId, rep],
@@ -65,8 +67,15 @@ export function LiveReports() {
   return (
     <>
       <h1>Report publications</h1>
-      {c.manager && <LiveTeamReports />}
+
       <div className="b2-toolbar">
+        <Field label="Report type">
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="all">All publications</option>
+            <option value="personal">Personal</option>
+            {c.manager && <option value="team">Team</option>}
+          </select>
+        </Field>
         {c.manager && (
           <select
             aria-label="Report representative"
@@ -88,38 +97,48 @@ export function LiveReports() {
           </Action>
         )}
       </div>
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {!rows.length ? (
-          <Empty title="No saved reports yet" />
-        ) : (
-          rows.map((r) => (
-            <article className="b2-card" key={r.id}>
-              <p className="b2-meta">
-                {r.period_start} – {r.period_end} · {r.status}
-              </p>
-              <h2>{r.report?.headline ?? "Report processing"}</h2>
-              <p>
-                {reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Authorized representative"} ·{" "}
-                {r.call_count} calls
-              </p>
-              {r.status === "completed" && r.report ? (
-                <Go area="report" id={r.id}>
-                  Read saved publication
-                </Go>
-              ) : r.status === "failed" ? (
-                <p role="alert">{r.error_message ?? "Report generation failed."}</p>
-              ) : (
-                <p role="status">Generation is in progress.</p>
-              )}
-            </article>
-          ))
-        )}
-        {q.hasNextPage && (
-          <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-            Load more reports
-          </Action>
-        )}
-      </QueryState>
+      {kind !== "team" && (
+        <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+          <p className="b2-meta">SAVED PUBLICATIONS / AUTHORIZED WORKSPACE</p>
+          {!rows.length ? (
+            <Empty title="No saved reports yet" />
+          ) : (
+            <div className="b2-report-archive">
+              {rows.map((r) => (
+                <ReportArchiveRow
+                  key={r.id}
+                  badge={r.publication_cadence === "weekly" ? "WEEK" : "REPORT"}
+                  title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Authorized representative"} · coaching report`}
+                  start={r.period_start}
+                  end={r.period_end}
+                  audience={`${r.publication_cadence ?? "Dated publication"} · ${r.status}`}
+                  calls={r.call_count}
+                  headline={
+                    r.report?.headline ??
+                    (r.status === "failed" ? "Report generation failed" : "Report processing")
+                  }
+                >
+                  {r.status === "completed" && r.report ? (
+                    <Go area="report" id={r.id}>
+                      Read saved publication
+                    </Go>
+                  ) : r.status === "failed" ? (
+                    <p role="alert">{r.error_message ?? "Report generation failed."}</p>
+                  ) : (
+                    <p role="status">Generation is in progress.</p>
+                  )}
+                </ReportArchiveRow>
+              ))}
+            </div>
+          )}
+          {q.hasNextPage && (
+            <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+              Load more reports
+            </Action>
+          )}
+        </QueryState>
+      )}
+      {c.manager && kind !== "personal" && <LiveTeamReports />}
       <Modal
         title="Generate a report"
         description="Create a new dated publication from saved evidence. Earlier reports are retained."
@@ -223,7 +242,37 @@ export function LiveReportReader() {
       </div>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data?.status === "completed" && q.data.report ? (
-          <StoredPublication row={q.data} org={c.organizationId} format={format} />
+          <div className={`b2-report-layout b2-format-${format}`}>
+            {format === "reader" && (
+              <nav className="b2-report-contents" aria-label="Report contents">
+                <strong>CONTENTS</strong>
+                <a href={`#publication-${q.data.id}`}>Executive intelligence</a>
+                {(Array.isArray(q.data.report.patterns) ? q.data.report.patterns : []).map(
+                  (p, i) => (
+                    <a key={i} href={`#publication-${q.data!.id}-pattern-${i}`}>
+                      {p.title}
+                    </a>
+                  ),
+                )}
+                <a href={`#publication-${q.data.id}-focus`}>Development focus</a>
+              </nav>
+            )}
+            <StoredPublication row={q.data} org={c.organizationId} format={format} />
+            {format === "reader" && (
+              <aside className="b2-inspector">
+                <p className="b2-meta">SAVED PUBLICATION</p>
+                <h2>Coverage and sources</h2>
+                <p>
+                  {q.data.call_count} calls · {q.data.period_start} – {q.data.period_end}
+                </p>
+                <Notice>
+                  Every source link opens the retained evidence behind this publication. A newer
+                  analysis never replaces its saved narrative.
+                </Notice>
+                <Go area="development">Review development objectives</Go>
+              </aside>
+            )}
+          </div>
         ) : c.manager ? (
           <LiveTeamReportReader />
         ) : (

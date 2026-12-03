@@ -32,6 +32,7 @@ export function ByldaWorkspace({
   location,
   onNavigate,
   personalId = "jordan",
+  workspaceName,
   children,
   onSignOut,
 }: {
@@ -40,6 +41,7 @@ export function ByldaWorkspace({
   location: LocationState;
   onNavigate: (location: LocationState) => void;
   personalId?: string;
+  workspaceName?: string;
   children?: ReactNode;
   onSignOut?: () => Promise<void>;
 }) {
@@ -284,7 +286,7 @@ export function ByldaWorkspace({
                                 : role === "manager"
                                   ? "142 analyzed conversations · 8 representatives"
                                   : "Jordan Richards · 24 analyzed conversations"
-                      : "Existing workspace · integration preview"}
+                      : (workspaceName ?? "Workspace")}
                   </span>
                   <span className="b2-spacer" />
                   <button
