@@ -250,5 +250,8 @@ verify_jwt = true
 [functions.coaching-delivery-channels]
 verify_jwt = true
 
+[functions.coaching-canonical]
+verify_jwt = false
+
 [functions.coaching-playbook-guidelines]
 verify_jwt = true

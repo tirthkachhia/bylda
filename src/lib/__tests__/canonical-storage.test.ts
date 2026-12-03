@@ -1,0 +1,243 @@
+// @vitest-environment node
+/* eslint-disable @typescript-eslint/no-explicit-any -- SQL fixtures exercise dynamic JSON RPC responses. */
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const org = id(1),
+  otherOrg = id(2),
+  owner = id(3),
+  agent = id(4),
+  peer = id(5),
+  rep = id(6),
+  peerRep = id(7),
+  call = id(8),
+  transcript = id(9),
+  oldDefinition = id(10);
+let db: PGlite;
+const source = {
+  transcript_text: "Buyer: We need fewer missed follow-ups.\nRep: What process do you use?",
+  structured_turns: null,
+  resolved_turns: [
+    {
+      turn_id: 0,
+      speaker: "customer",
+      text: "We need fewer missed follow-ups.",
+      start_s: null,
+      end_s: null,
+    },
+    { turn_id: 1, speaker: "rep", text: "What process do you use?", start_s: null, end_s: null },
+  ],
+};
+const observation = {
+  key: "discovery",
+  anchor: 0,
+  observed: true,
+  stage: "discovery",
+  opportunity: "Buyer explains a process problem",
+  explanation: "Rep asks about the process",
+  confidence: "high",
+  context: [source.resolved_turns[0]],
+  rep: [source.resolved_turns[1]],
+  buyer: [source.resolved_turns[0]],
+};
+const chunk = (observations: unknown[] = [observation], turns = [0, 1]) => ({
+  version: "canonical-v1",
+  complete: true,
+  covered_turn_ids: turns,
+  observations,
+  withheld: 0,
+  models: ["fixture"],
+});
+async function system() {
+  await db.exec("reset role");
+}
+async function asUser(user: string) {
+  await system();
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [user]);
+  await db.exec("set role authenticated");
+}
+async function claim(chunks = 1, force = false) {
+  await system();
+  return (
+    await db.query<{ value: any }>("select claim_coaching_canonical($1,$2,$3,$4,$5) value", [
+      call,
+      transcript,
+      source,
+      chunks,
+      force,
+    ])
+  ).rows[0].value;
+}
+async function save(lease: any, index = 0, result = chunk()) {
+  return (
+    await db.query<{ value: any }>("select complete_coaching_canonical_chunk($1,$2,$3,$4) value", [
+      lease.jobId,
+      lease.token,
+      index,
+      result,
+    ])
+  ).rows[0].value;
+}
+async function landscape() {
+  return (
+    await db.query<{ value: any }>(
+      "select coaching_behavior_landscape($1,'2026-12-01','2027-01-01',$2) value",
+      [org, rep],
+    )
+  ).rows[0].value;
+}
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth; create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table auth.users(id uuid primary key); create table organizations(id uuid primary key); create table organization_members(organization_id uuid,user_id uuid,role text);
+  create table reps(id uuid primary key,organization_id uuid,user_id uuid); create table calls(id uuid primary key,organization_id uuid,rep_id uuid,started_at timestamptz,created_at timestamptz default '2026-12-02',metadata jsonb default '{}');
+  create table call_transcripts(id uuid primary key,organization_id uuid,call_id uuid,transcript_text text,structured_turns jsonb,structured_meta jsonb,created_at timestamptz default now());
+  create function coaching_session_verified() returns boolean language sql stable as $$select auth.uid() is not null$$;
+  create function is_org_member(org uuid,actor uuid) returns boolean language sql stable security definer as $$select exists(select 1 from organization_members where organization_id=org and user_id=actor)$$;
+  create function is_org_admin(org uuid,actor uuid) returns boolean language sql stable security definer as $$select exists(select 1 from organization_members where organization_id=org and user_id=actor and role='owner')$$;
+  create function coaching_can_view_rep(org uuid,rep uuid) returns boolean language sql stable security definer as $$select exists(select 1 from reps where id=rep and organization_id=org and (user_id=auth.uid() or is_org_admin(org,auth.uid())))$$;
+  create function coaching_can_manage_rep(org uuid,rep uuid) returns boolean language sql stable security definer as $$select is_org_admin(org,auth.uid())$$;
+  create function coaching_can_view_call(org uuid,target uuid) returns boolean language sql stable security definer as $$select exists(select 1 from calls where id=target and organization_id=org and (is_org_admin(org,auth.uid()) or coaching_can_view_rep(org,rep_id)))$$;
+  create table coaching_behavior_definitions(id uuid primary key default gen_random_uuid(),organization_id uuid references organizations,behavior_key text,version integer,label text,definition text,source_family text check(source_family in ('discovery_recommendation','objection_resolution','commitment_next_step')),source_stages text[] default '{}',minimum_events integer,minimum_calls integer,approved_by uuid not null references auth.users,unique(organization_id,behavior_key,version));
+  create function measure_coaching_behavior(p_definition uuid,p_reps uuid[],p_start timestamptz,p_end timestamptz) returns jsonb language sql as $$select '{"legacy":true}'::jsonb$$;
+  insert into auth.users values('${owner}'),('${agent}'),('${peer}'); insert into organizations values('${org}'),('${otherOrg}');
+  insert into organization_members values('${org}','${owner}','owner'),('${org}','${agent}','member'),('${org}','${peer}','member');
+  insert into reps values('${rep}','${org}','${agent}'),('${peerRep}','${org}','${peer}'); insert into calls(id,organization_id,rep_id) values('${call}','${org}','${rep}');
+  insert into coaching_behavior_definitions values('${oldDefinition}','${org}','discovery',1,'Old approved mapping','A retained custom mapping','discovery_recommendation','{}',5,3,'${owner}');
+  grant usage on schema public,auth to authenticated,service_role;`);
+  await db.query(
+    "insert into call_transcripts(id,organization_id,call_id,transcript_text) values($1,$2,$3,$4)",
+    [transcript, org, call, source.transcript_text],
+  );
+  await db.exec(readFileSync("supabase/migrations/20261203000001_canonical_behaviors.sql", "utf8"));
+}, 30000);
+afterAll(async () => {
+  await db?.close();
+});
+it("installs five independent versioned defaults with honest provenance and preserves prior definitions", async () => {
+  const rows = (
+    await db.query<any>(
+      "select * from coaching_behavior_definitions where organization_id=$1 and source_family='canonical'",
+      [org],
+    )
+  ).rows;
+  expect(rows).toHaveLength(5);
+  expect(
+    rows.every(
+      (row) =>
+        row.origin === "product_default" &&
+        row.approved_by === null &&
+        row.source_version === "canonical-v1",
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await db.query<any>(
+        "select measure_coaching_behavior($1,array[$2::uuid],now()-interval '1 day',now()) sample",
+        [oldDefinition, rep],
+      )
+    ).rows[0].sample,
+  ).toEqual({ legacy: true });
+});
+it("publishes atomically and shows a valid small-sample frequency while withholding a period-change claim", async () => {
+  const lease = await claim();
+  const result = await save(lease);
+  expect(result.state).toBe("completed");
+  await asUser(owner);
+  const row = (await landscape()).find((row: any) => row.behavior === "discovery");
+  expect(row.current).toMatchObject({
+    observed: 1,
+    eligible: 1,
+    calls: 1,
+    rateAvailable: true,
+    sampleAdequate: false,
+  });
+  expect(row.comparable).toBe(false);
+  const profiles = (
+    await db.query<any>("select coaching_canonical_call_profiles($1,array[$2::uuid]) value", [
+      org,
+      call,
+    ])
+  ).rows[0].value;
+  expect(profiles[0].rows.find((row: any) => row.behavior === "discovery").current).toMatchObject({
+    observed: 1,
+    eligible: 1,
+    rateAvailable: true,
+  });
+  await system();
+  expect((await claim()).state).toBe("completed");
+});
+it("resumes retained chunks and prevents simultaneous workers from publishing duplicate evidence", async () => {
+  const first = await claim(2, true);
+  expect((await claim(2)).state).toBe("busy");
+  expect((await save(first, 0, chunk([observation], [0]))).state).toBe("processing");
+  const second = await claim(2);
+  expect(second.chunk).toBe(1);
+  const result = await save(second, 1, chunk([], [1]));
+  expect(result.state).toBe("completed");
+  await asUser(owner);
+  expect(
+    (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,
+  ).toBe(1);
+  await system();
+  const run = (
+    await db.query<any>("select coverage,models from coaching_canonical_runs where id=$1", [
+      result.runId,
+    ])
+  ).rows[0];
+  expect(run.coverage).toMatchObject({ complete: true, chunks: 2, analyzed_turns: 2 });
+  expect(run.models).toEqual(["fixture"]);
+});
+it("distinguishes a measured zero from absent eligibility and excludes disputed readings until upheld", async () => {
+  const lease = await claim(1, true);
+  await save(lease, 0, chunk([{ ...observation, observed: false }]));
+  await asUser(owner);
+  const row = (await landscape()).find((row: any) => row.behavior === "discovery");
+  expect(row.current).toMatchObject({ observed: 0, eligible: 1, rateAvailable: true });
+  expect(
+    (await landscape()).find((row: any) => row.behavior === "listening").current,
+  ).toMatchObject({ eligible: 0, rateAvailable: false });
+  const event = row.current.eventIds[0];
+  const dispute = (
+    await db.query<any>("select review_coaching_canonical($1,$2,'The source needs review') value", [
+      org,
+      event,
+    ])
+  ).rows[0].value;
+  expect(
+    (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,
+  ).toBe(0);
+  await db.query(
+    "select review_coaching_canonical($1,$2,'The retained source supports this reading','upheld',$3)",
+    [org, event, dispute],
+  );
+  expect(
+    (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,
+  ).toBe(1);
+});
+it("enforces tenant and peer source scope in both RPCs and direct archive reads", async () => {
+  await asUser(peer);
+  await expect(
+    db.query("select coaching_canonical_call_profiles($1,array[$2::uuid])", [org, call]),
+  ).rejects.toThrow("not authorized");
+  expect((await db.query("select * from coaching_canonical_runs")).rows).toHaveLength(0);
+  await expect(
+    db.query("select coaching_behavior_landscape($1,'2026-12-01','2027-01-01',null)", [otherOrg]),
+  ).rejects.toThrow("access required");
+  await expect(
+    db.query("select claim_coaching_canonical($1,$2,$3,1,false)", [call, transcript, source]),
+  ).rejects.toThrow("permission denied");
+});
+it("rejects a changed transcript before publishing and stops stale source rates from being current", async () => {
+  const lease = await claim(1, true);
+  await db.query("update call_transcripts set transcript_text='Changed source' where id=$1", [
+    transcript,
+  ]);
+  expect((await save(lease)).state).toBe("superseded");
+  await asUser(owner);
+  expect(
+    (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,
+  ).toBe(0);
+});
