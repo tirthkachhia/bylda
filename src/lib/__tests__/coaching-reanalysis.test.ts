@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   analyze: vi.fn(async () => true),
+  canonical: vi.fn(async () => true),
   download: vi.fn(),
   upload: vi.fn(),
   generate: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("../../../workers/bylda-coaching-transcriber/gemini", () => ({
 }));
 vi.mock("../../../workers/bylda-coaching-transcriber/supabase", () => ({
   triggerAnalysis: state.analyze,
+  triggerCanonicalAnalysis: state.canonical,
   downloadAudio: state.download,
   setCoachingStage: state.stage,
   recordGeminiUsage: vi.fn(),
@@ -40,6 +42,14 @@ const item = {
   content_type: "",
 };
 describe("saved-transcript re-analysis", () => {
+  it("processes canonical evidence independently from exchange scoring and legacy analysis", async () => {
+    const request = { ...item, kind: "canonical" as const };
+    expect(parseEnqueueItems({ items: [request] })).toEqual([request]);
+    await expect(processMessage(request, {} as Env)).resolves.toBe("done");
+    expect(state.canonical).toHaveBeenCalledWith({}, item.call_id);
+    expect(state.analyze).not.toHaveBeenCalled();
+    expect(state.download).not.toHaveBeenCalled();
+  });
   it("accepts an analysis-only queue item without audio", () => {
     expect(parseEnqueueItems({ items: [item] })).toEqual([item]);
   });

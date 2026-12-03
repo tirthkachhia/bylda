@@ -23,6 +23,7 @@ import {
   recordGeminiUsage,
   setCoachingStage,
   triggerAnalysis,
+  triggerCanonicalAnalysis,
   upsertTranscript,
   transcriptionClaim,
 } from "./supabase.ts";
@@ -34,7 +35,7 @@ export interface Env extends BaseEnv {
   SCORE_QUEUE: QueueLike<TranscribeMessage>;
 }
 
-export type MessageKind = "transcribe" | "score" | "analyze";
+export type MessageKind = "transcribe" | "score" | "analyze" | "canonical";
 
 export type TranscribeMessage = {
   kind?: MessageKind; // defaults to "transcribe"
@@ -77,12 +78,19 @@ export function parseEnqueueItems(input: unknown): TranscribeMessage[] | null {
     const item = raw as Partial<TranscribeMessage> | null;
     if (!item) return null;
     const kind: MessageKind =
-      item.kind === "score" ? "score" : item.kind === "analyze" ? "analyze" : "transcribe";
+      item.kind === "score"
+        ? "score"
+        : item.kind === "analyze"
+          ? "analyze"
+          : item.kind === "canonical"
+            ? "canonical"
+            : "transcribe";
     if (
       item.kind !== undefined &&
       item.kind !== "score" &&
       item.kind !== "transcribe" &&
-      item.kind !== "analyze"
+      item.kind !== "analyze" &&
+      item.kind !== "canonical"
     )
       return null;
     if (
@@ -124,7 +132,12 @@ async function handleEnqueue(request: Request, env: Env): Promise<Response> {
   if (!items) return json({ error: "Provide 1-50 valid items" }, 400);
   // Scoring and transcription have very different durations; keep them on separate queues.
   const transcribe = items.filter((item) => item.kind === "transcribe");
-  const score = items.filter((item) => item.kind === "score" || item.kind === "analyze");
+  const score = items.filter(
+    (item) => item.kind === "score" || item.kind === "analyze" || item.kind === "canonical",
+  );
+  for (const item of items.filter((item) => item.kind === "analyze" || item.kind === "score"))
+    if (!score.some((queued) => queued.kind === "canonical" && queued.call_id === item.call_id))
+      score.push({ ...item, kind: "canonical" });
   if (transcribe.length)
     await env.TRANSCRIBE_QUEUE.sendBatch(transcribe.map((item) => ({ body: item })));
   if (score.length) await env.SCORE_QUEUE.sendBatch(score.map((item) => ({ body: item })));
@@ -144,6 +157,7 @@ async function enqueueScoring(msg: TranscribeMessage, env: Env): Promise<void> {
         content_type: "",
       },
     },
+    { body: { ...msg, kind: "canonical", audio_path: "", content_type: "", chunk: undefined } },
   ]);
 }
 
@@ -189,6 +203,11 @@ export async function processMessage(
   env: Env,
   deliveryId: string = crypto.randomUUID(),
 ): Promise<"done" | "failed"> {
+  if (msg.kind === "canonical") {
+    if (!(await triggerCanonicalAnalysis(env, msg.call_id)))
+      throw new Error("Canonical saved-transcript analysis did not complete");
+    return "done";
+  }
   if (msg.kind === "analyze") {
     if (!(await triggerAnalysis(env, msg.call_id)))
       throw new Error("Saved-transcript analysis did not complete");
@@ -295,9 +314,10 @@ export default {
         const exhausted = message.attempts >= MAX_ATTEMPTS;
         console.error("[transcriber]", msg.call_id, `attempt ${message.attempts}`, text);
         if (permanent || exhausted) {
-          await setCoachingStage(env, msg.call_id, "failed", { coaching_error: text }).catch(
-            () => undefined,
-          );
+          if (msg.kind !== "canonical")
+            await setCoachingStage(env, msg.call_id, "failed", { coaching_error: text }).catch(
+              () => undefined,
+            );
           message.ack();
         } else {
           message.retry({ delaySeconds: 30 * message.attempts });

@@ -119,6 +119,11 @@ Deno.serve(async (req: Request) => {
         userPrompt: JSON.stringify({
           version: CANONICAL_VERSION,
           owned_turn_ids: chunk.owned,
+          owned_turn_range: {
+            first: chunk.owned[0],
+            last: chunk.owned[chunk.owned.length - 1],
+            count: chunk.owned.length,
+          },
           source_turns: chunk.source,
         }),
         tool: canonicalTool,

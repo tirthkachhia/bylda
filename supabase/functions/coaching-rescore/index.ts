@@ -33,9 +33,15 @@ Deno.serve(async (req) => {
   if (!user) return json({ error: "Sign in to re-score calls" }, 401);
 
   const body = (await req.json().catch(() => null)) as { call_id?: unknown; mode?: unknown } | null;
-  if (body?.mode !== undefined && body.mode !== "analyze" && body.mode !== "rescore")
-    return json({ error: "mode must be analyze or rescore" }, 400);
-  const mode = body?.mode === "rescore" ? "rescore" : "analyze";
+  if (
+    body?.mode !== undefined &&
+    body.mode !== "analyze" &&
+    body.mode !== "rescore" &&
+    body.mode !== "canonical"
+  )
+    return json({ error: "mode must be analyze, rescore or canonical" }, 400);
+  const mode =
+    body?.mode === "canonical" ? "canonical" : body?.mode === "rescore" ? "rescore" : "analyze";
   const callId = typeof body?.call_id === "string" ? body.call_id : "";
   if (!/^[0-9a-f-]{36}$/i.test(callId)) return json({ error: "call_id is required" }, 400);
 
@@ -54,7 +60,7 @@ Deno.serve(async (req) => {
     .eq("call_id", callId)
     .limit(1)
     .maybeSingle();
-  if (mode === "analyze" && !transcript?.transcript_text?.trim())
+  if (mode !== "rescore" && !transcript?.transcript_text?.trim())
     return json(
       {
         error:
@@ -67,6 +73,55 @@ Deno.serve(async (req) => {
     (!Array.isArray(transcript?.structured_turns) || transcript.structured_turns.length === 0)
   )
     return json({ error: "This call has no structured transcript to score" }, 409);
+
+  if (mode === "canonical") {
+    const { data: manager } = await client.rpc("coaching_is_manager", {
+      org: call.organization_id,
+    });
+    if (!manager) return json({ error: "Manager access is required" }, 403);
+    await admin
+      .from("coaching_canonical_jobs")
+      .update({ status: "queued", error_message: null, updated_at: new Date().toISOString() })
+      .eq("call_id", callId)
+      .eq("status", "failed")
+      .is("lease_token", null);
+    const response = await fetch(`${workerUrl.replace(/\/$/, "")}/enqueue`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [
+          {
+            kind: "canonical",
+            call_id: callId,
+            organization_id: call.organization_id,
+            user_id: call.user_id ?? user.id,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(15000),
+    }).catch(() => null);
+    if (!response?.ok) {
+      await admin
+        .from("coaching_canonical_jobs")
+        .update({
+          status: "failed",
+          error_message: "Canonical analysis could not be queued. Retry the saved transcript.",
+        })
+        .eq("call_id", callId)
+        .eq("status", "queued")
+        .is("lease_token", null);
+      return json(
+        { error: "Canonical analysis could not be queued. Retry the saved transcript." },
+        502,
+      );
+    }
+    return json({
+      ok: true,
+      call_id: callId,
+      canonical_state: "queued",
+      source: "saved_transcript",
+    });
+  }
 
   const queuedMetadata = {
     ...(call.metadata ?? {}),

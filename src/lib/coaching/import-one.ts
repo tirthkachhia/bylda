@@ -23,7 +23,7 @@ export type ImportInput = {
 export type ImportResult = {
   callId: string;
   /** "queued" means the Gemini worker owns the rest; the list refreshes as it progresses. */
-  status: "analyzed" | "saved_no_transcript" | "queued";
+  status: "queued_analysis" | "saved_no_transcript" | "queued";
 };
 
 function failureMessage(response: InvokeResponse, fallback: string) {
@@ -66,10 +66,12 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   if (imported.data?.coaching_stage === "queued") return { callId: importId, status: "queued" };
   if (!imported.data?.transcript_available)
     return { callId: importId, status: "saved_no_transcript" };
-  const analyzed = await deps.invoke("analyze-call", { call_id: importId });
+  const analyzed = await deps.invoke("coaching-rescore", { call_id: importId, mode: "analyze" });
   if (analyzed.error || analyzed.data?.error)
-    throw new Error("Saved, but analysis did not complete");
-  return { callId: importId, status: "analyzed" };
+    throw new Error(
+      "Saved, but analysis could not be queued. Open the call to retry its saved transcript.",
+    );
+  return { callId: importId, status: "queued_analysis" };
 }
 
 /** Text imports use the supplied-transcript API, never the audio bucket. */

@@ -112,6 +112,7 @@ beforeAll(async () => {
     [transcript, org, call, source.transcript_text],
   );
   await db.exec(readFileSync("supabase/migrations/20261203000001_canonical_behaviors.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261203000002_canonical_source_reads.sql", "utf8"));
 }, 30000);
 afterAll(async () => {
   await db?.close();

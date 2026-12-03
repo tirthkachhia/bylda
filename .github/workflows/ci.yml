@@ -29,6 +29,10 @@ jobs:
           supabase/functions/import-call/index.ts
           supabase/functions/analyze-call/index.ts
           supabase/functions/coaching-ask/index.ts
+          supabase/functions/coaching-canonical/index.ts
+          supabase/functions/send-email/index.ts
+          supabase/functions/signup-email/index.ts
+          supabase/functions/coaching-delivery-channels/index.ts
           supabase/functions/coaching-report/index.ts
           supabase/functions/coaching-scheduled-reports/index.ts
           supabase/functions/team-invite/index.ts

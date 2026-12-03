@@ -234,3 +234,31 @@ export async function triggerAnalysis(
     return false;
   }
 }
+
+/** One edge invocation per retained source chunk; a queue retry resumes saved chunks. */
+export async function triggerCanonicalAnalysis(
+  env: Env,
+  callId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<boolean> {
+  try {
+    for (let chunk = 0; chunk < 100; chunk++) {
+      const response = await fetchImpl(`${env.SUPABASE_URL}/functions/v1/coaching-canonical`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.COACHING_WORKER_SECRET}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ call_id: callId }),
+        signal: AbortSignal.timeout(115000),
+      });
+      if (!response.ok) return false;
+      const result = (await response.json()) as { state?: string };
+      if (result.state === "completed") return true;
+      if (result.state !== "processing") return false;
+    }
+  } catch {
+    /* The queue owns retry; source chunks remain durable. */
+  }
+  return false;
+}
