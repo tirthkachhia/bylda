@@ -1859,3 +1859,95 @@
   padding: 4px 24px 12px;
   flex-wrap: wrap;
 }
+
+/* Live data uses the same sections, inspectors and publication layouts as PR #11. */
+.b2-card {
+  border-top: 1px solid var(--b2-line);
+  padding: 16px 0;
+  min-width: 0;
+}
+.b2-card h2,
+.b2-card h3 {
+  margin: 6px 0;
+}
+.b2-three-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.b2-calls-table small {
+  display: block;
+  margin-top: 4px;
+}
+.b2-objective-detail {
+  padding-top: 20px;
+  border-top: 1px solid var(--b2-line);
+}
+.b2-objective-detail > h2 {
+  margin: 8px 0 16px;
+}
+.b2-home-main > *,
+.b2-home-bottom > *,
+.b2-personal-home > * {
+  min-width: 0;
+}
+.b2-people-list small {
+  display: block;
+  margin-top: 4px;
+  color: var(--b2-secondary);
+}
+.b2-intelligence-layout small {
+  display: block;
+}
+.b2-root .b2-cell-button {
+  max-width: 100%;
+}
+.b2-format-email .b2-live-publication {
+  max-width: 600px;
+  margin: auto;
+}
+.b2-format-print .b2-live-publication {
+  max-width: 820px;
+  margin: auto;
+}
+@media (max-width: 833px) {
+  .b2-three-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .b2-home-main .b2-landscape {
+    display: block;
+  }
+}
+
+.b2-call-review .page30-glass {
+  background: transparent;
+  border-color: var(--b2-line);
+  box-shadow: none;
+}
+.b2-call-review .page30-call-tabs {
+  background: #dce0e4;
+  padding: 3px;
+  border-radius: 5px;
+}
+.b2-call-review .page30-call-tabs button {
+  border-radius: 3px;
+  padding: 5px 10px;
+}
+.b2-call-review .page30-call-tabs button[aria-pressed="true"] {
+  background: var(--b2-white);
+  color: var(--b2-text);
+  box-shadow: 0 1px 4px rgb(20 23 26 / 12%);
+}
+.b2-call-review > header {
+  border-bottom: 1px solid var(--b2-line);
+  padding-bottom: 16px;
+}
+.b2-call-review [aria-label="Call recording"] {
+  background: var(--b2-white);
+  border-color: var(--b2-line);
+  border-radius: 6px;
+}
+.b2-call-review .page30-transcript-line {
+  border-color: var(--b2-line);
+}

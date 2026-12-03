@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Action, Empty, Field, Go, Modal, Notice } from "../primitives";
+import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
+import { FingerprintView } from "../visualizations";
+import { landscapeFingerprint } from "@/lib/bylda-v2/landscape";
+import { useLiveEvidence } from "./use-live-evidence";
+import { BEHAVIOR_LABELS } from "@/lib/coaching/behavior";
 import {
+  type CoachingCall,
   loadCoachingCallsPage,
   coachingCallQuery,
   formatDuration,
@@ -21,14 +26,36 @@ import {
   type BehaviorDispute,
 } from "@/lib/coaching/disputes";
 
+const callTitle = (x: { company: string; contactName: string }) =>
+  x.company !== "No company" ? x.company : x.contactName;
+const callFinding = (x: Pick<CoachingCall, "coaching_stage" | "insight">) =>
+  ["failed", "analysis_failed"].includes(x.coaching_stage ?? "")
+    ? "Analysis failed. Open the conversation to inspect sources or retry."
+    : ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
+          x.coaching_stage ?? "",
+        )
+      ? "Analysis is in progress. Retained sources remain available for review."
+      : (x.insight?.summary ?? "No current analysis is available for this conversation.");
 export function LiveCalls() {
-  const { service, go, location, callView } = useWorkspace();
-  const c = service.context!;
+  const { service, go, location, callView } = useWorkspace(),
+    c = service.context!;
   const [search, setSearch] = useState(callView.current?.q ?? ""),
     [query, setQuery] = useState(search),
     [rep, setRep] = useState(callView.current?.rep ?? ""),
+    [outcome, setOutcome] = useState(callView.current?.outcome ?? ""),
     [oldest, setOldest] = useState(callView.current?.sort === "oldest"),
-    [importing, setImporting] = useState(location.view === "import");
+    [density, setDensity] = useState(callView.current?.density ?? "Compact"),
+    [selected, setSelected] = useState(callView.current?.selected ?? ""),
+    [checked, setChecked] = useState<string[]>(callView.current?.checked ?? []),
+    [lens, setLens] = useState(
+      ["Table", "Fingerprints", "Patterns"].includes(location.view ?? "")
+        ? location.view!
+        : (callView.current?.lens ?? "Table"),
+    ),
+    [queue, setQueue] = useState(callView.current?.queue ?? "All calls"),
+    [filters, setFilters] = useState(callView.current?.filters ?? false),
+    [importing, setImporting] = useState(location.view === "import"),
+    [compare, setCompare] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 300);
     return () => clearTimeout(timer);
@@ -37,32 +64,28 @@ export function LiveCalls() {
     callView.current = {
       q: search,
       rep,
-      outcome: "",
-      queue: "All calls",
+      outcome,
+      queue,
       sort: oldest ? "oldest" : "newest",
-      density: "Compact",
-      selected: "",
-      checked: [],
-      filters: false,
-      lens: "Table",
+      density,
+      selected,
+      checked,
+      filters,
+      lens,
     };
-  }, [search, rep, oldest, callView]);
+  }, [search, rep, outcome, queue, oldest, density, selected, checked, filters, lens, callView]);
   const scope = {
     organizationId: c.organizationId,
     repId: c.manager ? rep || null : c.representativeId,
     since: null,
     search: query,
+    outcome: outcome || null,
     oldestFirst: oldest,
   };
   const q = useInfiniteQuery({
     queryKey: ["v2-calls", scope],
     initialPageParam: 0,
-    queryFn: async ({ pageParam, signal }) => {
-      signal.throwIfAborted();
-      const page = await loadCoachingCallsPage(scope, pageParam, signal);
-      signal.throwIfAborted();
-      return page;
-    },
+    queryFn: ({ pageParam, signal }) => loadCoachingCallsPage(scope, pageParam, signal),
     getNextPageParam: (page) => page.nextOffset ?? undefined,
     refetchInterval: (state) =>
       state.state.data?.pages.some((p) =>
@@ -79,21 +102,43 @@ export function LiveCalls() {
   const calls = [
     ...new Map((q.data?.pages.flatMap((p) => p.calls) ?? []).map((x) => [x.id, x])).values(),
   ];
+  const rows = calls.filter((x) =>
+    queue === "Failed"
+      ? ["failed", "analysis_failed"].includes(x.coaching_stage ?? "")
+      : queue === "Processing"
+        ? ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
+            x.coaching_stage ?? "",
+          )
+        : true,
+  );
+  const current = rows.find((x) => x.id === selected) ?? rows[0];
+  const comparedCalls = calls.filter((x) => checked.includes(x.id));
+  const outcomes = [
+    ...new Set([outcome, ...calls.map((x) => x.disposition)].filter((x): x is string => !!x)),
+  ];
+  const clear = () => {
+    setSearch("");
+    setQuery("");
+    setRep("");
+    setOutcome("");
+    setQueue("All calls");
+  };
   return (
     <>
       <div className="b2-toolbar">
+        <Tabs items={["Table", "Fingerprints", "Patterns"]} value={lens} onChange={setLens} />
         <input
           className="b2-search"
           type="search"
           aria-label="Search all authorized conversations"
-          placeholder="Search names, transcripts or summaries…"
+          placeholder="Search conversations…"
           maxLength={200}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         {c.manager && (
           <select aria-label="Representative" value={rep} onChange={(e) => setRep(e.target.value)}>
-            <option value="">All authorized representatives</option>
+            <option value="">All representatives</option>
             {reps.data?.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -101,63 +146,201 @@ export function LiveCalls() {
             ))}
           </select>
         )}
-        <select
-          aria-label="Call order"
-          value={oldest ? "oldest" : "newest"}
-          onChange={(e) => setOldest(e.target.value === "oldest")}
-        >
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
+        <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+          <option value="">Any outcome</option>
+          {outcomes.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
         </select>
+        <Action onClick={() => setFilters((v) => !v)}>More filters</Action>
+        <span className="b2-spacer" />
         <Action onClick={() => setImporting(true)}>Import</Action>
         <Action onClick={() => void q.refetch()}>Refresh</Action>
       </div>
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        <p className="b2-meta">
-          {q.data?.pages[0].total ?? "Unknown"} matching calls · {calls.length} loaded · search
-          includes all authorized calls
+      {filters && (
+        <div className="b2-toolbar b2-filter-panel">
+          <Field label="Call order">
+            <select
+              value={oldest ? "oldest" : "newest"}
+              onChange={(e) => setOldest(e.target.value === "oldest")}
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </Field>
+          <Field label="Density">
+            <select value={density} onChange={(e) => setDensity(e.target.value)}>
+              {["Compact", "Comfortable", "Technical"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </Field>
+          <Action onClick={clear}>Clear filters</Action>
+        </div>
+      )}
+      <Section title="Conversation review" meta="source-backed intelligence">
+        <p className="b2-secondary">
+          Search your authorized library, inspect a retained exchange, or open a conversation to
+          review its transcript, recording and behavioral evidence.
         </p>
-        {!calls.length ? (
-          <Empty title="No matching conversations" />
-        ) : (
-          <div className="b2-table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Conversation</th>
-                  <th>Representative</th>
-                  <th>Call date</th>
-                  <th>Duration</th>
-                  <th>Processing</th>
-                </tr>
-              </thead>
-              <tbody>
-                {calls.map((x) => (
-                  <tr key={x.id}>
-                    <td>
-                      <button className="b2-link" onClick={() => go("call", undefined, x.id)}>
-                        {x.company !== "No company" ? x.company : x.contactName}
-                      </button>
-                    </td>
-                    <td>{x.repName}</td>
-                    <td>{formatWhen(x.started_at ?? x.created_at)}</td>
-                    <td>{formatDuration(x.duration)}</td>
-                    <td>
-                      {x.coaching_stage ?? (x.insight ? "analyzed" : "unknown")}
-                      {x.coaching_error && <span> · Processing error</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {q.hasNextPage && (
-          <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-            {q.isFetchingNextPage ? "Loading…" : "Load more conversations"}
-          </Action>
-        )}
-      </QueryState>
+      </Section>
+      <div className="b2-calls-layout">
+        <div>
+          <Tabs
+            items={["All calls", "Processing", "Failed"]}
+            value={queue}
+            onChange={setQueue}
+            label="Call collection"
+          />
+          <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+            <p className="b2-meta">
+              {rows.length} loaded conversations · {q.data?.pages[0].total ?? "Unknown"} matching
+              calls in the library
+              {queue !== "All calls" ? " · status filter applies to loaded calls" : ""}
+            </p>
+            {!!checked.length && (
+              <div className="b2-toolbar">
+                <span>{checked.length} selected</span>
+                <Action disabled={comparedCalls.length !== 2} onClick={() => setCompare(true)}>
+                  Compare two calls
+                </Action>
+                <Action onClick={() => setChecked([])}>Clear selection</Action>
+              </div>
+            )}
+            {!rows.length ? (
+              <Empty
+                title="No matching conversations"
+                action={<Action onClick={clear}>Clear filters</Action>}
+              />
+            ) : lens === "Table" ? (
+              <div className="b2-table-scroll">
+                <table className={`b2-calls-table b2-density-${density.toLowerCase()}`}>
+                  <thead>
+                    <tr>
+                      <th>
+                        <input
+                          type="checkbox"
+                          aria-label="Select all visible conversations"
+                          checked={rows.every((x) => checked.includes(x.id))}
+                          onChange={(e) =>
+                            setChecked(e.target.checked ? rows.map((x) => x.id) : [])
+                          }
+                        />
+                      </th>
+                      <th>Conversation</th>
+                      <th>Finding</th>
+                      <th>Representative</th>
+                      <th>Outcome</th>
+                      {density === "Technical" && <th>Source ID / status</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((x) => (
+                      <tr key={x.id} aria-selected={current?.id === x.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${callTitle(x)}`}
+                            checked={checked.includes(x.id)}
+                            onChange={(e) =>
+                              setChecked((v) =>
+                                e.target.checked ? [...v, x.id] : v.filter((id) => id !== x.id),
+                              )
+                            }
+                          />
+                        </td>
+                        <td>
+                          <button className="b2-text-button" onClick={() => setSelected(x.id)}>
+                            {callTitle(x)}
+                          </button>
+                          <small className="b2-meta">
+                            {formatWhen(x.started_at ?? x.created_at)} ·{" "}
+                            {formatDuration(x.duration)}
+                          </small>
+                        </td>
+                        <td>{callFinding(x)}</td>
+                        <td>{x.repName}</td>
+                        <td>{x.disposition ?? "Outcome unavailable"}</td>
+                        {density === "Technical" && (
+                          <td className="b2-meta">
+                            {x.id} / {x.coaching_stage ?? "unknown"}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : lens === "Fingerprints" ? (
+              <>
+                <Notice>
+                  Call-level canonical rates are not available. Open axes preserve missing
+                  measurements; use retained evidence to inspect each conversation.
+                </Notice>
+                <div className="b2-fingerprint-list">
+                  {rows.map((x) => (
+                    <button
+                      key={x.id}
+                      className="b2-fingerprint-item"
+                      aria-pressed={current?.id === x.id}
+                      onClick={() => setSelected(x.id)}
+                    >
+                      <strong>{callTitle(x)}</strong>
+                      <FingerprintView values={landscapeFingerprint()} compact />
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <CallPatterns callIds={rows.map((x) => x.id)} onSelect={setSelected} />
+            )}
+            {q.hasNextPage && (
+              <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+                {q.isFetchingNextPage ? "Loading…" : "Load more conversations"}
+              </Action>
+            )}
+          </QueryState>
+        </div>
+        <aside className="b2-inspector" aria-label="Selected conversation">
+          <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
+          {current ? (
+            <>
+              <h1>{callTitle(current)}</h1>
+              <p className="b2-meta">
+                {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
+                {formatDuration(current.duration)}
+              </p>
+              <Section title="Observed finding">
+                <p>{callFinding(current)}</p>
+              </Section>
+              <Section title="Source status">
+                <p>{current.coaching_stage ?? "Processing state unavailable"}</p>
+                {current.coaching_error && (
+                  <Notice tone="warning">
+                    Processing failed. Open the conversation to inspect available sources and retry.
+                  </Notice>
+                )}
+                <p>
+                  {current.transcript ? "Transcript available" : "Transcript unavailable"} ·{" "}
+                  {current.audio_path || current.recording_url
+                    ? "Recording source present"
+                    : "Recording unavailable"}
+                </p>
+              </Section>
+              <div className="b2-actions">
+                <Action primary onClick={() => go("call", undefined, current.id)}>
+                  Open conversation
+                </Action>
+                <Action onClick={() => go("call", "transcript", current.id)}>
+                  Read transcript
+                </Action>
+              </div>
+            </>
+          ) : (
+            <Notice>Select a conversation to inspect its evidence.</Notice>
+          )}
+        </aside>
+      </div>
       <Modal
         title="Import conversations"
         description="Upload recordings or TXT transcripts through the existing secure importer."
@@ -166,7 +349,62 @@ export function LiveCalls() {
       >
         <LiveImport />
       </Modal>
+      <Modal
+        title="Compare conversations"
+        description="Compare the saved summaries and original sources. No performance score is inferred."
+        open={compare}
+        onClose={() => setCompare(false)}
+      >
+        <div className="b2-two-columns">
+          {comparedCalls.map((x) => (
+            <Section key={x.id} title={callTitle(x)}>
+              <p>{callFinding(x)}</p>
+              <p>
+                {x.repName} · {x.disposition ?? "Outcome unavailable"}
+              </p>
+              <Go area="call" id={x.id}>
+                Inspect source
+              </Go>
+            </Section>
+          ))}
+        </div>
+      </Modal>
     </>
+  );
+}
+function CallPatterns({
+  callIds,
+  onSelect,
+}: {
+  callIds: string[];
+  onSelect: (id: string) => void;
+}) {
+  const e = useLiveEvidence(),
+    allowed = new Set(callIds);
+  return (
+    <QueryState pending={e.pending} error={e.error} retry={e.retry}>
+      {e.summary?.families.map((f) => {
+        const events = f.events.filter((x) => allowed.has(x.call_id));
+        return (
+          <Section
+            key={f.family}
+            title={BEHAVIOR_LABELS[f.family]}
+            meta={`${events.length} observations in loaded calls`}
+          >
+            {events.slice(0, 20).map((x) => (
+              <button className="b2-list-row" key={x.id} onClick={() => onSelect(x.call_id)}>
+                <span>{x.assessment.rep_behavior}</span>
+                <span>{x.result}</span>
+              </button>
+            ))}
+            {!events.length && <Notice>No eligible observations in the loaded calls.</Notice>}
+          </Section>
+        );
+      })}
+      <Notice>
+        Grouped source observations are not, by themselves, a validated recurring pattern.
+      </Notice>
+    </QueryState>
   );
 }
 
@@ -254,6 +492,7 @@ export function LiveCallReview() {
         ) : (
           <>
             <CallDetail
+              presentation="workspace"
               key={`${call.id}:${runId ?? "legacy"}`}
               call={call}
               tab={tab}

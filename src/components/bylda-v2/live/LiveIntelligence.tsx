@@ -9,6 +9,9 @@ import { repsQuery } from "@/lib/queries";
 import { RecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { formatWhen } from "@/lib/coaching/calls";
 import { ConfiguredLandscape, LiveMonitors } from "./LiveMonitors";
+import { IntelligenceNav } from "../Intelligence";
+import { FingerprintView } from "../visualizations";
+import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
 
 export function LiveIntelligence({
   home = false,
@@ -28,11 +31,10 @@ export function LiveIntelligence({
   const names = new Map(reps.data?.map((r) => [r.id, r.name]));
   return (
     <>
+      <IntelligenceNav />
       <div className="b2-toolbar">
-        <Go area="intelligence">Behavioral evidence</Go>
-        <Go area="people">People</Go>
-        <Go area="prospects">Buyer evidence</Go>
-        <Go area="knowledge">Knowledge</Go>
+        <span className="b2-meta">SOURCE-BACKED INTELLIGENCE</span>
+        <span className="b2-spacer" />
         <Go area="development">Development</Go>
         <Action onClick={() => void e.retry()}>Refresh</Action>
       </div>
@@ -134,53 +136,128 @@ export function LiveIntelligence({
 }
 
 export function LivePeople() {
-  const { service, go } = useWorkspace(),
+  const { service, go, location } = useWorkspace(),
     c = service.context!,
     e = useLiveEvidence(),
     reps = useQuery(repsQuery(c.organizationId));
+  const people = (reps.data ?? []).filter((r) => c.manager || r.id === c.representativeId);
+  const person = people.find((r) => r.id === location.id) ?? people[0];
+  const profile = useQuery({
+    ...landscapeQuery(c.organizationId, person?.id ?? null),
+    enabled: !!person,
+  });
+  const events = (e.summary?.usable ?? []).filter((x) => x.rep_id === person?.id),
+    focus = events.find((x) => x.result === "concern" || x.result === "mixed");
+  const calls = e.q.data?.calls.filter((x) => x.rep_id === person?.id) ?? [];
   return (
     <>
-      <h1>{c.manager ? "People" : "My profile"}</h1>
-      <Notice>
-        Authorized identities and observed call coverage. These rows are not a ranking.
-      </Notice>
-      <QueryState
-        pending={e.pending || reps.isPending}
-        error={e.error ?? reps.error}
-        retry={() => Promise.all([e.retry(), reps.refetch()])}
-      >
-        <div className="b2-table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Representative</th>
-                <th>Calls in period</th>
-                <th>Retained analyses</th>
-                <th>Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reps.data
-                ?.filter((r) => c.manager || r.id === c.representativeId)
-                .map((r) => (
-                  <tr key={r.id}>
-                    <th>{r.name}</th>
-                    <td>{e.data?.calls.filter((x) => x.rep_id === r.id).length ?? 0}</td>
-                    <td>{e.data?.runs.filter((x) => x.rep_id === r.id).length ?? 0}</td>
-                    <td>
-                      <button
-                        className="b2-link"
-                        onClick={() => go("intelligence", undefined, r.id)}
-                      >
-                        Inspect observations
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+      <IntelligenceNav />
+      <div className="b2-toolbar">
+        <h1>{c.manager ? "People intelligence" : "My behavioral profile"}</h1>
+        <span className="b2-meta">Current authorized source period</span>
+        <span className="b2-spacer" />
+        <Go area="development">Development</Go>
+      </div>
+      <div className="b2-people-layout">
+        <nav className="b2-people-list" aria-label="Representatives">
+          <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
+            {people.map((r) => (
+              <button
+                key={r.id}
+                aria-current={person?.id === r.id ? "page" : undefined}
+                onClick={() => go("people", "dossier", r.id)}
+              >
+                <strong>{r.name}</strong>
+                <small>
+                  {e.q.data?.calls.filter((x) => x.rep_id === r.id).length ?? "—"} calls in period
+                </small>
+              </button>
+            ))}
+          </QueryState>
+        </nav>
+        <div>
+          <Section
+            title={person?.name ?? "Representative profile"}
+            meta="observed frequency, not a score"
+          >
+            <QueryState
+              pending={profile.isPending && !!person}
+              error={profile.error}
+              retry={profile.refetch}
+            >
+              <FingerprintView values={landscapeFingerprint(profile.data)} />
+            </QueryState>
+          </Section>
+          <Section title="Conversation coverage">
+            <QueryState pending={e.pending} error={e.error} retry={e.retry}>
+              <div className="b2-measurements">
+                <div>
+                  <strong>{calls.length}</strong>
+                  <small>calls in source period</small>
+                </div>
+                <div>
+                  <strong>
+                    {e.q.data?.runs.filter((x) => x.rep_id === person?.id).length ?? 0}
+                  </strong>
+                  <small>retained analyses</small>
+                </div>
+                <div>
+                  <strong>{events.length}</strong>
+                  <small>eligible observations</small>
+                </div>
+              </div>
+            </QueryState>
+          </Section>
+          <Section title="Observed behaviors">
+            {e.summary?.families.map((f) => {
+              const own = f.events.filter((x) => x.rep_id === person?.id);
+              return (
+                <div className="b2-list-row" key={f.family}>
+                  <span>{BEHAVIOR_LABELS[f.family]}</span>
+                  <span>
+                    {own.length} source events · {new Set(own.map((x) => x.call_id)).size} calls
+                  </span>
+                </div>
+              );
+            })}
+            <Notice>
+              Unknown coverage stays unavailable. These observations do not rank representatives.
+            </Notice>
+          </Section>
         </div>
-      </QueryState>
+        <aside className="b2-inspector">
+          <p className="b2-meta">DEVELOPMENT FOCUS</p>
+          <h2 className="b2-editorial">
+            {focus?.assessment.rep_behavior ?? "Let the evidence guide the next step."}
+          </h2>
+          <p>
+            {focus?.assessment.interpretation ??
+              "Review retained conversations before choosing a development objective."}
+          </p>
+          {focus && (
+            <Action
+              onClick={() => {
+                const turn = focus.evidence.rep[0];
+                go(
+                  "call",
+                  turn ? `source:${focus.run_id}:${turn.turn_id}` : undefined,
+                  focus.call_id,
+                );
+              }}
+            >
+              Inspect source evidence
+            </Action>
+          )}
+          <Section title="Development">
+            <Go area="development" view="create">
+              Plan an objective
+            </Go>
+            <Go area="intelligence" id={person?.id}>
+              Inspect all observations
+            </Go>
+          </Section>
+        </aside>
+      </div>
     </>
   );
 }

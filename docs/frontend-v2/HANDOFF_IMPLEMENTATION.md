@@ -1,5 +1,7 @@
 # Authorized backend integration follow-up
 
+Presentation correction: [PR11_PRESENTATION_RESTORE.md](PR11_PRESENTATION_RESTORE.md) records the restoration of PR #11’s designed layouts around the live backend and its separate regression/browser checks.
+
 This records the backend and live V2 work requested after PR #11 merged. It supersedes the original frontend-only integration status and protected-file boundary. The original design inventory and QA records remain historical evidence, not a claim that every Figma variant is accepted.
 
 ## Implemented capability and evidence

@@ -5,6 +5,7 @@ import { useWorkspace } from "../context";
 import { Action, Empty, Go, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
 import { LiveCalls, LiveCallReview } from "./LiveCalls";
+import { LiveHome } from "./LiveHome";
 import { LiveIntelligence, LivePeople } from "./LiveIntelligence";
 import { LiveReports, LiveReportReader } from "./LiveReports";
 import { LiveDevelopment } from "./LiveDevelopment";
@@ -33,7 +34,7 @@ export function LiveWorkspacePage() {
     return <Empty title="Authorized workspace membership is required" />;
   switch (location.area) {
     case "home":
-      return <LiveIntelligence home />;
+      return <LiveHome />;
     case "calls":
       return <LiveCalls />;
     case "call":

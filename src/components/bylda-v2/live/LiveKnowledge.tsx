@@ -5,6 +5,7 @@ import { coachingWrite } from "@/lib/bylda-v2/development-service";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Modal, Notice, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
+import { IntelligenceNav } from "../Intelligence";
 import { PlaybooksPanel } from "@/components/app/coaching/PlaybooksPanel";
 import { playbooksQuery } from "@/lib/queries";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,7 +35,8 @@ export function LiveKnowledgeLibrary() {
   const { service, location } = useWorkspace(),
     c = service.context!;
   const [tab, setTab] = useState("Knowledge library"),
-    [create, setCreate] = useState(location.view === "create");
+    [create, setCreate] = useState(location.view === "create"),
+    [selected, setSelected] = useState(location.id ?? "");
   const q = useInfiniteQuery({
     queryKey: ["v2-knowledge", c.organizationId],
     initialPageParam: 0,
@@ -48,8 +50,11 @@ export function LiveKnowledgeLibrary() {
     },
     getNextPageParam: (p, pages) => (p.length === 50 ? pages.length * 50 : undefined),
   });
+  const objects = q.data?.pages.flat() ?? [];
+  const current = objects.find((x) => x.id === selected) ?? objects[0];
   return (
     <>
+      <IntelligenceNav />
       <h1>Knowledge</h1>
       <Tabs items={["Knowledge library", "Existing playbooks"]} value={tab} onChange={setTab} />
       {tab === "Existing playbooks" ? (
@@ -62,12 +67,43 @@ export function LiveKnowledgeLibrary() {
           </Notice>
           <Action onClick={() => setCreate(true)}>Create a knowledge draft</Action>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-            {!q.data?.pages.flat().length ? (
+            {!objects.length ? (
               <Empty title="No accessible knowledge objects" />
             ) : (
-              q.data.pages
-                .flat()
-                .map((k) => <KnowledgeCard key={`${k.id}:${k.version}`} knowledge={k} />)
+              <div className="b2-intelligence-layout">
+                <div className="b2-table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Knowledge</th>
+                        <th>Maturity</th>
+                        <th>Version</th>
+                        <th>Visibility</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {objects.map((k) => (
+                        <tr key={k.id} aria-selected={current?.id === k.id}>
+                          <th>
+                            <button className="b2-text-button" onClick={() => setSelected(k.id)}>
+                              {k.title}
+                            </button>
+                          </th>
+                          <td>{k.status.replaceAll("_", " ")}</td>
+                          <td className="b2-count">v{k.version}</td>
+                          <td>{k.visibility}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {current && (
+                  <aside className="b2-inspector" aria-label="Selected knowledge">
+                    <p className="b2-meta">SELECTED KNOWLEDGE</p>
+                    <KnowledgeCard key={`${current.id}:${current.version}`} knowledge={current} />
+                  </aside>
+                )}
+              </div>
             )}
             {q.hasNextPage && (
               <Action onClick={() => void q.fetchNextPage()}>Load more knowledge</Action>

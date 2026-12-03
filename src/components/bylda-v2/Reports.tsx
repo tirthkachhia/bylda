@@ -1,3 +1,4 @@
+import { ReportArchiveRow } from "./ReportArchiveRow";
 import { Publication } from "./Publication";
 import { useState } from "react";
 import type { ReportSnapshot } from "@/lib/bylda-v2/types";
@@ -42,49 +43,34 @@ export function Reports() {
       ) : (
         <div className="b2-report-archive">
           {reports.map((r) => (
-            <article key={r.id} className="b2-archive-row">
-              <div className="b2-document-thumbnail" aria-hidden="true">
-                <strong>Bylda</strong>
-                <span>{r.scope === "personal" ? "WEEK" : "REPORT"}</span>
-                <i />
-                <i />
-                <i />
-                <i />
-              </div>
-              <div>
-                <p className="b2-meta">
-                  {r.period.start} – {r.period.end}
-                </p>
-                <h2>{r.title}</h2>
-                <p className="b2-meta">
-                  {r.audience ?? "Authorized publication"}
-                  {r.calls !== null ? ` · ${r.calls} calls` : ""}
-                </p>
-              </div>
-              <div className="b2-archive-finding">
-                <p className="b2-meta">HEADLINE FINDING</p>
-                <h3 className="b2-editorial">{r.headline}</h3>
-              </div>
-              <div>
-                <small>{r.available ? "Read" : "Snapshot unavailable"}</small>
-                {r.available ? (
-                  <Go area="report" id={r.id}>
-                    Read report
-                  </Go>
-                ) : (
-                  <button
-                    className="b2-link"
-                    onClick={() =>
-                      notify(
-                        "This publication has no stored snapshot in the supplied design. Preview unavailable.",
-                      )
-                    }
-                  >
-                    Preview unavailable
-                  </button>
-                )}
-              </div>
-            </article>
+            <ReportArchiveRow
+              key={r.id}
+              badge={r.scope === "personal" ? "WEEK" : "REPORT"}
+              title={r.title}
+              start={r.period.start}
+              end={r.period.end}
+              audience={r.audience ?? "Authorized publication"}
+              calls={r.calls}
+              headline={r.headline}
+            >
+              <small>{r.available ? "Read" : "Snapshot unavailable"}</small>
+              {r.available ? (
+                <Go area="report" id={r.id}>
+                  Read report
+                </Go>
+              ) : (
+                <button
+                  className="b2-link"
+                  onClick={() =>
+                    notify(
+                      "This publication has no stored snapshot in the supplied design. Preview unavailable.",
+                    )
+                  }
+                >
+                  Preview unavailable
+                </button>
+              )}
+            </ReportArchiveRow>
           ))}
         </div>
       )}

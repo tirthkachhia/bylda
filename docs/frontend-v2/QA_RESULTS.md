@@ -1,5 +1,7 @@
 # Verification record
 
+Presentation correction: [PR11_PRESENTATION_RESTORE.md](PR11_PRESENTATION_RESTORE.md) records the restoration of PR #11’s designed layouts around the live backend and its separate regression/browser checks.
+
 **This is not complete product acceptance.** The implemented component-family journeys were checked. Full 202-state visual/functional acceptance and live integrations remain incomplete.
 
 ## Automated checks

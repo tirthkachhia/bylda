@@ -7,6 +7,7 @@ import type { RepReportRow } from "@/lib/coaching/types";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Notice, Section } from "../primitives";
 import { QueryState } from "./QueryState";
+import { ReportArchiveRow } from "../ReportArchiveRow";
 import { StoredPublication } from "./StoredPublication";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -93,17 +94,19 @@ export function LiveTeamReports() {
           <Empty title="No saved team publications" />
         ) : (
           q.data.pages.flat().map((r) => (
-            <article className="b2-card" key={r.id}>
-              <h3>
-                {r.title} · v{r.version}
-              </h3>
-              <p>
-                {r.periodStart} – {r.periodEnd} · published {r.createdAt}
-              </p>
+            <ReportArchiveRow
+              key={r.id}
+              title={r.title}
+              start={r.periodStart}
+              end={r.periodEnd}
+              audience={`Team publication · v${r.version}`}
+              calls={null}
+              headline={r.title}
+            >
               <Go area="report" view="team" id={r.id}>
                 Read saved team publication
               </Go>
-            </article>
+            </ReportArchiveRow>
           ))
         )}
         {q.hasNextPage && (

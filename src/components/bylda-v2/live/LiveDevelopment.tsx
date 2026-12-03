@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Action, Empty, Field, Go, Modal, Notice, Tabs } from "../primitives";
+import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
+import { ObservationStrip } from "../visualizations";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
   behaviorDefinitionsQuery,
@@ -34,7 +35,7 @@ export function LiveDevelopment() {
   });
   return (
     <>
-      <h1>Development</h1>
+      <h1>Behavioral development</h1>
       <Tabs
         items={
           c.manager
@@ -331,25 +332,39 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
     }
   }
   return (
-    <article className="b2-card">
+    <article className="b2-section b2-objective-detail">
       <p className="b2-meta">
         {o.scope === "personal_projection" ? "Your participant evidence" : "Authorized cohort"} ·{" "}
         {o.status} · v{o.version}
       </p>
       <h2>{o.title}</h2>
-      <p>
-        Frozen baseline: {o.baseline.observed}/{o.baseline.eligible} selected events ·{" "}
-        {o.baseline.calls} calls.
-      </p>
-      <p>
-        {o.followUp
-          ? `Observed since the window began: ${o.followUp.observed}/${o.followUp.eligible} eligible events across ${o.followUp.calls} calls.`
-          : "Observation begins after participant acknowledgement and manager activation."}
-      </p>
-      <p>
-        Planned sample: {o.targetEligible} eligible events · current window ends {o.activeWindowEnd}
-        .
-      </p>
+      <div className="b2-measurements">
+        <div>
+          <strong>
+            {o.baseline.observed}/{o.baseline.eligible}
+          </strong>
+          <small>frozen baseline · {o.baseline.calls} calls</small>
+        </div>
+        <div>
+          <strong>
+            {o.followUp ? `${o.followUp.observed}/${o.followUp.eligible}` : "Not measured"}
+          </strong>
+          <small>observed since activation</small>
+        </div>
+        <div>
+          <strong>
+            {o.followUp?.eligible ?? 0} of {o.targetEligible}
+          </strong>
+          <small>eligible situations collected</small>
+        </div>
+      </div>
+      <Section title="Each new situation" meta="recorded source sample">
+        <ObservationStrip value={o.followUp} />
+        <p className="b2-meta">
+          Filled = strength observed · open = another eligible result · not a performance score
+        </p>
+      </Section>
+      <p className="b2-meta">Current window ends {o.activeWindowEnd}</p>
       <Notice>{o.baseline.limitation}</Notice>
       {o.result && (
         <p>
