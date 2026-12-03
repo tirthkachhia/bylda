@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Search } from "lucide-react";
+import { DockIcon } from "./DockIcon";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { canonicalViews } from "@/lib/bylda-v2/coverage";
@@ -365,7 +367,9 @@ export function ByldaWorkspace({
                     tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
                     onClick={() => go(key)}
                   >
-                    <span className="b2-dock-icon" aria-hidden="true" />
+                    <span className="b2-dock-icon" aria-hidden="true">
+                      <DockIcon destination={key} />
+                    </span>
                     <span>{label}</span>
                   </button>
                 ))}
@@ -377,7 +381,10 @@ export function ByldaWorkspace({
                 aria-label="Search or Ask Bylda"
                 onClick={() => setAskOpen((v) => !v)}
               >
-                <span>Search or Ask Bylda…</span>
+                <span className="b2-ask-label">
+                  <Search size={14} strokeWidth={1.3} aria-hidden="true" />
+                  Search or Ask Bylda…
+                </span>
                 <kbd>⌘ K</kbd>
               </button>
             </>

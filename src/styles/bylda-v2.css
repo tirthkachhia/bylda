@@ -1164,7 +1164,8 @@
     sans-serif;
 }
 .b2-dock-icon {
-  display: block;
+  display: grid;
+  place-items: center;
   height: 34px;
   width: 34px;
   border-radius: 50%;
@@ -1172,6 +1173,11 @@
   background: var(--b2-glass);
   box-shadow: 0 3px 8px rgb(20 23 26 / 12%);
   backdrop-filter: blur(28px);
+}
+.b2-ask-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .b2-dock button[aria-current] {
   color: var(--b2-blue);
