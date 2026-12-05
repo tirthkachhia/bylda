@@ -149,19 +149,21 @@ export function LiveBehavioral() {
                             {behaviorLabels[row.behavior]}
                           </button>
                         </th>
-                        <td className="b2-count">{frequency(row.current)}</td>
-                        <td>
+                        <td data-label="Occurrence" className="b2-count">
+                          {frequency(row.current)}
+                        </td>
+                        <td data-label="Change">
                           <Change row={row} />
                         </td>
-                        <td className="b2-count">
+                        <td data-label="Observations" className="b2-count">
                           {row.current.eligible
                             ? `${row.current.observed}/${row.current.eligible}`
                             : "—"}
                         </td>
-                        <td>
+                        <td data-label="Spread across reps">
                           <RepSpread row={row} />
                         </td>
-                        <td>
+                        <td data-label="Outcome association">
                           <OutcomeSummary row={row} />
                         </td>
                       </tr>

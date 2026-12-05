@@ -438,11 +438,22 @@ export function LiveCalls() {
                   {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
                   {formatDuration(current.duration)}
                 </p>
-                <Section title="Observed finding">
+                <Section title="Conversation assessment">
                   <p>{callFinding(current)}</p>
                 </Section>
                 <Section title="Source status">
-                  <p>{current.coaching_stage ?? "Processing state unavailable"}</p>
+                  {lens !== "Table" && (
+                    <p>
+                      Canonical fingerprint metrics:{" "}
+                      {canonical.data?.find((profile) => profile.callId === current.id)?.status ??
+                        "not analyzed"}
+                      .
+                    </p>
+                  )}
+                  <p>
+                    Broader conversation assessment: {current.coaching_stage ?? "state unavailable"}
+                    .
+                  </p>
                   {current.coaching_error && (
                     <Notice tone="warning">
                       Processing failed. Open the conversation to inspect available sources and
