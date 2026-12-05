@@ -17,6 +17,7 @@ import { CallScores } from "./CallScores";
 import { CallNotes } from "./CallNotes";
 import { AssignmentForm } from "./CoachingAssignments";
 import type { ParsedTurn } from "../../../../supabase/functions/_shared/coaching/transcript-parse";
+import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
 export type DetailTab = "summary" | "transcript" | "analysis" | "methodology" | "scores" | "notes";
 export function CallDetail({
   call,
@@ -81,8 +82,9 @@ export function CallDetail({
     setHighlight(highlightedTurnId);
     setMoment(focusedOccurrenceKey);
   }, [seekSeconds, seekRequest, highlightedTurnId, focusedOccurrenceKey, sourceRunId]);
-  const processing = ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-    call.coaching_stage ?? "",
+  const { processing, unconfirmed, canRetry } = coachingProcessingState(
+    call.coaching_stage,
+    call.coaching_updated_at,
   );
   const analysis = sourceAnalysis;
   const vertical = call.insight?.vertical_insights ?? {};
@@ -308,7 +310,7 @@ export function CallDetail({
             {onReanalyze && call.transcript && (
               <button
                 type="button"
-                disabled={busy || processing}
+                disabled={busy || !canRetry}
                 onClick={() => void reanalyze()}
                 className="flex items-center gap-2 rounded-md border border-by-border-control px-3 py-2 text-xs disabled:opacity-40"
               >
@@ -418,10 +420,13 @@ export function CallDetail({
           role="status"
           className="rounded-lg border border-by-border-engraved bg-white p-3 text-xs"
         >
-          Call analysis is being prepared.
-          {analysis
-            ? " Retained evidence stays visible until the new result is ready."
-            : " Evidence will appear when processing completes."}
+          {unconfirmed
+            ? "The earlier analysis has no recent progress confirmation. Retry the saved transcript to recover it. Retained sources remain available."
+            : "Call analysis is being prepared."}
+          {!unconfirmed &&
+            (analysis
+              ? " Retained evidence stays visible until the new result is ready."
+              : " Evidence will appear when processing completes.")}
         </p>
       )}
       {call.coaching_stage?.includes("failed") && (
