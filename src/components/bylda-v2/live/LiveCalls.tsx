@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
@@ -46,6 +46,7 @@ export function LiveCalls() {
   const { service, go, location, callView, sourceFilter } = useWorkspace(),
     c = service.context!;
   const [sourceUntil, setSourceUntil] = useState(() => new Date().toISOString());
+  const fingerprintTrigger = useRef<HTMLButtonElement | null>(null);
   const [search, setSearch] = useState(callView.current?.q ?? ""),
     [query, setQuery] = useState(search),
     [rep, setRep] = useState(callView.current?.rep ?? ""),
@@ -118,7 +119,7 @@ export function LiveCalls() {
           )
         : true,
   );
-  const current = rows.find((x) => x.id === selected) ?? rows[0];
+  const current = selected ? rows.find((x) => x.id === selected) : rows[0];
   const comparisonA = useQuery(
     coachingCallQuery(
       c.organizationId,
@@ -352,8 +353,11 @@ export function LiveCalls() {
                       <button
                         key={x.id}
                         className="b2-fingerprint-item"
-                        aria-pressed={current?.id === x.id}
-                        onClick={() => setSelected(x.id)}
+                        aria-pressed={selected === x.id}
+                        onClick={(event) => {
+                          fingerprintTrigger.current = event.currentTarget;
+                          setSelected(x.id);
+                        }}
                       >
                         <FingerprintGlyph
                           values={landscapeFingerprint(
@@ -396,8 +400,27 @@ export function LiveCalls() {
           </QueryState>
         </div>
         {(lens === "Table" || !!selected) && (
-          <aside className="b2-inspector" aria-label="Selected conversation">
-            {lens !== "Table" && <Action onClick={() => setSelected("")}>Close inspector</Action>}
+          <aside
+            className="b2-inspector"
+            aria-label="Selected conversation"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && lens !== "Table") {
+                event.stopPropagation();
+                setSelected("");
+                fingerprintTrigger.current?.focus();
+              }
+            }}
+          >
+            {lens !== "Table" && (
+              <Action
+                onClick={() => {
+                  setSelected("");
+                  fingerprintTrigger.current?.focus();
+                }}
+              >
+                Close inspector
+              </Action>
+            )}
             <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
             {current ? (
               <>
