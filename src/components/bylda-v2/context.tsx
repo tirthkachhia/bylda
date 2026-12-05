@@ -30,6 +30,12 @@ export type CallViewMemory = {
   lens: string;
 };
 export type WorkspaceContextValue = {
+  sourceFilter?: {
+    days: number;
+    repId: string | null;
+    setDays: (days: number) => void;
+    setRepId: (id: string | null) => void;
+  };
   data: WorkspaceData;
   role: Role;
   service: FrontendService;

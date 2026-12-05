@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
+import { Search, Bell } from "lucide-react";
 import { DockIcon } from "./DockIcon";
+import { WorkspaceScopeControls } from "./live/WorkspaceScopeControls";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { canonicalViews } from "@/lib/bylda-v2/coverage";
@@ -21,6 +22,7 @@ import { Ask } from "./Ask";
 import { Action, Empty, Go, Modal, Notice } from "./primitives";
 import { LiveWorkspacePage, LiveNotifications, WorkspaceQueryBoundary } from "./live/LiveWorkspace";
 import { LiveInvitations } from "./live/LiveInvitations";
+import { WorkspacePicker } from "@/components/app/WorkspacePicker";
 import "@/styles/bylda-v2.css";
 const primaryDestinations: [Destination, string][] = [
   ["home", "Home"],
@@ -56,6 +58,8 @@ export function ByldaWorkspace({
     [signingOut, setSigningOut] = useState(false),
     [notifications, setNotifications] = useState(false),
     [toast, setToast] = useState("");
+  const [sourceDays, setSourceDays] = useState(service.mode === "live" ? 60 : 30),
+    [sourceRep, setSourceRep] = useState<string | null>(null);
   const askTrigger = useRef<HTMLButtonElement>(null),
     content = useRef<HTMLElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,6 +77,7 @@ export function ByldaWorkspace({
   useEffect(() => {
     callView.current = null;
     scrollMemory.current = {};
+    setSourceRep(null);
   }, [service]);
   useEffect(() => {
     if (service.mode === "demo" && effectiveLocation.view?.startsWith("ask-")) setAskOpen(true);
@@ -244,6 +249,12 @@ export function ByldaWorkspace({
         setData,
         personalId,
         callView,
+        sourceFilter: {
+          days: sourceDays,
+          repId: sourceRep,
+          setDays: setSourceDays,
+          setRepId: setSourceRep,
+        },
       }}
     >
       <WorkspaceQueryBoundary
@@ -291,12 +302,19 @@ export function ByldaWorkspace({
                       : (workspaceName ?? "Workspace")}
                   </span>
                   <span className="b2-spacer" />
+                  <button className="b2-context-command b2-link" onClick={() => setAskOpen(true)}>
+                    Command ⌘K <span aria-hidden="true">›</span>
+                  </button>
+                  {service.mode === "live" &&
+                    ["home", "intelligence", "people", "prospects"].includes(area) && (
+                      <WorkspaceScopeControls />
+                    )}
                   <button
                     className="b2-notification-trigger"
                     aria-label="Notifications"
                     onClick={() => setNotifications(true)}
                   >
-                    Notifications
+                    <Bell size={15} strokeWidth={1.3} aria-hidden="true" />
                   </button>
                   <button
                     className="b2-avatar"
@@ -360,19 +378,21 @@ export function ByldaWorkspace({
                   buttons[next]?.focus();
                 }}
               >
-                {primaryDestinations.map(([key, label]) => (
-                  <button
-                    key={key}
-                    aria-current={active === key ? "page" : undefined}
-                    tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
-                    onClick={() => go(key)}
-                  >
-                    <span className="b2-dock-icon" aria-hidden="true">
-                      <DockIcon destination={key} />
-                    </span>
-                    <span>{label}</span>
-                  </button>
-                ))}
+                {primaryDestinations.map(([key, label]) => {
+                  return (
+                    <button
+                      key={key}
+                      aria-current={active === key ? "page" : undefined}
+                      tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
+                      onClick={() => go(key)}
+                    >
+                      <span className="b2-dock-icon" aria-hidden="true">
+                        <DockIcon destination={key} />
+                      </span>
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
               </nav>
               <button
                 ref={askTrigger}
@@ -404,7 +424,12 @@ export function ByldaWorkspace({
             onClose={() => setAccount(false)}
           >
             <div className="b2-account-links">
-              {service.mode === "live" && service.context && <LiveInvitations />}
+              {service.mode === "live" && service.context && (
+                <>
+                  <WorkspacePicker />
+                  <LiveInvitations />
+                </>
+              )}
               {role === "manager" && <Go area="admin">Organization settings</Go>}
               <Go area="development">My objectives</Go>
               <a href="/app/settings" className="b2-link">

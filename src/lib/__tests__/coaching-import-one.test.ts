@@ -21,13 +21,17 @@ function makeDeps(overrides: Partial<ImportDeps> = {}): ImportDeps {
 }
 
 describe("importRecording", () => {
-  it("uploads, imports, then analyzes and reports analyzed", async () => {
+  it("uploads and imports, then durably queues analysis without claiming it is already complete", async () => {
     const deps = makeDeps();
     const result = await importRecording(input, deps);
-    expect(result.status).toBe("analyzed");
+    expect(result.status).toBe("queued_analysis");
     expect(deps.upload).toHaveBeenCalledTimes(1);
     const names = vi.mocked(deps.invoke).mock.calls.map(([name]) => name);
-    expect(names).toEqual(["import-call", "analyze-call"]);
+    expect(names).toEqual(["import-call", "coaching-rescore"]);
+    expect(deps.invoke).toHaveBeenLastCalledWith("coaching-rescore", {
+      call_id: result.callId,
+      mode: "analyze",
+    });
   });
 
   it("sends rep_id and consent with the import and builds the storage path", async () => {
@@ -78,7 +82,9 @@ describe("importRecording", () => {
     const deps = makeDeps({
       upload: vi.fn(async () => ({ error: { message: "The resource already exists" } })),
     });
-    await expect(importRecording(input, deps)).resolves.toMatchObject({ status: "analyzed" });
+    await expect(importRecording(input, deps)).resolves.toMatchObject({
+      status: "queued_analysis",
+    });
   });
 
   it("surfaces the import-call error message", async () => {
@@ -96,7 +102,7 @@ describe("importRecording", () => {
     const file = new File([text], "call.txt");
     Object.defineProperty(file, "text", { value: async () => text });
     await expect(importRecording({ ...input, file }, deps)).resolves.toMatchObject({
-      status: "analyzed",
+      status: "queued_analysis",
     });
     expect(deps.upload).not.toHaveBeenCalled();
     expect(deps.invoke).toHaveBeenNthCalledWith(

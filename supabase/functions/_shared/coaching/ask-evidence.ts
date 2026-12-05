@@ -2,6 +2,7 @@ export type AskSource = {
   id: string;
   call_id: string;
   run_id: string;
+  run_kind?: "behavior" | "canonical";
   turn_id: number;
   speaker: string;
   text: string;

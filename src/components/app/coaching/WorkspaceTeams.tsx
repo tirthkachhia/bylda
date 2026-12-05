@@ -10,9 +10,8 @@ import {
 } from "@/lib/queries";
 import { teamsQuery, saveTeam, type Team } from "@/lib/coaching/workspace";
 import { ManagerAgents } from "./ManagerAgents";
-import { useWorkspaceView } from "@/lib/workspace-view";
+import { AddRepresentative } from "./AddRepresentative";
 export function WorkspaceTeams() {
-  const managerView = useWorkspaceView() === "manager";
   const { currentOrgId, user } = useAuth(),
     org = currentOrgId ?? "";
   const q = useQuery(teamsQuery(org)),
@@ -71,8 +70,11 @@ export function WorkspaceTeams() {
           </button>
         )}
       </div>
-      {managerView && permission.data && !q.isPending && !q.error && (
-        <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
+      {permission.data && user && !q.isPending && !q.error && (
+        <>
+          <AddRepresentative key={`rep-${org}`} organizationId={org} userId={user.id} />
+          <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
+        </>
       )}
       {form && (
         <section className="rounded-xl border p-4 space-y-3">

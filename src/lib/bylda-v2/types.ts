@@ -185,6 +185,7 @@ export type AskMessage = {
     id: string;
     conversationId: string;
     runId: string;
+    runKind?: "behavior" | "canonical";
     turnId: number;
     seconds: number | null;
     speaker: string;

@@ -7,11 +7,13 @@ import { disputesQuery, excludedDisputeEvents } from "@/lib/coaching/disputes";
 import { coachingPreferencesQuery } from "@/lib/coaching/preferences";
 import { isAskUuid } from "../../../../supabase/functions/_shared/coaching/ask-context";
 export function useLiveEvidence() {
-  const { service, location } = useWorkspace(),
+  const { service, location, sourceFilter } = useWorkspace(),
     c = service.context!;
   const [now] = useState(Date.now),
     preferences = useQuery(coachingPreferencesQuery(c.organizationId));
-  const since = new Date(now - (preferences.data?.history_days ?? 60) * 86400000).toISOString();
+  const since = new Date(
+    now - (sourceFilter?.days ?? preferences.data?.history_days ?? 60) * 86400000,
+  ).toISOString();
   const q = useQuery(workspaceIntelligenceQuery(c.organizationId, since));
   const feedback = useQuery(behaviorFeedbackQuery(q.data?.events.map((e) => e.id) ?? [])),
     disputes = useQuery(disputesQuery(c.organizationId));
@@ -20,7 +22,7 @@ export function useLiveEvidence() {
     c.manager && location.area === "intelligence" && isAskUuid(location.id)
       ? location.id
       : c.manager
-        ? null
+        ? (sourceFilter?.repId ?? null)
         : c.representativeId;
   const runs = q.data?.runs.filter((r) => !selectedRep || r.rep_id === selectedRep) ?? [];
   const byRun = new Map(runs.map((r) => [r.id, r]));

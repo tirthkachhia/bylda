@@ -175,6 +175,7 @@ export type UploadStatus =
   | "queued"
   | "uploading"
   | "queued_transcription"
+  | "queued_analysis"
   | "analyzed"
   | "saved_no_transcript"
   | "failed";

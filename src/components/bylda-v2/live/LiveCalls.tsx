@@ -5,8 +5,8 @@ import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primi
 import { QueryState } from "./QueryState";
 import { FingerprintView } from "../visualizations";
 import { landscapeFingerprint } from "@/lib/bylda-v2/landscape";
-import { useLiveEvidence } from "./use-live-evidence";
-import { BEHAVIOR_LABELS } from "@/lib/coaching/behavior";
+import { canonicalProfilesQuery, canonicalRunQuery } from "@/lib/bylda-v2/canonical";
+import { CanonicalPatterns, CanonicalCallAnalysis } from "./CanonicalPatterns";
 import {
   type CoachingCall,
   loadCoachingCallsPage,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/coaching/calls";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
+import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
 import { behaviorRunSourceQuery, behaviorEventsQuery } from "@/lib/coaching/behavior";
 import { resolveBehaviorSource, type CallSourceTarget } from "@/lib/coaching/source-navigation";
@@ -112,7 +113,28 @@ export function LiveCalls() {
         : true,
   );
   const current = rows.find((x) => x.id === selected) ?? rows[0];
-  const comparedCalls = calls.filter((x) => checked.includes(x.id));
+  const comparisonA = useQuery(
+    coachingCallQuery(
+      c.organizationId,
+      compare ? (checked[0] ?? null) : null,
+      c.manager ? undefined : (c.representativeId ?? undefined),
+    ),
+  );
+  const comparisonB = useQuery(
+    coachingCallQuery(
+      c.organizationId,
+      compare ? (checked[1] ?? null) : null,
+      c.manager ? undefined : (c.representativeId ?? undefined),
+    ),
+  );
+  const comparedCalls = [comparisonA.data, comparisonB.data].filter((x): x is CoachingCall => !!x);
+  const canonical = useQuery({
+    ...canonicalProfilesQuery(c.organizationId, [
+      ...rows.map((call) => call.id),
+      ...(compare ? checked : []),
+    ]),
+    enabled: (rows.length > 0 && lens === "Fingerprints") || (compare && checked.length === 2),
+  });
   const outcomes = [
     ...new Set([outcome, ...calls.map((x) => x.disposition)].filter((x): x is string => !!x)),
   ];
@@ -201,7 +223,7 @@ export function LiveCalls() {
             {!!checked.length && (
               <div className="b2-toolbar">
                 <span>{checked.length} selected</span>
-                <Action disabled={comparedCalls.length !== 2} onClick={() => setCompare(true)}>
+                <Action disabled={checked.length !== 2} onClick={() => setCompare(true)}>
                   Compare two calls
                 </Action>
                 <Action onClick={() => setChecked([])}>Clear selection</Action>
@@ -274,25 +296,36 @@ export function LiveCalls() {
             ) : lens === "Fingerprints" ? (
               <>
                 <Notice>
-                  Call-level canonical rates are not available. Open axes preserve missing
-                  measurements; use retained evidence to inspect each conversation.
+                  Each axis shows observed / verified eligible opportunities in that conversation.
+                  Open axes mean unavailable eligibility; longer does not mean better.
                 </Notice>
-                <div className="b2-fingerprint-list">
-                  {rows.map((x) => (
-                    <button
-                      key={x.id}
-                      className="b2-fingerprint-item"
-                      aria-pressed={current?.id === x.id}
-                      onClick={() => setSelected(x.id)}
-                    >
-                      <strong>{callTitle(x)}</strong>
-                      <FingerprintView values={landscapeFingerprint()} compact />
-                    </button>
-                  ))}
-                </div>
+                <QueryState
+                  pending={canonical.isPending}
+                  error={canonical.error}
+                  retry={canonical.refetch}
+                >
+                  <div className="b2-fingerprint-list">
+                    {rows.map((x) => (
+                      <button
+                        key={x.id}
+                        className="b2-fingerprint-item"
+                        aria-pressed={current?.id === x.id}
+                        onClick={() => setSelected(x.id)}
+                      >
+                        <strong>{callTitle(x)}</strong>
+                        <FingerprintView
+                          values={landscapeFingerprint(
+                            canonical.data?.find((profile) => profile.callId === x.id)?.rows,
+                          )}
+                          compact
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </QueryState>
               </>
             ) : (
-              <CallPatterns callIds={rows.map((x) => x.id)} onSelect={setSelected} />
+              <CanonicalPatterns callIds={rows.map((x) => x.id)} />
             )}
             {q.hasNextPage && (
               <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -355,59 +388,45 @@ export function LiveCalls() {
         open={compare}
         onClose={() => setCompare(false)}
       >
-        <div className="b2-two-columns">
-          {comparedCalls.map((x) => (
-            <Section key={x.id} title={callTitle(x)}>
-              <p>{callFinding(x)}</p>
-              <p>
-                {x.repName} · {x.disposition ?? "Outcome unavailable"}
-              </p>
-              <Go area="call" id={x.id}>
-                Inspect source
-              </Go>
-            </Section>
-          ))}
-        </div>
+        <QueryState
+          pending={comparisonA.isPending || comparisonB.isPending || canonical.isPending}
+          error={comparisonA.error || comparisonB.error || canonical.error}
+          retry={() => {
+            void comparisonA.refetch();
+            void comparisonB.refetch();
+            void canonical.refetch();
+          }}
+        >
+          {comparedCalls.length !== 2 ? (
+            <Notice>
+              One of the selected conversations is no longer available in your workspace.
+            </Notice>
+          ) : (
+            <div className="b2-two-columns">
+              {comparedCalls.map((x) => (
+                <Section key={x.id} title={callTitle(x)}>
+                  <FingerprintView
+                    values={landscapeFingerprint(
+                      canonical.data?.find((profile) => profile.callId === x.id)?.rows,
+                    )}
+                    compact
+                  />
+                  <p>{callFinding(x)}</p>
+                  <p>
+                    {x.repName} · {x.disposition ?? "Outcome unavailable"}
+                  </p>
+                  <Go area="call" id={x.id}>
+                    Inspect source
+                  </Go>
+                </Section>
+              ))}
+            </div>
+          )}
+        </QueryState>
       </Modal>
     </>
   );
 }
-function CallPatterns({
-  callIds,
-  onSelect,
-}: {
-  callIds: string[];
-  onSelect: (id: string) => void;
-}) {
-  const e = useLiveEvidence(),
-    allowed = new Set(callIds);
-  return (
-    <QueryState pending={e.pending} error={e.error} retry={e.retry}>
-      {e.summary?.families.map((f) => {
-        const events = f.events.filter((x) => allowed.has(x.call_id));
-        return (
-          <Section
-            key={f.family}
-            title={BEHAVIOR_LABELS[f.family]}
-            meta={`${events.length} observations in loaded calls`}
-          >
-            {events.slice(0, 20).map((x) => (
-              <button className="b2-list-row" key={x.id} onClick={() => onSelect(x.call_id)}>
-                <span>{x.assessment.rep_behavior}</span>
-                <span>{x.result}</span>
-              </button>
-            ))}
-            {!events.length && <Notice>No eligible observations in the loaded calls.</Notice>}
-          </Section>
-        );
-      })}
-      <Notice>
-        Grouped source observations are not, by themselves, a validated recurring pattern.
-      </Notice>
-    </QueryState>
-  );
-}
-
 function LiveImport() {
   const { service } = useWorkspace(),
     c = service.context!,
@@ -418,6 +437,13 @@ function LiveImport() {
   return (
     <>
       <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
+        {c.manager && (
+          <AddRepresentative
+            organizationId={c.organizationId}
+            userId={c.userId}
+            onCreated={(rep) => setSelected(rep.id)}
+          />
+        )}
         {c.manager && (
           <Field label="Assign recordings to">
             <select value={selected} onChange={(e) => setSelected(e.target.value)}>
@@ -470,7 +496,17 @@ export function LiveCallReview() {
   );
   const call = q.data;
   const source = /^source:([^:]+):(\d+)$/.exec(location.view ?? "");
-  const runId = source?.[1] ?? call?.insight?.vertical_insights?.behavior_analysis?.run_id ?? null;
+  const canonicalSource = /^canonical:([^:]+):(\d+)$/.exec(location.view ?? "");
+  const canonicalRetained = useQuery(
+    canonicalRunQuery(c.organizationId, call?.id ?? "", canonicalSource?.[1] ?? null),
+  );
+  const canonicalSnapshot = canonicalRetained.data?.source_snapshot;
+  const canonicalTurn = canonicalSnapshot?.resolved_turns.find(
+    (turn) => turn.turn_id === Number(canonicalSource?.[2]),
+  );
+  const runId = canonicalSource
+    ? null
+    : (source?.[1] ?? call?.insight?.vertical_insights?.behavior_analysis?.run_id ?? null);
   const target: CallSourceTarget | null =
     call && runId
       ? {
@@ -491,10 +527,49 @@ export function LiveCallReview() {
           <Empty title="Conversation unavailable" />
         ) : (
           <>
+            {canonicalSource ? (
+              <Section
+                title="Retained canonical source"
+                meta={canonicalRetained.data?.rule_version ?? "Exact source archive"}
+              >
+                <QueryState
+                  pending={canonicalRetained.isPending}
+                  error={canonicalRetained.error}
+                  retry={canonicalRetained.refetch}
+                >
+                  {canonicalTurn ? (
+                    <blockquote>
+                      {canonicalTurn.speaker}: {canonicalTurn.text}
+                    </blockquote>
+                  ) : (
+                    <Notice tone="warning">
+                      The requested source turn is unavailable. No replacement turn was selected.
+                    </Notice>
+                  )}
+                  <p className="b2-meta">
+                    The transcript below uses this retained source snapshot.
+                  </p>
+                </QueryState>
+              </Section>
+            ) : (
+              <CanonicalCallAnalysis callId={call.id} />
+            )}
             <CallDetail
               presentation="workspace"
-              key={`${call.id}:${runId ?? "legacy"}`}
-              call={call}
+              key={`${call.id}:${canonicalSource?.[1] ?? runId ?? "legacy"}`}
+              call={
+                canonicalSource
+                  ? {
+                      ...call,
+                      insight: null,
+                      transcript: canonicalSnapshot?.transcript_text ?? null,
+                      segments: [],
+                      audio_path:
+                        canonicalSnapshot?.audio_path === call.audio_path ? call.audio_path : null,
+                      recording_url: null,
+                    }
+                  : call
+              }
               tab={tab}
               onTab={setTab}
               canAssign={c.manager}
@@ -507,26 +582,54 @@ export function LiveCallReview() {
                   : undefined
               }
               sourceState={
-                runId
-                  ? retained.isPending
+                canonicalSource
+                  ? canonicalRetained.isPending
                     ? "loading"
-                    : retained.error || resolution?.status !== "available"
-                      ? "unavailable"
-                      : "ready"
-                  : "legacy"
+                    : canonicalSnapshot
+                      ? "ready"
+                      : "unavailable"
+                  : runId
+                    ? retained.isPending
+                      ? "loading"
+                      : retained.error || resolution?.status !== "available"
+                        ? "unavailable"
+                        : "ready"
+                    : "legacy"
               }
-              sourceTurns={resolution?.status === "available" ? resolution.turns : null}
+              sourceTurns={
+                canonicalSource
+                  ? (canonicalSnapshot?.resolved_turns ?? null)
+                  : resolution?.status === "available"
+                    ? resolution.turns
+                    : null
+              }
               sourceStructuredTurns={
                 resolution?.status === "available"
                   ? retained.data?.source_snapshot.structured_turns
                   : null
               }
               sourceAnalysis={resolution?.status === "available" ? retained.data?.analysis : null}
-              sourceRunId={resolution?.status === "available" ? runId : null}
-              highlightedTurnId={
-                resolution?.status === "available" ? resolution.highlightedTurnId : null
+              sourceRunId={
+                canonicalSource
+                  ? (canonicalRetained.data?.id ?? null)
+                  : resolution?.status === "available"
+                    ? runId
+                    : null
               }
-              seekSeconds={resolution?.status === "available" ? resolution.seekSeconds : null}
+              highlightedTurnId={
+                canonicalSource
+                  ? (canonicalTurn?.turn_id ?? null)
+                  : resolution?.status === "available"
+                    ? resolution.highlightedTurnId
+                    : null
+              }
+              seekSeconds={
+                canonicalSource
+                  ? (canonicalTurn?.start_s ?? null)
+                  : resolution?.status === "available"
+                    ? resolution.seekSeconds
+                    : null
+              }
             />
             {retained.error && (
               <Notice tone="warning">

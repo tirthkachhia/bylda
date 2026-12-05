@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
 import { readIntegrationSecret } from "../integration-credentials.ts";
 import { checkedDeliveryUrl } from "./delivery-contract.ts";
+import { configuredEmailSender } from "../email-provider.ts";
+import { deliverEmail } from "../email-delivery.ts";
 export async function sendQueuedReportDelivery(db: SupabaseClient) {
   // A crash after claiming is ambiguous: mark stale attempts failed, never
   // automatically send a second message whose first acceptance is unknown.
@@ -49,30 +51,19 @@ export async function sendQueuedReportDelivery(db: SupabaseClient) {
       channel.secret_ref,
       encryptionKey,
     );
-    const link = new URL(
-      "/app/crm/calls",
-      Deno.env.get("APP_PUBLIC_URL") ?? "https://app.usebylda.com",
-    );
-    link.searchParams.set("view", "report");
-    link.searchParams.set("repId", report.rep_id);
-    link.searchParams.set("reportId", report.id);
+    const link = new URL("/app/v2", Deno.env.get("APP_PUBLIC_URL") ?? "https://app.usebylda.com");
+    link.searchParams.set("area", "report");
+    link.searchParams.set("id", report.id);
     const text = `A Bylda coaching report is ready. Workspace membership is required to open it. ${link}`;
-    let response: Response;
+    let response: Response | undefined;
     if (channel.kind === "email") {
-      const key = Deno.env.get("SENDGRID_API_KEY"),
-        from = Deno.env.get("SENDGRID_FROM_EMAIL");
-      if (!key || !from) throw new Error("SendGrid sender is not configured");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(secret)) throw new Error("Invalid destination email");
-      response = await fetch("https://api.sendgrid.com/v3/mail/send", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          personalizations: [{ to: [{ email: secret }] }],
-          from: { email: from },
-          subject: "Bylda coaching report ready",
-          content: [{ type: "text/plain", value: text }],
-        }),
-        signal: AbortSignal.timeout(10000),
+      const sender = configuredEmailSender((key) => Deno.env.get(key));
+      if (!sender) throw new Error("Email sender is not configured");
+      await deliverEmail(sender, {
+        to: secret,
+        subject: "Bylda coaching report ready",
+        text,
+        idempotencyKey: `coaching-report-${job.id}`,
       });
     } else {
       const url = checkedDeliveryUrl(
@@ -114,7 +105,8 @@ export async function sendQueuedReportDelivery(db: SupabaseClient) {
         signal: AbortSignal.timeout(10000),
       });
     }
-    if (!response.ok) throw new Error(`Provider did not accept delivery (${response.status})`);
+    if (response && !response.ok)
+      throw new Error(`Provider did not accept delivery (${response.status})`);
   } catch (e) {
     failure = e instanceof Error ? e.message : "Delivery could not be confirmed";
   }

@@ -14,11 +14,17 @@ import { LiveMonitors } from "./LiveMonitors";
 
 /** PR #11's overview composition, populated only with authorized live evidence. */
 export function LiveHome() {
-  const { service, go } = useWorkspace(),
+  const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!,
     e = useLiveEvidence();
   const reps = useQuery(repsQuery(c.organizationId));
-  const profile = useQuery(landscapeQuery(c.organizationId, c.manager ? null : c.representativeId));
+  const profile = useQuery(
+    landscapeQuery(
+      c.organizationId,
+      c.manager ? (sourceFilter?.repId ?? null) : c.representativeId,
+      sourceFilter?.days ?? 30,
+    ),
+  );
   const recent = useQuery({
     queryKey: ["v2-home-calls", c.organizationId, c.manager, c.representativeId],
     queryFn: ({ signal }) =>
@@ -117,8 +123,8 @@ export function LiveHome() {
         <FingerprintView values={fingerprint} />
       </QueryState>
       <Notice>
-        Open axes are not measured. Only approved mappings and sufficient comparable samples
-        populate a rate.
+        Open axes have no eligible evidence. Rates show observed / eligible counts; comparisons
+        require sufficient samples under the same rule version.
       </Notice>
     </Section>
   );
@@ -257,13 +263,16 @@ export function LiveHome() {
   );
 }
 function TeamLandscape() {
-  const { service, go } = useWorkspace(),
+  const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!,
     reps = useQuery(repsQuery(c.organizationId));
   const [visible, setVisible] = useState(10);
-  const people = (reps.data ?? []).slice(0, visible);
+  const matchingPeople = (reps.data ?? []).filter(
+    (rep) => !sourceFilter?.repId || rep.id === sourceFilter.repId,
+  );
+  const people = matchingPeople.slice(0, visible);
   const samples = useQueries({
-    queries: people.map((p) => landscapeQuery(c.organizationId, p.id)),
+    queries: people.map((p) => landscapeQuery(c.organizationId, p.id, sourceFilter?.days ?? 30)),
   });
   return (
     <Section
@@ -324,7 +333,7 @@ function TeamLandscape() {
             </Action>
           </Notice>
         )}
-        {visible < (reps.data?.length ?? 0) && (
+        {visible < matchingPeople.length && (
           <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
         )}
         <p className="b2-meta">

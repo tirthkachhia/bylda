@@ -7,6 +7,7 @@ import {
   recordGeminiUsage,
   setCoachingStage,
   triggerAnalysis,
+  triggerCanonicalAnalysis,
   upsertTranscript,
 } from "../../../workers/bylda-coaching-transcriber/supabase";
 import type { BaseEnv } from "../../../workers/bylda-coaching-transcriber/env";
@@ -15,6 +16,43 @@ const env = {
   SUPABASE_URL: "https://proj.supabase.co",
   SUPABASE_SERVICE_ROLE_KEY: "SERVICE",
 } as BaseEnv;
+
+describe("canonical source chunk continuation", () => {
+  it("follows retained chunk continuations until a complete run is published", async () => {
+    const responses = [
+      { state: "processing", nextChunk: 1 },
+      { state: "completed", runId: "retained-run" },
+    ];
+    const fetcher = vi.fn(
+      async () => new Response(JSON.stringify(responses.shift()), { status: 200 }),
+    );
+    expect(
+      await triggerCanonicalAnalysis(
+        { ...env, COACHING_WORKER_SECRET: "shared" },
+        "call-1",
+        fetcher,
+      ),
+    ).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[0]?.length).toBe(2);
+  });
+  it("leaves busy and failed leases retryable without claiming success", async () => {
+    expect(
+      await triggerCanonicalAnalysis(
+        env,
+        "call-1",
+        vi.fn(async () => new Response('{"state":"busy"}')),
+      ),
+    ).toBe(false);
+    expect(
+      await triggerCanonicalAnalysis(
+        env,
+        "call-1",
+        vi.fn(async () => new Response("failure", { status: 502 })),
+      ),
+    ).toBe(false);
+  });
+});
 
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), {

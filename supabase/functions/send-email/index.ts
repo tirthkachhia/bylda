@@ -1,11 +1,11 @@
-// send-email — native email delivery. Resolves the recipient (explicit `to`
-// or the contact's email) and sends via Resend when RESEND_API_KEY is set;
-// otherwise no-ops gracefully ({ sent:false, reason:"no_provider" }) so callers
-// (workflow-engine, campaigns) never fail when delivery isn't configured yet.
+// Native delivery through the configured provider, including Google SMTP.
+// Missing configuration is an explicit delivery error, never a successful send.
 //
-// Auth: internal service calls (service-role bearer + internal:true) or an
-// authenticated org member.
+// Auth: internal service calls or verified platform administrators. A regular
+// workspace account must never gain a general-purpose support-mailbox relay.
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { configuredEmailSender } from "../_shared/email-provider.ts";
+import { deliverEmail } from "../_shared/email-delivery.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,6 +58,17 @@ Deno.serve(async (req) => {
     );
     const { data, error } = await userClient.auth.getUser();
     if (error || !data?.user) return json({ error: "Unauthorized" }, 401);
+    const [{ data: role }, { data: verified, error: assuranceError }] = await Promise.all([
+      admin
+        .from("user_roles")
+        .select("user_id")
+        .eq("user_id", data.user.id)
+        .eq("role", "admin")
+        .maybeSingle(),
+      userClient.rpc("coaching_session_verified"),
+    ]);
+    if (!role || assuranceError || !verified)
+      return json({ error: "Verified platform administrator access required" }, 403);
   }
 
   // Resolve recipient.
@@ -75,33 +86,23 @@ Deno.serve(async (req) => {
 
   const subject = body.subject || "(no subject)";
   const text = body.body || "";
-  const html = body.html || `<div>${text.replace(/\n/g, "<br>")}</div>`;
+  const html = body.html || undefined;
 
-  const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-  const FROM = Deno.env.get("EMAIL_FROM") || "Bylda <onboarding@resend.dev>";
-  if (!RESEND_API_KEY) {
-    // Provider not configured — succeed as a no-op so flows don't break.
-    return json({ sent: false, reason: "no_provider", to });
+  const sender = configuredEmailSender((name) => Deno.env.get(name));
+  if (!sender) {
+    return json({ sent: false, reason: "no_provider" }, 503);
   }
 
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({ from: FROM, to: [to], subject, html, text }),
-    });
-    if (!res.ok) {
-      const detail = await res.text();
-      return json({ sent: false, reason: "provider_error", detail }, 502);
-    }
-    const out = await res.json().catch(() => ({}));
+    const out = await deliverEmail(sender, { to, subject, html, text });
     return json({ sent: true, id: out.id ?? null, to });
-  } catch (e) {
+  } catch {
     return json(
-      { sent: false, reason: "exception", detail: e instanceof Error ? e.message : String(e) },
+      {
+        sent: false,
+        reason: "provider_error",
+        detail: "Email delivery could not be confirmed. Check provider logs before retrying.",
+      },
       502,
     );
   }

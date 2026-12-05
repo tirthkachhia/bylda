@@ -62,6 +62,35 @@ export function DeliveryChannels() {
     [value, setValue] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const sender = useQuery({
+    queryKey: ["coaching-email-sender", org],
+    enabled: !!permission.data,
+    queryFn: () =>
+      invokeEdge<{ ready: boolean; provider: string; from: string | null }>(
+        "coaching-delivery-channels",
+        { organization_id: org, action: "sender-status" },
+        { retries: 0 },
+      ),
+  });
+  const [verification, setVerification] = useState("");
+  async function verifyGoogle() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setVerification("");
+    try {
+      await invokeEdge(
+        "coaching-delivery-channels",
+        { organization_id: org, action: "verify-google" },
+        { retries: 0, timeoutMs: 30000 },
+      );
+      setVerification("Google authentication verified. No message was sent.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Google authentication could not be verified.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function action(fields: Record<string, unknown>) {
     if (!permission.data) return;
     setBusy(true);
@@ -89,6 +118,37 @@ export function DeliveryChannels() {
         email destinations are encrypted on the server. A provider acceptance is not confirmation
         that a recipient read the report.
       </p>
+      {permission.data && (
+        <section className="rounded-xl border p-4 space-y-2" aria-label="Email sender status">
+          <h3>Email sender</h3>
+          <p>
+            {sender.isPending
+              ? "Checking sender…"
+              : sender.error
+                ? "Sender status could not load."
+                : sender.data?.ready
+                  ? `${sender.data.from} · ${sender.data.provider}`
+                  : "Google mail needs its app credential configured before delivery can start."}
+          </p>
+          <button
+            className="figma-button"
+            disabled={sender.isFetching}
+            onClick={() => void sender.refetch()}
+          >
+            Refresh sender status
+          </button>
+          {sender.data?.provider === "google" && (
+            <button
+              className="figma-button ml-2"
+              disabled={busy || !sender.data.ready}
+              onClick={() => void verifyGoogle()}
+            >
+              Check Google connection
+            </button>
+          )}
+          {verification && <p role="status">{verification}</p>}
+        </section>
+      )}
       {permission.data && (
         <form
           className="space-y-3"
@@ -123,8 +183,8 @@ export function DeliveryChannels() {
           </label>
           <p className="text-xs">
             Saving enables delivery of newly generated reports to this destination. Email requires a
-            configured SendGrid sender. Generic webhook hosts must be approved in the server
-            allowlist. Slack and Teams use their incoming webhook / workflow URLs.
+            configured email sender. Generic webhook hosts must be approved in the server allowlist.
+            Slack and Teams use their incoming webhook / workflow URLs.
           </p>
           <button
             className="figma-button"
