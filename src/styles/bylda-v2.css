@@ -996,9 +996,81 @@
   .b2-pattern-conversation {
     grid-template-columns: 24px minmax(0, 1fr) 50px;
   }
-  .b2-pattern-conversation > .b2-secondary,
+  .b2-pattern-conversation {
+    padding: 8px 0;
+    row-gap: 3px;
+  }
+  .b2-pattern-conversation > svg {
+    grid-row: 1 / span 2;
+  }
+  .b2-pattern-conversation > strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .b2-pattern-conversation > .b2-count {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .b2-pattern-conversation > .b2-secondary {
+    display: block;
+    grid-column: 2/4;
+    grid-row: 2;
+  }
   .b2-pattern-conversation > .b2-pattern-finding {
-    display: none;
+    display: block;
+    grid-column: 2/4;
+    grid-row: 3;
+    white-space: normal;
+  }
+  .b2-behavioral-table,
+  .b2-behavioral-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .b2-behavioral-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .b2-behavioral-table tbody tr {
+    display: block;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--b2-line);
+  }
+  .b2-behavioral-table th:first-child {
+    display: block;
+    min-width: 0;
+    border: 0;
+    padding-bottom: 8px;
+    font-weight: 600;
+  }
+  .b2-behavioral-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    border: 0;
+    padding: 4px 8px;
+  }
+  .b2-behavioral-table td::before {
+    content: attr(data-label);
+    flex: 0 0 115px;
+    color: var(--b2-secondary);
+    font:
+      10px/15px "Geist Mono",
+      monospace;
+  }
+  .b2-behavioral-table td > .b2-rep-spread {
+    flex: 1;
+    min-width: 0;
+  }
+  .b2-behavioral-table .b2-outcome-summary {
+    min-width: 0;
+    max-width: 200px;
+    text-align: right;
   }
   .b2-calls-exploration > .b2-inspector {
     right: 24px;
