@@ -136,12 +136,26 @@ Deno.serve(async (req) => {
     });
   }
 
+  let resumeRequest = call.metadata?.behavior_request_id;
+  if (mode === "analyze" && resumeRequest) {
+    const { data: progress, error: progressError } = await admin
+      .from("coaching_analysis_progress")
+      .select("completed")
+      .eq("call_id", callId)
+      .maybeSingle();
+    if (progressError) return json({ error: "Saved analysis progress could not be checked" }, 503);
+    if (progress?.completed || call.metadata?.coaching_stage === "analyzed") resumeRequest = null;
+  }
   const queuedMetadata = {
     ...(call.metadata ?? {}),
     coaching_stage: mode === "rescore" ? "scoring" : "analyzing",
     scoring_error: null,
     coaching_error: null,
     coaching_updated_at: new Date().toISOString(),
+    behavior_request_id:
+      mode === "analyze"
+        ? (resumeRequest ?? crypto.randomUUID())
+        : call.metadata?.behavior_request_id,
   };
   let stageUpdate = admin.from("calls").update({ metadata: queuedMetadata }).eq("id", callId);
   stageUpdate =

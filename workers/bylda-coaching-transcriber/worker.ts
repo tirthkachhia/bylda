@@ -209,8 +209,11 @@ export async function processMessage(
     return "done";
   }
   if (msg.kind === "analyze") {
-    if (!(await triggerAnalysis(env, msg.call_id)))
-      throw new Error("Saved-transcript analysis did not complete");
+    const outcome = await triggerAnalysis(env, msg.call_id);
+    if (!outcome) throw new Error("Saved-transcript analysis did not complete");
+    // Continue only after the current checkpoint is durable. Each delivery gets
+    // its own request budget, and queue failures retry the retained checkpoint.
+    if (outcome === "processing") await env.SCORE_QUEUE.sendBatch([{ body: msg }]);
     return "done";
   }
   if (msg.kind === "score") {

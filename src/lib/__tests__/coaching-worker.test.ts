@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import worker, {
   parseEnqueueItems,
+  processMessage,
   type Env,
   type TranscribeMessage,
 } from "../../../workers/bylda-coaching-transcriber/worker";
@@ -74,6 +75,21 @@ describe("parseEnqueueItems", () => {
 });
 
 describe("worker fetch", () => {
+  it("queues a retained analysis continuation before acknowledging and retries queue failure", async () => {
+    const { env, sendScore } = makeEnv();
+    const fetcher = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ ok: true, state: "processing" }));
+    try {
+      const message = { ...item, kind: "analyze" as const };
+      expect(await processMessage(message, env)).toBe("done");
+      expect(sendScore).toHaveBeenCalledWith([{ body: message }]);
+      sendScore.mockRejectedValueOnce(new Error("Queue unavailable"));
+      await expect(processMessage(message, env)).rejects.toThrow("Queue unavailable");
+    } finally {
+      fetcher.mockRestore();
+    }
+  });
   it("answers /health", async () => {
     const { env } = makeEnv();
     const res = await worker.fetch(new Request("https://worker.example/health"), env);

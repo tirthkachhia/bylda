@@ -181,6 +181,24 @@ describe("upsertTranscript", () => {
 });
 
 describe("triggerAnalysis", () => {
+  it("returns retained progress for a separate continuation delivery", async () => {
+    const f = fetchSequence([
+      json({ ok: true, state: "processing" }),
+      json({ ok: true, state: "processing" }),
+      json({ ok: true, state: "completed" }),
+    ]);
+    expect(await triggerAnalysis(env, "c", f)).toBe("processing");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("rejects failed, busy or malformed step results", async () => {
+    expect(
+      await triggerAnalysis(env, "c", fetchSequence([new Response("failed", { status: 502 })])),
+    ).toBe(false);
+    expect(await triggerAnalysis(env, "c", fetchSequence([json({ state: "busy" })]))).toBe(false);
+    expect(await triggerAnalysis(env, "c", fetchSequence([new Response("not a completion")]))).toBe(
+      false,
+    );
+  });
   it("posts call_id to the coaching-analyze bridge with the worker secret", async () => {
     const f = fetchSequence([json({ ok: true })]);
     expect(await triggerAnalysis({ ...env, COACHING_WORKER_SECRET: "shared" }, "call-1", f)).toBe(
