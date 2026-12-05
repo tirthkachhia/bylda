@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Go, Notice, Section } from "../primitives";
-import { FingerprintView, Position } from "../visualizations";
+import { FingerprintView, Position, BehaviorIcon } from "../visualizations";
 import { behaviorKeys, behaviorLabels } from "@/lib/bylda-v2/types";
 import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
 import { repsQuery } from "@/lib/queries";
@@ -11,6 +11,8 @@ import { formatWhen, loadCoachingCallsPage } from "@/lib/coaching/calls";
 import { useLiveEvidence } from "./use-live-evidence";
 import { QueryState } from "./QueryState";
 import { LiveMonitors } from "./LiveMonitors";
+import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
+import { Change } from "./LiveBehavioral";
 
 /** PR #11's overview composition, populated only with authorized live evidence. */
 export function LiveHome() {
@@ -18,6 +20,12 @@ export function LiveHome() {
     c = service.context!,
     e = useLiveEvidence();
   const reps = useQuery(repsQuery(c.organizationId));
+  const explorer = useQuery(
+    canonicalExplorerQuery(c.organizationId, {
+      days: sourceFilter?.days ?? 60,
+      repId: c.manager ? sourceFilter?.repId : c.representativeId,
+    }),
+  );
   const profile = useQuery(
     landscapeQuery(
       c.organizationId,
@@ -48,21 +56,30 @@ export function LiveHome() {
   }
   const developments = (
     <Section title="Significant developments" meta="observed source sample">
-      <QueryState pending={e.pending} error={e.error} retry={e.retry}>
-        {e.summary?.families.map((f) => (
-          <button
-            className="b2-development-row"
-            key={f.family}
-            onClick={() => go("intelligence", "evidence")}
-          >
-            <strong>{BEHAVIOR_LABELS[f.family]}</strong>
-            <span className="b2-secondary">
-              {f.callCount} calls · {f.repCount} representatives
-            </span>
-            <span className="b2-count">{f.events.length} events</span>
-          </button>
-        ))}
-        {!observations.length && (
+      <QueryState pending={explorer.isPending} error={explorer.error} retry={explorer.refetch}>
+        {explorer.data?.rows
+          .filter((row) => row.current.eligible > 0)
+          .slice(0, 3)
+          .map((row) => (
+            <button
+              className="b2-development-row"
+              key={row.behavior}
+              onClick={() => go("intelligence", "behavior", row.behavior)}
+            >
+              <strong>{behaviorLabels[row.behavior]}</strong>
+              <span className="b2-secondary">
+                {row.current.calls} calls · {row.spread.length} representatives
+              </span>
+              <span className="b2-count">
+                {row.comparable ? (
+                  <Change row={row} />
+                ) : (
+                  `${row.current.observed}/${row.current.eligible}`
+                )}
+              </span>
+            </button>
+          ))}
+        {!explorer.data?.rows.some((row) => row.current.eligible > 0) && (
           <Notice>No eligible observations in this period. New evidence will appear here.</Notice>
         )}
       </QueryState>
@@ -109,7 +126,24 @@ export function LiveHome() {
           <p>{x.assessment.interpretation}</p>
         </button>
       ))}
-      {!observations.length && (
+      {!observations.length &&
+        explorer.data?.rows
+          .filter((row) => row.current.observed > 0)
+          .slice(0, 3)
+          .map((row) => (
+            <button
+              className="b2-pattern"
+              key={row.behavior}
+              onClick={() => go("intelligence", "patterns", row.behavior)}
+            >
+              <h3>{behaviorLabels[row.behavior]}</h3>
+              <p>
+                {row.current.observed} observations across {row.observedCalls} conversations ·{" "}
+                {row.recurring ? "recurring source sample" : "descriptive sample"}
+              </p>
+            </button>
+          ))}
+      {!observations.length && !explorer.data?.rows.some((row) => row.current.eligible > 0) && (
         <Notice>Observations remain unavailable until eligible source evidence is present.</Notice>
       )}
     </Section>
@@ -274,6 +308,7 @@ function TeamLandscape() {
   const samples = useQueries({
     queries: people.map((p) => landscapeQuery(c.organizationId, p.id, sourceFilter?.days ?? 30)),
   });
+  const team = useQuery(landscapeQuery(c.organizationId, null, sourceFilter?.days ?? 60));
   return (
     <Section
       title="Team behavioral landscape"
@@ -287,7 +322,10 @@ function TeamLandscape() {
               <tr>
                 <th>Representative</th>
                 {behaviorKeys.map((key) => (
-                  <th key={key}>{behaviorLabels[key]}</th>
+                  <th key={key}>
+                    <BehaviorIcon behavior={key} />
+                    {behaviorLabels[key]}
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -309,7 +347,14 @@ function TeamLandscape() {
                         aria-label={`${p.name}, ${behaviorLabels[key]}`}
                         onClick={() => go("intelligence", "behavior", key)}
                       >
-                        <Position value={landscapeFingerprint(samples[i]?.data)[key]} color={key} />
+                        <Position
+                          value={landscapeFingerprint(samples[i]?.data)[key]}
+                          color={key}
+                          comparison={(() => {
+                            const current = landscapeFingerprint(team.data)[key];
+                            return current ? current.observed / current.eligible : undefined;
+                          })()}
+                        />
                       </button>
                     </td>
                   ))}
@@ -337,8 +382,8 @@ function TeamLandscape() {
           <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
         )}
         <p className="b2-meta">
-          Observed / eligible selected events · open axes = not measured · small samples are not
-          rankings
+          Observed / eligible opportunities · dot = representative rate · tick = team rate · small
+          samples are not rankings
         </p>
       </QueryState>
     </Section>

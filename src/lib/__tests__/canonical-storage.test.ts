@@ -122,6 +122,11 @@ beforeAll(async () => {
   await db.exec(
     readFileSync("supabase/migrations/20261203000003_canonical_source_invalidation.sql", "utf8"),
   );
+  await db.exec(`alter table calls add column duration integer; alter table calls add column disposition text;
+    alter table calls add column contact_id uuid; create table contacts(id uuid,org_id uuid,first_name text,last_name text,company text);
+    alter table reps add column name text default 'Fixture rep';
+    create function coaching_search_calls(p_org uuid,p_query text) returns setof calls language sql stable as $$select * from calls where organization_id=p_org and metadata->>'recording_name'=p_query$$;`);
+  await db.exec(readFileSync("supabase/migrations/20261205000001_canonical_explorer.sql", "utf8"));
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -206,6 +211,22 @@ it("distinguishes a measured zero from absent eligibility and excludes disputed 
   await asUser(owner);
   const row = (await landscape()).find((row: any) => row.behavior === "discovery");
   expect(row.current).toMatchObject({ observed: 0, eligible: 1, rateAvailable: true });
+  const explore = (
+    await db.query<any>(
+      "select coaching_canonical_explorer($1,'2026-12-01','2027-01-01',$2) value",
+      [org, rep],
+    )
+  ).rows[0].value;
+  expect(explore.rows).toHaveLength(5);
+  expect(explore.rows.find((r: any) => r.behavior === "discovery")).toMatchObject({
+    current: { observed: 0, eligible: 1, rateAvailable: true },
+    observedCalls: 0,
+    recurring: false,
+  });
+  expect(explore.rows.find((r: any) => r.behavior === "listening").current).toMatchObject({
+    eligible: 0,
+    rateAvailable: false,
+  });
   expect(
     (await landscape()).find((row: any) => row.behavior === "listening").current,
   ).toMatchObject({ eligible: 0, rateAvailable: false });
@@ -276,6 +297,102 @@ it("requires adequate samples for alerts and watches premature responses above t
     "crossed above",
   );
   expect((await db.query<any>("select evaluate_coaching_monitors() n")).rows[0].n).toBe(0);
+});
+it("aggregates full pattern cohorts, exposes real representative spread and respects filters and private sources", async () => {
+  await system();
+  await db.query(
+    "update calls set disposition='follow_up',metadata=metadata||'{\"recording_name\":\"Pattern fixture\"}' where id=any($1::uuid[])",
+    [[id(100), id(101), id(102)]],
+  );
+  await asUser(owner);
+  const get = async (repId: string | null = null, search = "", outcome: string | null = null) =>
+    (
+      await db.query<any>(
+        "select coaching_canonical_explorer($1,'2026-12-01','2027-01-01',$2,$3,$4) value",
+        [org, repId, search, outcome],
+      )
+    ).rows[0].value;
+  const all = await get();
+  const premature = all.rows.find((r: any) => r.behavior === "premature");
+  expect(premature).toMatchObject({
+    current: { observed: 6, eligible: 6 },
+    observedCalls: 3,
+    recurring: true,
+    spread: [{ rep_id: rep, observed: 6, eligible: 6, calls: 3 }],
+    outcomes: [{ observed: true, outcome: "follow_up", calls: 3 }],
+  });
+  expect(premature.examples).toHaveLength(3);
+  expect(
+    (await get(null, "Pattern fixture", "follow_up")).rows.find(
+      (r: any) => r.behavior === "premature",
+    ).current.eligible,
+  ).toBe(6);
+  expect((await get(null, "missing")).totalCalls).toBe(0);
+  expect((await get(null, "", "declined")).totalCalls).toBe(0);
+  const sources = (
+    await db.query<any>(
+      "select read_coaching_canonical_sources($1,null,'2026-12-01','2027-01-01',null,0,'premature','Pattern fixture','follow_up') value",
+      [org],
+    )
+  ).rows[0].value;
+  expect(sources.total).toBe(6);
+  expect(sources.items.every((r: any) => r.behavior_key === "premature")).toBe(true);
+  await asUser(agent);
+  expect((await get()).rows.find((r: any) => r.behavior === "premature").current.eligible).toBe(6);
+  await expect(get(peerRep)).rejects.toThrow("not authorized");
+  await expect(
+    db.query("select coaching_canonical_explorer($1,'2026-12-01','2027-01-01')", [otherOrg]),
+  ).rejects.toThrow("access required");
+});
+it("counts a recurring sequence only when all three observations occur in order in the same retained run", async () => {
+  await system();
+  await db.exec("begin");
+  for (let n = 0; n < 2; n++) {
+    const callId = id(300 + n),
+      transcriptId = id(310 + n),
+      runId = id(320 + n);
+    await db.query(
+      "insert into calls(id,organization_id,rep_id,created_at) values($1,$2,$3,'2026-12-02')",
+      [callId, org, rep],
+    );
+    await db.query(
+      "insert into call_transcripts(id,organization_id,call_id,transcript_text) values($1,$2,$3,$4)",
+      [transcriptId, org, callId, source.transcript_text],
+    );
+    await db.query(
+      "insert into coaching_canonical_runs(id,organization_id,call_id,rep_id,transcript_id,rule_version,call_occurred_at,started_at,source_snapshot,coverage,models) values($1,$2,$3,$4,$5,'canonical-v1','2026-12-02',now(),$6,'{\"complete\":true}','[]')",
+      [runId, org, callId, rep, transcriptId, source],
+    );
+    for (const [index, key] of ["discovery", "listening", "next-step"].entries()) {
+      await db.query(
+        "insert into coaching_canonical_observations(organization_id,run_id,call_id,rep_id,behavior_key,anchor,observed,stage,opportunity,explanation,confidence,evidence) values($1,$2,$3,$4,$5,$6,true,'decision','Fixture opportunity','Fixture evidence','high',$7)",
+        [
+          org,
+          runId,
+          callId,
+          rep,
+          key,
+          n === 0 ? index : 2 - index,
+          {
+            rep: source.resolved_turns.slice(1),
+            buyer: source.resolved_turns.slice(0, 1),
+            context: source.resolved_turns,
+          },
+        ],
+      );
+    }
+  }
+  await asUser(owner);
+  const result = (
+    await db.query<any>(
+      "select coaching_canonical_explorer($1,'2026-12-01','2026-12-03',null,'',null,$2::uuid[]) value",
+      [org, [id(300), id(301)]],
+    )
+  ).rows[0].value;
+  expect(result.sequenceCalls).toBe(1);
+  expect(result.totalCalls).toBe(2);
+  await system();
+  await db.exec("rollback");
 });
 it("rejects a changed transcript before publishing and stops stale source rates from being current", async () => {
   const lease = await claim(1, true);

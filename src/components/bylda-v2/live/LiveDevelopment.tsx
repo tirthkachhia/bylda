@@ -19,12 +19,19 @@ import { repsQuery, organizationMembersQuery } from "@/lib/queries";
 import { CoachingAssignments } from "@/components/app/coaching/CoachingAssignments";
 import { supabase } from "@/integrations/supabase/client";
 import { ActionOutcomeError } from "@/lib/bylda-v2/action-error";
+import { LiveMonitors } from "./LiveMonitors";
 
 export function LiveDevelopment() {
   const { service, location } = useWorkspace(),
     c = service.context!;
   const [tab, setTab] = useState(
-      location.view === "methodology" ? "Methodology" : "Measured objectives",
+      location.view === "methodology"
+        ? "Methodology"
+        : location.view === "monitors"
+          ? "Monitors"
+          : location.view === "assignments"
+            ? "Assignments"
+            : "Measured objectives",
     ),
     [creating, setCreating] = useState(location.view === "create");
   const q = useInfiniteQuery({
@@ -39,8 +46,8 @@ export function LiveDevelopment() {
       <Tabs
         items={
           c.manager
-            ? ["Measured objectives", "Assignments", "Methodology"]
-            : ["Measured objectives", "Assignments"]
+            ? ["Measured objectives", "Assignments", "Monitors", "Methodology"]
+            : ["Measured objectives", "Assignments", "Monitors"]
         }
         value={tab}
         onChange={setTab}
@@ -53,6 +60,8 @@ export function LiveDevelopment() {
           </Notice>
           <CoachingAssignments assignmentId={location.id} />
         </>
+      ) : tab === "Monitors" ? (
+        <LiveMonitors />
       ) : tab === "Methodology" ? (
         <BehaviorDefinitions />
       ) : (

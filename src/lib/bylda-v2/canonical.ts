@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdge } from "@/lib/invokeEdge";
 import type { Evidence } from "@/lib/coaching/behavior";
-import type { BehaviorKey } from "./types";
+import type { BehaviorKey, Measurement } from "./types";
 import type { Landscape } from "./landscape";
 // The generated schema predates the canonical migration.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,6 +44,78 @@ export type CanonicalRun = {
     audio_path: string | null;
   };
 };
+export type CanonicalExample = {
+  id: string;
+  run_id: string;
+  anchor: number;
+  title: string;
+  rep_id: string | null;
+  rep_name: string | null;
+  duration: number | null;
+  disposition: string | null;
+  occurred_at: string;
+  opportunity: string;
+  explanation: string;
+  observations: number;
+};
+export type CanonicalExplorerRow = {
+  behavior: BehaviorKey;
+  current: Measurement & { calls: number; rateAvailable: boolean; sampleAdequate?: boolean };
+  previous: Measurement & { calls: number; rateAvailable: boolean; sampleAdequate?: boolean };
+  comparable: boolean;
+  observedCalls: number;
+  recurring: boolean;
+  spread: Array<{
+    rep_id: string;
+    name: string;
+    observed: number;
+    eligible: number;
+    calls: number;
+  }>;
+  outcomes: Array<{ observed: boolean; outcome: string; calls: number }>;
+  examples: CanonicalExample[];
+};
+export type CanonicalExplorer = {
+  rows: CanonicalExplorerRow[];
+  totalCalls: number;
+  eligibleCalls: number;
+  sequenceCalls: number;
+  ruleVersion: string;
+  period: Landscape["current"]["period"];
+};
+export type ExplorerScope = {
+  until?: string;
+  days?: number;
+  repId?: string | null;
+  search?: string;
+  outcome?: string | null;
+  callIds?: string[];
+};
+export function canonicalExplorerQuery(org: string, scope: ExplorerScope = {}) {
+  return queryOptions({
+    queryKey: ["canonical-explorer", org, scope],
+    enabled: !!org,
+    queryFn: async ({ signal }): Promise<CanonicalExplorer> => {
+      const until = scope.until ? new Date(scope.until) : new Date(),
+        since = new Date(until.getTime() - (scope.days ?? 60) * 86400000);
+      const { data, error } = await db
+        .rpc("coaching_canonical_explorer", {
+          p_org: org,
+          p_since: since.toISOString(),
+          p_until: until.toISOString(),
+          p_rep: scope.repId ?? null,
+          p_search: scope.search ?? "",
+          p_outcome: scope.outcome ?? null,
+          p_calls: scope.callIds ?? null,
+        })
+        .abortSignal(signal);
+      if (error) throw error;
+      if (!data || !Array.isArray(data.rows))
+        throw new Error("Behavioral metrics are unavailable.");
+      return data;
+    },
+  });
+}
 export function canonicalProfilesQuery(org: string, callIds: string[]) {
   const ids = [...new Set(callIds)].sort();
   return queryOptions({
@@ -73,7 +145,15 @@ export function canonicalProfilesQuery(org: string, callIds: string[]) {
 }
 export function canonicalObservationsQuery(
   org: string,
-  options: { callIds?: string[]; since?: string; until?: string; repId?: string | null },
+  options: {
+    callIds?: string[];
+    since?: string;
+    until?: string;
+    repId?: string | null;
+    behavior?: BehaviorKey;
+    search?: string;
+    outcome?: string | null;
+  },
 ) {
   const ids = options.callIds ? [...new Set(options.callIds)].sort() : null;
   const batches = ids
@@ -96,13 +176,16 @@ export function canonicalObservationsQuery(
       next: { batch: number; offset: number } | null;
     }> => {
       const { data, error } = await db
-        .rpc("read_coaching_canonical_observations", {
+        .rpc("read_coaching_canonical_sources", {
           p_org: org,
           p_calls: batches[pageParam.batch],
           p_since: options.since ?? null,
           p_until: options.until ?? null,
           p_rep: options.repId ?? null,
           p_offset: pageParam.offset,
+          p_behavior: options.behavior ?? null,
+          p_search: options.search ?? "",
+          p_outcome: options.outcome ?? null,
         })
         .abortSignal(signal);
       if (error) throw error;

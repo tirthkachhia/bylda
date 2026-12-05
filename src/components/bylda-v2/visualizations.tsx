@@ -34,86 +34,215 @@ export function Position({
 export function FingerprintView({
   values,
   compact = false,
+  comparison,
+  variant = "profile",
 }: {
   values: Fingerprint;
   compact?: boolean;
+  comparison?: Fingerprint;
+  variant?: "profile" | "polygon";
 }) {
-  const center = 100,
-    radius = 75,
-    point = (index: number, r: number) => {
-      const angle = ((index * 72 - 90) * Math.PI) / 180;
-      return [center + Math.cos(angle) * r, center + Math.sin(angle) * r];
-    };
   return (
     <div className={`b2-fingerprint ${compact ? "b2-compact" : ""}`}>
-      <svg
-        viewBox="0 0 200 200"
-        role="img"
-        aria-label="Behavioral fingerprint. Longer means more frequent, not better. Values are listed beside the figure."
-      >
-        {[0.25, 0.5, 0.75, 1].map((r) => (
-          <circle
-            key={r}
-            cx={center}
-            cy={center}
-            r={radius * r}
-            fill="none"
-            stroke="var(--b2-line)"
-          />
-        ))}
-        {behaviorKeys.map((key, i) => {
-          const end = point(i, radius),
-            r = rate(values[key]),
-            p = point(i, radius * (r ?? 1));
-          return (
-            <g key={key} data-behavior={key}>
-              <line x1={center} y1={center} x2={end[0]} y2={end[1]} stroke="var(--b2-line)" />
-              {r !== null && (
-                <line
-                  x1={center}
-                  y1={center}
-                  x2={end[0]}
-                  y2={end[1]}
-                  stroke="var(--behavior-ink)"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  opacity=".18"
-                />
-              )}
-              {r !== null ? (
-                <line
-                  x1={center}
-                  y1={center}
-                  x2={p[0]}
-                  y2={p[1]}
-                  stroke="var(--behavior-ink)"
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                />
-              ) : null}
-              <circle
-                cx={p[0]}
-                cy={p[1]}
-                r="4"
-                fill={r === null ? "var(--b2-shell)" : "var(--behavior-ink)"}
-                stroke="var(--behavior-ink)"
-              />
-            </g>
-          );
-        })}
-      </svg>
+      {variant === "polygon" ? (
+        <FingerprintGlyph values={values} comparison={comparison} />
+      ) : (
+        <ProfileGlyph values={values} comparison={comparison} />
+      )}
       <dl>
         {behaviorKeys.map((key) => (
           <div key={key} data-behavior={key}>
             <dt>{behaviorLabels[key]}</dt>
             <dd>
-              <Position value={values[key]} color={key} />
+              <Position
+                value={values[key]}
+                color={key}
+                comparison={comparison ? (rate(comparison[key]) ?? undefined) : undefined}
+              />
             </dd>
           </div>
         ))}
       </dl>
-      <p className="b2-meta">Length = observed frequency. Open axes = not measured. Not a score.</p>
+      <p className="b2-meta">
+        Length = observed frequency. Open axes = not measured.{" "}
+        {comparison ? "Dashed = comparison sample. " : ""}Not a score.
+      </p>
     </div>
+  );
+}
+function ProfileGlyph({ values, comparison }: { values: Fingerprint; comparison?: Fingerprint }) {
+  const point = (i: number, r: number) => {
+    const angle = ((i * 72 - 90) * Math.PI) / 180;
+    return [100 + Math.cos(angle) * 75 * r, 100 + Math.sin(angle) * 75 * r];
+  };
+  return (
+    <svg
+      viewBox="0 0 200 200"
+      role="img"
+      aria-label="Behavioral profile. Colored segment length is observed frequency, not quality. Exact counts are listed beside the figure."
+    >
+      {[0.25, 0.5, 0.75, 1].map((r) => (
+        <circle key={r} cx="100" cy="100" r={75 * r} fill="none" stroke="var(--b2-line)" />
+      ))}
+      {behaviorKeys.map((key, i) => {
+        const end = point(i, 1),
+          value = rate(values[key]),
+          p = point(i, value ?? 1),
+          comparisonRate = comparison ? rate(comparison[key]) : null,
+          b = comparisonRate !== null ? point(i, comparisonRate) : null;
+        return (
+          <g key={key} data-behavior={key}>
+            <line x1="100" y1="100" x2={end[0]} y2={end[1]} stroke="var(--b2-line)" />
+            {value !== null && (
+              <line
+                x1="100"
+                y1="100"
+                x2={p[0]}
+                y2={p[1]}
+                stroke="var(--behavior-ink)"
+                strokeWidth="8"
+              />
+            )}
+            <circle
+              cx={p[0]}
+              cy={p[1]}
+              r="3"
+              fill={value === null ? "var(--b2-shell)" : "var(--behavior-ink)"}
+              stroke="var(--behavior-ink)"
+            />
+            {b && <circle cx={b[0]} cy={b[1]} r="2" fill="var(--b2-text)" />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+export function FingerprintGlyph({
+  values,
+  comparison,
+}: {
+  values: Fingerprint;
+  comparison?: Fingerprint;
+}) {
+  const point = (i: number, ratio: number) => {
+    const angle = ((i * 72 - 90) * Math.PI) / 180;
+    return [100 + Math.cos(angle) * 78 * ratio, 100 + Math.sin(angle) * 78 * ratio];
+  };
+  const shape = (values: Fingerprint) =>
+    behaviorKeys.map((key, i) => ({
+      key,
+      ratio: rate(values[key]),
+      point: point(i, rate(values[key]) ?? 1),
+    }));
+  const measured = shape(values),
+    baseline = comparison ? shape(comparison) : [];
+  const path = (points: typeof measured) => points.map((v) => v.point.join(",")).join(" ");
+  const label = behaviorKeys
+    .map(
+      (key) =>
+        `${behaviorLabels[key]}: ${values[key] && rate(values[key]) !== null ? `${values[key]!.observed}/${values[key]!.eligible}` : "not measured"}`,
+    )
+    .join("; ");
+  return (
+    <svg
+      className="b2-fingerprint-glyph"
+      viewBox="0 0 200 200"
+      role="img"
+      aria-label={`Behavioral fingerprint. ${label}. Frequency, not a score.`}
+    >
+      <title>{label}</title>
+      {[0.25, 0.5, 0.75, 1].map((r) => (
+        <polygon
+          key={r}
+          points={behaviorKeys.map((_, i) => point(i, r).join(",")).join(" ")}
+          fill="none"
+          stroke="var(--b2-line)"
+          strokeWidth="1.2"
+        />
+      ))}
+      {behaviorKeys.map((key, i) => (
+        <line
+          key={key}
+          x1="100"
+          y1="100"
+          x2={point(i, 1)[0]}
+          y2={point(i, 1)[1]}
+          stroke="var(--b2-line)"
+          strokeDasharray="3 4"
+        />
+      ))}
+      {baseline.length > 0 && baseline.every((v) => v.ratio !== null) && (
+        <polygon
+          data-comparison="true"
+          points={path(baseline)}
+          fill="none"
+          stroke="#6d6680"
+          strokeWidth="1.5"
+          strokeDasharray="4 4"
+        />
+      )}
+      {measured.every((v) => v.ratio !== null) ? (
+        <polygon
+          data-measured-shape="true"
+          points={path(measured)}
+          fill="#8555a8"
+          fillOpacity=".22"
+          stroke="#7e509d"
+          strokeWidth="2"
+        />
+      ) : (
+        measured.map((v, i) => {
+          const next = measured[(i + 1) % measured.length];
+          return v.ratio !== null && next.ratio !== null ? (
+            <line
+              key={v.key}
+              x1={v.point[0]}
+              y1={v.point[1]}
+              x2={next.point[0]}
+              y2={next.point[1]}
+              stroke="#7e509d"
+              strokeWidth="2"
+            />
+          ) : null;
+        })
+      )}
+      {measured.map((v) => (
+        <circle
+          key={v.key}
+          data-axis={v.key}
+          data-measured={v.ratio !== null}
+          cx={v.point[0]}
+          cy={v.point[1]}
+          r={v.ratio === null ? 3.5 : 2}
+          fill={v.ratio === null ? "var(--b2-shell)" : "#7e509d"}
+          stroke="#7e509d"
+        />
+      ))}
+    </svg>
+  );
+}
+export function BehaviorIcon({ behavior }: { behavior: string }) {
+  const paths: Record<string, string> = {
+    discovery: "M3 5l7 5 7-5M3 10l7 5 7-5M6 15l4 3 4-3",
+    clarification: "M2 4l7 6-7 6M9 10h8m-4-4l4 4-4 4",
+    listening: "M3 15V8m4 7V4m4 11V6m4 9v-4M1 18h17",
+    premature: "M2 10h15M10 4l7 6-7 6",
+    "next-step": "M2 17h4v-5h5V7h6V2",
+  };
+  return (
+    <svg
+      className="b2-behavior-icon"
+      data-behavior={behavior}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="var(--behavior-ink)"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[behavior] ?? paths.clarification} />
+    </svg>
   );
 }
 export function ObservationStrip({
