@@ -1,12 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
-import { FingerprintView } from "../visualizations";
+import { FingerprintView, FingerprintGlyph } from "../visualizations";
 import { landscapeFingerprint } from "@/lib/bylda-v2/landscape";
-import { canonicalProfilesQuery, canonicalRunQuery } from "@/lib/bylda-v2/canonical";
-import { CanonicalPatterns, CanonicalCallAnalysis } from "./CanonicalPatterns";
+import {
+  canonicalProfilesQuery,
+  canonicalRunQuery,
+  canonicalExplorerQuery,
+} from "@/lib/bylda-v2/canonical";
+import { CanonicalCallAnalysis } from "./CanonicalPatterns";
+import { CanonicalPatterns } from "./PatternGroups";
 import {
   type CoachingCall,
   loadCoachingCallsPage,
@@ -38,8 +43,10 @@ const callFinding = (x: Pick<CoachingCall, "coaching_stage" | "insight">) =>
       ? "Analysis is in progress. Retained sources remain available for review."
       : (x.insight?.summary ?? "No current analysis is available for this conversation.");
 export function LiveCalls() {
-  const { service, go, location, callView } = useWorkspace(),
+  const { service, go, location, callView, sourceFilter } = useWorkspace(),
     c = service.context!;
+  const [sourceUntil, setSourceUntil] = useState(() => new Date().toISOString());
+  const fingerprintTrigger = useRef<HTMLButtonElement | null>(null);
   const [search, setSearch] = useState(callView.current?.q ?? ""),
     [query, setQuery] = useState(search),
     [rep, setRep] = useState(callView.current?.rep ?? ""),
@@ -78,7 +85,7 @@ export function LiveCalls() {
   const scope = {
     organizationId: c.organizationId,
     repId: c.manager ? rep || null : c.representativeId,
-    since: null,
+    since: new Date(Date.parse(sourceUntil) - (sourceFilter?.days ?? 60) * 86400000).toISOString(),
     search: query,
     outcome: outcome || null,
     oldestFirst: oldest,
@@ -112,7 +119,7 @@ export function LiveCalls() {
           )
         : true,
   );
-  const current = rows.find((x) => x.id === selected) ?? rows[0];
+  const current = selected ? rows.find((x) => x.id === selected) : rows[0];
   const comparisonA = useQuery(
     coachingCallQuery(
       c.organizationId,
@@ -135,6 +142,19 @@ export function LiveCalls() {
     ]),
     enabled: (rows.length > 0 && lens === "Fingerprints") || (compare && checked.length === 2),
   });
+  const explorerScope = {
+    until: sourceUntil,
+    days: sourceFilter?.days ?? 60,
+    repId: scope.repId,
+    search: query,
+    outcome: outcome || null,
+    ...(queue !== "All calls" ? { callIds: rows.map((x) => x.id) } : {}),
+  };
+  const cohort = useQuery({
+    ...canonicalExplorerQuery(c.organizationId, explorerScope),
+    enabled: lens === "Fingerprints",
+  });
+  const comparisonFingerprint = landscapeFingerprint(cohort.data?.rows);
   const outcomes = [
     ...new Set([outcome, ...calls.map((x) => x.disposition)].filter((x): x is string => !!x)),
   ];
@@ -149,6 +169,19 @@ export function LiveCalls() {
     <>
       <div className="b2-toolbar">
         <Tabs items={["Table", "Fingerprints", "Patterns"]} value={lens} onChange={setLens} />
+        {sourceFilter && (
+          <select
+            aria-label="Call source period"
+            value={sourceFilter.days}
+            onChange={(event) => sourceFilter.setDays(Number(event.target.value))}
+          >
+            {[30, 60, 90].map((days) => (
+              <option key={days} value={days}>
+                Last {days} days
+              </option>
+            ))}
+          </select>
+        )}
         <input
           className="b2-search"
           type="search"
@@ -177,7 +210,14 @@ export function LiveCalls() {
         <Action onClick={() => setFilters((v) => !v)}>More filters</Action>
         <span className="b2-spacer" />
         <Action onClick={() => setImporting(true)}>Import</Action>
-        <Action onClick={() => void q.refetch()}>Refresh</Action>
+        <Action
+          onClick={() => {
+            setSourceUntil(new Date().toISOString());
+            void q.refetch();
+          }}
+        >
+          Refresh
+        </Action>
       </div>
       {filters && (
         <div className="b2-toolbar b2-filter-panel">
@@ -200,20 +240,24 @@ export function LiveCalls() {
           <Action onClick={clear}>Clear filters</Action>
         </div>
       )}
-      <Section title="Conversation review" meta="source-backed intelligence">
-        <p className="b2-secondary">
-          Search your authorized library, inspect a retained exchange, or open a conversation to
-          review its transcript, recording and behavioral evidence.
-        </p>
-      </Section>
-      <div className="b2-calls-layout">
+      {lens === "Table" && (
+        <Section title="Conversation review" meta="source-backed intelligence">
+          <p className="b2-secondary">
+            Search your authorized library, inspect a retained exchange, or open a conversation to
+            review its transcript, recording and behavioral evidence.
+          </p>
+        </Section>
+      )}
+      <div className={`b2-calls-layout ${lens !== "Table" ? "b2-calls-exploration" : ""}`}>
         <div>
-          <Tabs
-            items={["All calls", "Processing", "Failed"]}
-            value={queue}
-            onChange={setQueue}
-            label="Call collection"
-          />
+          {lens === "Table" && (
+            <Tabs
+              items={["All calls", "Processing", "Failed"]}
+              value={queue}
+              onChange={setQueue}
+              label="Call collection"
+            />
+          )}
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             <p className="b2-meta">
               {rows.length} loaded conversations · {q.data?.pages[0].total ?? "Unknown"} matching
@@ -295,10 +339,10 @@ export function LiveCalls() {
               </div>
             ) : lens === "Fingerprints" ? (
               <>
-                <Notice>
-                  Each axis shows observed / verified eligible opportunities in that conversation.
-                  Open axes mean unavailable eligibility; longer does not mean better.
-                </Notice>
+                <p className="b2-meta b2-chart-caption">
+                  Shape = discovery, clarification, listening, premature, next step · dashed =
+                  matching cohort rate · open axis = not measured · frequency, not a score
+                </p>
                 <QueryState
                   pending={canonical.isPending}
                   error={canonical.error}
@@ -309,23 +353,44 @@ export function LiveCalls() {
                       <button
                         key={x.id}
                         className="b2-fingerprint-item"
-                        aria-pressed={current?.id === x.id}
-                        onClick={() => setSelected(x.id)}
+                        aria-pressed={selected === x.id}
+                        onClick={(event) => {
+                          fingerprintTrigger.current = event.currentTarget;
+                          setSelected(x.id);
+                        }}
                       >
-                        <strong>{callTitle(x)}</strong>
-                        <FingerprintView
+                        <FingerprintGlyph
                           values={landscapeFingerprint(
                             canonical.data?.find((profile) => profile.callId === x.id)?.rows,
                           )}
-                          compact
+                          comparison={cohort.data ? comparisonFingerprint : undefined}
                         />
+                        <span className="b2-fingerprint-description">
+                          <strong>{callTitle(x)}</strong>
+                          <small className="b2-meta">
+                            {x.repName} · {formatWhen(x.started_at ?? x.created_at)} ·{" "}
+                            {formatDuration(x.duration)}
+                          </small>
+                          <span className="b2-fingerprint-finding">
+                            {cohort.data?.rows
+                              .flatMap((row) => row.examples)
+                              .find((example) => example.id === x.id)?.opportunity ??
+                              (canonical.data?.find((profile) => profile.callId === x.id)
+                                ?.status === "completed"
+                                ? "Inspect the verified behavior counts"
+                                : "Canonical source analysis unavailable")}
+                          </span>
+                          <small className="b2-meta">
+                            {x.disposition ?? "Outcome unavailable"}
+                          </small>
+                        </span>
                       </button>
                     ))}
                   </div>
                 </QueryState>
               </>
             ) : (
-              <CanonicalPatterns callIds={rows.map((x) => x.id)} />
+              <CanonicalPatterns {...explorerScope} />
             )}
             {q.hasNextPage && (
               <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -334,45 +399,77 @@ export function LiveCalls() {
             )}
           </QueryState>
         </div>
-        <aside className="b2-inspector" aria-label="Selected conversation">
-          <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
-          {current ? (
-            <>
-              <h1>{callTitle(current)}</h1>
-              <p className="b2-meta">
-                {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
-                {formatDuration(current.duration)}
-              </p>
-              <Section title="Observed finding">
-                <p>{callFinding(current)}</p>
-              </Section>
-              <Section title="Source status">
-                <p>{current.coaching_stage ?? "Processing state unavailable"}</p>
-                {current.coaching_error && (
-                  <Notice tone="warning">
-                    Processing failed. Open the conversation to inspect available sources and retry.
-                  </Notice>
+        {(lens === "Table" || !!selected) && (
+          <aside
+            className="b2-inspector"
+            aria-label="Selected conversation"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && lens !== "Table") {
+                event.stopPropagation();
+                setSelected("");
+                fingerprintTrigger.current?.focus();
+              }
+            }}
+          >
+            {lens !== "Table" && (
+              <Action
+                onClick={() => {
+                  setSelected("");
+                  fingerprintTrigger.current?.focus();
+                }}
+              >
+                Close inspector
+              </Action>
+            )}
+            <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
+            {current ? (
+              <>
+                <h1>{callTitle(current)}</h1>
+                {lens !== "Table" && (
+                  <FingerprintView
+                    variant="polygon"
+                    values={landscapeFingerprint(
+                      canonical.data?.find((profile) => profile.callId === current.id)?.rows,
+                    )}
+                    comparison={cohort.data ? comparisonFingerprint : undefined}
+                  />
                 )}
-                <p>
-                  {current.transcript ? "Transcript available" : "Transcript unavailable"} ·{" "}
-                  {current.audio_path || current.recording_url
-                    ? "Recording source present"
-                    : "Recording unavailable"}
+                <p className="b2-meta">
+                  {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
+                  {formatDuration(current.duration)}
                 </p>
-              </Section>
-              <div className="b2-actions">
-                <Action primary onClick={() => go("call", undefined, current.id)}>
-                  Open conversation
-                </Action>
-                <Action onClick={() => go("call", "transcript", current.id)}>
-                  Read transcript
-                </Action>
-              </div>
-            </>
-          ) : (
-            <Notice>Select a conversation to inspect its evidence.</Notice>
-          )}
-        </aside>
+                <Section title="Observed finding">
+                  <p>{callFinding(current)}</p>
+                </Section>
+                <Section title="Source status">
+                  <p>{current.coaching_stage ?? "Processing state unavailable"}</p>
+                  {current.coaching_error && (
+                    <Notice tone="warning">
+                      Processing failed. Open the conversation to inspect available sources and
+                      retry.
+                    </Notice>
+                  )}
+                  <p>
+                    {current.transcript ? "Transcript available" : "Transcript unavailable"} ·{" "}
+                    {current.audio_path || current.recording_url
+                      ? "Recording source present"
+                      : "Recording unavailable"}
+                  </p>
+                </Section>
+                <div className="b2-actions">
+                  <Action primary onClick={() => go("call", undefined, current.id)}>
+                    Open conversation
+                  </Action>
+                  <Action onClick={() => go("call", "transcript", current.id)}>
+                    Read transcript
+                  </Action>
+                </div>
+              </>
+            ) : (
+              <Notice>Select a conversation to inspect its evidence.</Notice>
+            )}
+          </aside>
+        )}
       </div>
       <Modal
         title="Import conversations"
@@ -380,7 +477,7 @@ export function LiveCalls() {
         open={importing}
         onClose={() => setImporting(false)}
       >
-        <LiveImport />
+        <LiveImport onImported={() => setSourceUntil(new Date().toISOString())} />
       </Modal>
       <Modal
         title="Compare conversations"
@@ -406,6 +503,7 @@ export function LiveCalls() {
               {comparedCalls.map((x) => (
                 <Section key={x.id} title={callTitle(x)}>
                   <FingerprintView
+                    variant="polygon"
                     values={landscapeFingerprint(
                       canonical.data?.find((profile) => profile.callId === x.id)?.rows,
                     )}
@@ -427,7 +525,7 @@ export function LiveCalls() {
     </>
   );
 }
-function LiveImport() {
+function LiveImport({ onImported }: { onImported: () => void }) {
   const { service } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
@@ -464,7 +562,11 @@ function LiveImport() {
             repId={rep.id}
             repName={rep.name}
             personal={!c.manager}
-            onImported={() => void qc.invalidateQueries({ queryKey: ["v2-calls"] })}
+            onImported={() => {
+              onImported();
+              void qc.invalidateQueries({ queryKey: ["v2-calls"] });
+              void qc.invalidateQueries({ queryKey: ["canonical-explorer"] });
+            }}
           />
         ) : (
           <Notice>Choose an authorized representative before uploading.</Notice>

@@ -15,16 +15,28 @@ import {
   type CanonicalObservation,
 } from "@/lib/bylda-v2/canonical";
 
-export function CanonicalPatterns({
+export function CanonicalSourceReview({
   callIds,
   repId,
+  initialBehavior = "discovery",
+  search,
+  outcome,
+  sourcesOnly = false,
+  measurement,
+  period,
 }: {
   callIds?: string[];
   repId?: string | null;
+  initialBehavior?: BehaviorKey;
+  search?: string;
+  outcome?: string | null;
+  sourcesOnly?: boolean;
+  measurement?: import("@/lib/bylda-v2/canonical").CanonicalExplorerRow["current"];
+  period?: { start: string; end: string };
 }) {
   const { service, sourceFilter, go } = useWorkspace(),
     c = service.context!;
-  const [selected, setSelected] = useState<BehaviorKey>("discovery"),
+  const [selected, setSelected] = useState<BehaviorKey>(initialBehavior),
     [until] = useState(() => new Date().toISOString());
   const days = sourceFilter?.days ?? 60,
     since = new Date(Date.parse(until) - days * 86400000).toISOString();
@@ -35,10 +47,15 @@ export function CanonicalPatterns({
     enabled: !callIds,
   });
   const sources = useInfiniteQuery(
-    canonicalObservationsQuery(
-      c.organizationId,
-      callIds ? { callIds } : { since, until, repId: scopeRep },
-    ),
+    canonicalObservationsQuery(c.organizationId, {
+      callIds,
+      since: period?.start ?? (callIds ? undefined : since),
+      until: period?.end ?? (callIds ? undefined : until),
+      repId: scopeRep,
+      behavior: selected,
+      search,
+      outcome,
+    }),
   );
   const events = sources.data?.pages.flatMap((page) => page.items) ?? [];
   const samples = behaviorKeys.map((key) => {
@@ -59,7 +76,7 @@ export function CanonicalPatterns({
       },
     };
   });
-  const current = samples.find((row) => row.key === selected)?.sample;
+  const current = measurement ?? samples.find((row) => row.key === selected)?.sample;
   const selectedEvents = events.filter((event) => event.behavior_key === selected);
   const repeatedCalls = new Set(
     selectedEvents.filter((event) => event.observed).map((event) => event.call_id),
@@ -82,6 +99,7 @@ export function CanonicalPatterns({
         qc.invalidateQueries({ queryKey: ["canonical-observations"] }),
         qc.invalidateQueries({ queryKey: ["canonical-call-profiles"] }),
         qc.invalidateQueries({ queryKey: ["v2-landscape"] }),
+        qc.invalidateQueries({ queryKey: ["canonical-explorer"] }),
       ]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The observation could not be flagged.");
@@ -96,26 +114,28 @@ export function CanonicalPatterns({
         callIds ? "canonical-v1 · loaded conversations" : "canonical-v1 · selected source period"
       }
     >
-      <QueryState
-        pending={callIds ? profiles.isPending : landscape.isPending}
-        error={callIds ? profiles.error : landscape.error}
-        retry={callIds ? profiles.refetch : landscape.refetch}
-      >
-        <div className="b2-canonical-patterns">
-          {samples.map(({ key, sample }) => (
-            <button
-              key={key}
-              className="b2-card b2-pattern-choice"
-              aria-pressed={selected === key}
-              onClick={() => setSelected(key)}
-            >
-              <strong>{behaviorLabels[key]}</strong>
-              <Position value={sample?.rateAvailable ? sample : null} color={key} />
-              <small>{sample?.calls ?? 0} source calls</small>
-            </button>
-          ))}
-        </div>
-      </QueryState>
+      {!sourcesOnly && (
+        <QueryState
+          pending={callIds ? profiles.isPending : landscape.isPending}
+          error={callIds ? profiles.error : landscape.error}
+          retry={callIds ? profiles.refetch : landscape.refetch}
+        >
+          <div className="b2-canonical-patterns">
+            {samples.map(({ key, sample }) => (
+              <button
+                key={key}
+                className="b2-card b2-pattern-choice"
+                aria-pressed={selected === key}
+                onClick={() => setSelected(key)}
+              >
+                <strong>{behaviorLabels[key]}</strong>
+                <Position value={sample?.rateAvailable ? sample : null} color={key} />
+                <small>{sample?.calls ?? 0} source calls</small>
+              </button>
+            ))}
+          </div>
+        </QueryState>
+      )}
       <Section
         title={behaviorLabels[selected]}
         meta={
@@ -287,7 +307,7 @@ export function CanonicalCallAnalysis({ callId }: { callId: string }) {
           {queued ? "Queued for canonical analysis…" : "Analyze canonical behaviors"}
         </Action>
       )}
-      <CanonicalPatterns callIds={[callId]} />
+      <CanonicalSourceReview callIds={[callId]} />
       <CanonicalReviews callId={callId} />
     </Section>
   );
@@ -321,6 +341,7 @@ function CanonicalReviews({ callId }: { callId: string }) {
         qc.invalidateQueries({ queryKey: ["canonical-observations"] }),
         qc.invalidateQueries({ queryKey: ["canonical-call-profiles"] }),
         qc.invalidateQueries({ queryKey: ["v2-landscape"] }),
+        qc.invalidateQueries({ queryKey: ["canonical-explorer"] }),
       ]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The reading could not be reviewed.");

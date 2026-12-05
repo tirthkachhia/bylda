@@ -1,5 +1,15 @@
 # Authorized backend integration follow-up
 
+## Current canonical metrics integration — December 5, 2026
+
+The historical "no default mapping" statement below predates the subsequently authorized `canonical-v1` implementation. Migrations `20261203000001`–`20261203000003` install five independent product-default rules with explicit provenance, durable analysis chunks, retained exact sources, dispute exclusions and source invalidation. They preserve earlier workspace-approved revisions. These rules describe verified detected opportunities, not exhaustive exposure or validated commercial impact.
+
+The subsequent metric presentation work is recorded in [METRICS_DESIGN_ACCEPTANCE.md](METRICS_DESIGN_ACCEPTANCE.md). Migrations `20261205000001`–`20261205000002` add full-filtered-cohort canonical exploration, representative spread, distinct-call recorded-outcome groups, ordered same-run sequences and behavior-filtered source pagination. Uploaded filenames are searchable through the same existing authorized call search.
+
+Calls use polygon fingerprints and grouped pattern rows. People retain the separate colored-spoke profile and real comparison marks. The behavioral landscape exposes all five frequencies, observed/eligible counts, gated period changes, representative spread, recorded outcome groups and exact supporting sources. Home no longer substitutes empty legacy-family counts for available canonical observations.
+
+Current validation: 759 application tests across 99 files; TypeScript; ESLint with the ten existing refresh warnings; PostgreSQL-compatible tests for access boundaries, explicit zero, source freshness, filters, recurring-sample thresholds and exact sequence order. Production visual checks are recorded separately in the acceptance document; passing these checks does not certify all 202 design variants.
+
 Presentation correction: [PR11_PRESENTATION_RESTORE.md](PR11_PRESENTATION_RESTORE.md) records the restoration of PR #11’s designed layouts around the live backend and its separate regression/browser checks.
 
 This records the backend and live V2 work requested after PR #11 merged. It supersedes the original frontend-only integration status and protected-file boundary. The original design inventory and QA records remain historical evidence, not a claim that every Figma variant is accepted.

@@ -302,11 +302,8 @@ export function ByldaWorkspace({
                       : (workspaceName ?? "Workspace")}
                   </span>
                   <span className="b2-spacer" />
-                  <button className="b2-context-command b2-link" onClick={() => setAskOpen(true)}>
-                    Command ⌘K <span aria-hidden="true">›</span>
-                  </button>
                   {service.mode === "live" &&
-                    ["home", "intelligence", "people", "prospects"].includes(area) && (
+                    ["home", "intelligence", "prospects"].includes(area) && (
                       <WorkspaceScopeControls />
                     )}
                   <button

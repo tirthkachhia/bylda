@@ -105,6 +105,12 @@ beforeAll(async () => {
     readFileSync("supabase/migrations/20261201000001_coaching_search_disputes.sql", "utf8"),
   );
   await db.exec(
+    readFileSync("supabase/migrations/20261205000002_recording_name_search.sql", "utf8"),
+  );
+  await db.exec(
+    `update calls set metadata=coalesce(metadata,'{}')||'{"recording_name":"Recording & literal"}'`,
+  );
+  await db.exec(
     readFileSync("supabase/migrations/20261201000002_coaching_publications.sql", "utf8"),
   );
   await db.exec(readFileSync("supabase/migrations/20261201000003_coaching_objectives.sql", "utf8"));
@@ -540,6 +546,17 @@ describe("reviewed knowledge publication", () => {
 });
 
 describe("authorized server search", () => {
+  it("finds uploaded recording names under the same source permissions", async () => {
+    await asUser(agent);
+    expect(
+      (
+        await db.query<{ id: string }>(
+          "select id from coaching_search_calls($1,'Recording & literal')",
+          [org],
+        )
+      ).rows.map((row) => row.id),
+    ).toEqual([call]);
+  });
   it("searches transcripts and contacts without broadening representative scope", async () => {
     await asUser(agent);
     const result = await db.query<{ id: string }>(

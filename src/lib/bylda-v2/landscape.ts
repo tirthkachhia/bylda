@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { behaviorKeys, type BehaviorKey, type Fingerprint } from "./types";
+import { behaviorKeys, type BehaviorKey, type Fingerprint, type Measurement } from "./types";
 import type { SourceMeasurement } from "./development-service";
 export type Landscape = {
   behavior: BehaviorKey;
@@ -35,7 +35,9 @@ export function landscapeQuery(org: string, rep: string | null, days = 30) {
     },
   });
 }
-export function landscapeFingerprint(rows: Landscape[] = []): Fingerprint {
+export function landscapeFingerprint(
+  rows: Array<{ behavior: BehaviorKey; current: Measurement & { rateAvailable: boolean } }> = [],
+): Fingerprint {
   return Object.fromEntries(
     behaviorKeys.map((key) => {
       const sample = rows.find((r) => r.behavior === key)?.current;

@@ -74,6 +74,58 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "canonical-explorer")
+      data = {
+        totalCalls: 20,
+        eligibleCalls: 12,
+        sequenceCalls: 3,
+        ruleVersion: "canonical-v1",
+        period: measurement.period,
+        rows: ["clarification", "premature", "discovery", "next-step", "listening"].map(
+          (behavior) => ({
+            behavior,
+            current: {
+              ...measurement,
+              observed: behavior === "listening" ? 0 : 5,
+              eligible: behavior === "next-step" ? 0 : 10,
+              rateAvailable: behavior !== "next-step",
+            },
+            previous: measurement,
+            comparable: false,
+            observedCalls: behavior === "listening" ? 0 : 3,
+            recurring: behavior !== "listening" && behavior !== "next-step",
+            spread:
+              behavior === "next-step"
+                ? []
+                : [
+                    {
+                      rep_id: "rep",
+                      name: "Sam Live",
+                      observed: behavior === "listening" ? 0 : 5,
+                      eligible: 10,
+                      calls: 3,
+                    },
+                  ],
+            outcomes: [],
+            examples:
+              behavior === "listening" || behavior === "next-step"
+                ? []
+                : [
+                    {
+                      id: call.id,
+                      run_id: "canonical-run",
+                      anchor: 7,
+                      title: "Real source",
+                      rep_name: "Sam Live",
+                      opportunity: "A verified source finding",
+                      duration: 180,
+                      occurred_at: call.created_at,
+                      observations: 5,
+                    },
+                  ],
+          }),
+        ),
+      };
     if (key === "reps")
       data = [
         { id: "rep", name: "Sam Live", user_id: "actor" },
@@ -185,6 +237,44 @@ function render(area: Destination, manager = true) {
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it("shows all five landscape metrics, real spread and a measured zero without inventing period change", () => {
+    render("intelligence");
+    const table = host.querySelector(".b2-behavioral-table")!;
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(5);
+    expect(table.textContent).toContain("Occurrence");
+    expect(table.textContent).toContain("50.0%");
+    expect(table.textContent).toContain("0.0%");
+    expect(table.textContent).toContain("Not measured");
+    expect(table.querySelector('[aria-label="Sam Live: 0/10"]')).not.toBeNull();
+    expect(host.textContent).toContain("Period change is unavailable");
+    expect(table.textContent).not.toContain("+15pp");
+  });
+  it("renders the fingerprint lens as polygon conversation rows with full matching-cohort metrics", () => {
+    render("calls");
+    const lens = Array.from(host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Fingerprints",
+    )!;
+    act(() => lens.click());
+    expect(host.querySelector(".b2-fingerprint-item > svg.b2-fingerprint-glyph")).not.toBeNull();
+    expect(host.querySelector(".b2-fingerprint-description")?.textContent).toContain(
+      "Live company",
+    );
+    expect(host.textContent).toContain("dashed = matching cohort rate");
+    expect(host.querySelector(".b2-calls-exploration > .b2-inspector")).toBeNull();
+  });
+  it("groups patterns by full source counts and opens the precise canonical source", () => {
+    render("calls");
+    act(() =>
+      Array.from(host.querySelectorAll("button"))
+        .find((button) => button.textContent === "Patterns")!
+        .click(),
+    );
+    expect(host.querySelectorAll(".b2-pattern-group")).toHaveLength(5);
+    expect(host.textContent).toContain("5 observations · 3 conversations");
+    expect(host.textContent).toContain("0/10 eligible · 0.0%");
+    act(() => (host.querySelector(".b2-pattern-conversation") as HTMLButtonElement).click());
+    expect(state.go).toHaveBeenCalledWith("call", "canonical:canonical-run:7", call.id);
+  });
   it("renders the designed team overview and keeps insufficient rates unavailable", () => {
     render("home");
     expect(host.querySelector(".b2-home-intro")).not.toBeNull();
@@ -252,14 +342,14 @@ describe("PR #11 layout with the live backend", () => {
     expect(dialog.textContent).toContain("Sam Live");
     expect(dialog.textContent).toContain("Alex Live");
     expect(dialog.textContent).toContain("Not measured");
-    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 30]);
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 60]);
     const period = host.querySelector<HTMLSelectElement>('[aria-label="Profile source period"]')!;
     act(() => {
-      period.value = "60";
+      period.value = "90";
       period.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep", 60]);
-    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 60]);
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep", 90]);
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 90]);
   });
   it("does not offer peer comparison or rep creation to representatives", () => {
     render("people", false);
