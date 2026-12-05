@@ -201,8 +201,10 @@ Deno.serve(async (req: Request) => {
   const { data: transcript } = await admin
     .from("call_transcripts")
     .select("id, transcript_text, speaker_segments, structured_turns, structured_meta")
+    .eq("organization_id", call.organization_id)
     .eq("call_id", callId)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   const rawTranscriptText = transcript?.transcript_text ?? "";
