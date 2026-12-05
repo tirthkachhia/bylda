@@ -10,6 +10,11 @@ import {
   type Evidence,
 } from "../../../supabase/functions/_shared/coaching/behavior-intelligence";
 import { analyzeBehavior } from "../../../supabase/functions/_shared/coaching/analyze-behavior";
+import {
+  advanceBehavior,
+  behaviorStepComplete,
+  completedBehavior,
+} from "../../../supabase/functions/_shared/coaching/behavior-step";
 
 const source: Evidence[] = [
   { turn_id: 0, speaker: "customer", text: "I cannot afford that premium.", start_s: 1, end_s: 3 },
@@ -166,6 +171,60 @@ describe("source-grounded behavioral intelligence", () => {
         throw new Error("provider unavailable");
       }),
     ).rejects.toThrow("provider unavailable");
+  });
+  it("retains extraction before review and resumes without repeating the first model request", async () => {
+    let extracts = 0,
+      reviews = 0;
+    const ask = async (options: Parameters<Parameters<typeof advanceBehavior>[1]>[0]) => {
+      if (options.tool.name === "review_behavior_evidence") {
+        reviews++;
+        const { claims } = JSON.parse(options.userPrompt);
+        return {
+          model: "review",
+          tokensIn: 2,
+          tokensOut: 3,
+          toolResult: {
+            reviews: claims.map((claim: { claim_id: string }) => ({
+              claim_id: claim.claim_id,
+              verdict: "supported",
+              quotes: [{ turn_id: 1, quote: source[1].text }],
+            })),
+          },
+        };
+      }
+      extracts++;
+      return { model: "extract", tokensIn: 10, tokensOut: 20, toolResult: output() };
+    };
+    const pending = await advanceBehavior(source, ask);
+    expect(extracts).toBe(1);
+    expect(reviews).toBe(0);
+    expect(pending.pending).not.toBeNull();
+    expect(() => completedBehavior(source, pending)).toThrow("incomplete");
+    await expect(
+      advanceBehavior(
+        source,
+        async () => {
+          throw new Error("temporary review failure");
+        },
+        { checkpoint: structuredClone(pending) },
+      ),
+    ).rejects.toThrow("temporary review failure");
+    const reviewed = await advanceBehavior(source, ask, { checkpoint: structuredClone(pending) });
+    expect(extracts).toBe(1);
+    expect(reviews).toBe(1);
+    expect(behaviorStepComplete(source, reviewed)).toBe(true);
+    expect(completedBehavior(source, reviewed)).toMatchObject({
+      tokensIn: 12,
+      tokensOut: 23,
+      models: ["extract", "review"],
+    });
+    await advanceBehavior(
+      source,
+      async () => {
+        throw new Error("completed checkpoint must not call model");
+      },
+      { checkpoint: reviewed },
+    );
   });
   it("withholds malformed model contracts instead of calling them complete", async () => {
     await expect(

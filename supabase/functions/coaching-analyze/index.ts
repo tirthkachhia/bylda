@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
       apikey: serviceKey,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ call_id: callId }),
+    body: JSON.stringify({ call_id: callId, resumable: true }),
     signal: AbortSignal.timeout(150_000),
   }).catch((error) => {
     console.error("[coaching-analyze] dispatch", error instanceof Error ? error.message : error);
@@ -74,5 +74,9 @@ Deno.serve(async (req) => {
   } catch {
     analysis = text.slice(0, 300);
   }
-  return json({ ok: true, call_id: callId, analysis });
+  const state =
+    analysis && typeof analysis === "object" && "state" in analysis
+      ? String(analysis.state)
+      : "completed";
+  return json({ ok: true, state, call_id: callId, analysis });
 });

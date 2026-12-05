@@ -218,7 +218,7 @@ export async function triggerAnalysis(
   env: Env,
   callId: string,
   fetchImpl: FetchLike = fetch,
-): Promise<boolean> {
+): Promise<boolean | "processing"> {
   try {
     const res = await fetchImpl(`${env.SUPABASE_URL}/functions/v1/coaching-analyze`, {
       method: "POST",
@@ -229,7 +229,13 @@ export async function triggerAnalysis(
       body: JSON.stringify({ call_id: callId }),
       signal: AbortSignal.timeout(160_000),
     });
-    return res.ok;
+    if (!res.ok) return false;
+    const result = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      state?: string;
+    } | null;
+    if (result?.ok === true && result.state === "processing") return "processing";
+    return result?.ok === true && (!result.state || result.state === "completed");
   } catch {
     return false;
   }

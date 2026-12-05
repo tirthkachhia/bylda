@@ -8,7 +8,9 @@ The subsequent metric presentation work is recorded in [METRICS_DESIGN_ACCEPTANC
 
 Calls use polygon fingerprints and grouped pattern rows. People retain the separate colored-spoke profile and real comparison marks. The behavioral landscape exposes all five frequencies, observed/eligible counts, gated period changes, representative spread, recorded outcome groups and exact supporting sources. Home no longer substitutes empty legacy-family counts for available canonical observations.
 
-Current validation: 759 application tests across 99 files; TypeScript; ESLint with the ten existing refresh warnings; PostgreSQL-compatible tests for access boundaries, explicit zero, source freshness, filters, recurring-sample thresholds and exact sequence order. Production visual checks are recorded separately in the acceptance document; passing these checks does not certify all 202 design variants.
+Migrations `20261205000003`–`20261205000004` and the deployed analysis bridge/worker add durable native-analysis checkpoints, frozen context, source validation and leased atomic publication. A queue delivery runs one extraction or independent-review request before continuing in a fresh delivery. Explicit recovery resumes incomplete work; re-analysis of a completed run creates a fresh request. These deployment and live checks supersede the historical undeployed status below.
+
+Current validation: 772 application tests across 101 files; TypeScript; ESLint with the ten existing refresh warnings; PostgreSQL-compatible tests for access boundaries, explicit zero, source freshness, filters, recurring-sample thresholds and exact sequence order. Production visual checks are recorded separately in the acceptance document; passing these checks does not certify all 202 design variants.
 
 Presentation correction: [PR11_PRESENTATION_RESTORE.md](PR11_PRESENTATION_RESTORE.md) records the restoration of PR #11’s designed layouts around the live backend and its separate regression/browser checks.
 

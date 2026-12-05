@@ -9,6 +9,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { CLAUDE_MODEL } from "../_shared/config.ts";
 import { callPAL } from "../_shared/pal/index.ts";
 import { analyzeBehavior } from "../_shared/coaching/analyze-behavior.ts";
+import {
+  advanceBehavior,
+  behaviorStepComplete,
+  completedBehavior,
+  type BehaviorCheckpoint,
+} from "../_shared/coaching/behavior-step.ts";
 import { turnsFromSegments } from "../_shared/coaching/segment-provenance.ts";
 import {
   attributePlaybook,
@@ -87,6 +93,7 @@ Deno.serve(async (req: Request) => {
     call_id?: string;
     analysis_job_id?: string;
     analysis_attempt_token?: string;
+    resumable?: boolean;
   };
   try {
     body = await req.json();
@@ -130,7 +137,28 @@ Deno.serve(async (req: Request) => {
     if (accessError || !canView) return json({ error: "Call is outside your team" }, 403);
   }
   const behaviorAttemptId = crypto.randomUUID();
+  let nativeLease: {
+    token: string;
+    checkpoint: BehaviorCheckpoint | null;
+    parameters: Record<string, unknown> | null;
+    startedAt: string;
+  } | null = null;
+  const releaseNative = async () => {
+    if (nativeLease)
+      await admin
+        .rpc("save_native_analysis_progress", {
+          p_call: callId,
+          p_token: nativeLease.token,
+          p_parameters: null,
+          p_checkpoint: null,
+        })
+        .then(
+          () => {},
+          () => {},
+        );
+  };
   const updateAnalysisJob = async (status: "failed" | "superseded", errorMessage: string) => {
+    await releaseNative();
     await admin
       .from("calls")
       .update({
@@ -190,7 +218,30 @@ Deno.serve(async (req: Request) => {
     ? (transcript.structured_turns as ParsedTurn[])
     : turnsFromSegments(transcript.speaker_segments);
   const rendered = renderTranscriptForAnalysis(structuredTurns, text);
-  const behaviorStartedAt = new Date().toISOString();
+  if (body.resumable === true && internalRequest) {
+    const { data: claimed, error: claimError } = await admin.rpc("claim_native_analysis_progress", {
+      p_call: callId,
+      p_transcript: transcript.id,
+      p_snapshot: {
+        version: "behavior-step-v1",
+        transcript_text: rawTranscriptText,
+        structured_turns: transcript.structured_turns ?? null,
+        speaker_segments: transcript.speaker_segments ?? null,
+        request_id: call.metadata?.behavior_request_id ?? null,
+      },
+    });
+    if (claimError)
+      return json({ error: "Analysis progress could not acquire the current source" }, 503);
+    if (claimed?.state === "completed")
+      return json({ ok: true, state: "completed", call_id: callId, cached: true });
+    if (claimed?.state !== "acquired")
+      return json(
+        { ok: false, state: "busy", error: "This source already has an active analysis step" },
+        409,
+      );
+    nativeLease = claimed;
+  }
+  const behaviorStartedAt = nativeLease?.startedAt ?? new Date().toISOString();
   const { error: stageError } = await admin
     .from("calls")
     .update({
@@ -199,10 +250,14 @@ Deno.serve(async (req: Request) => {
         behavior_attempt_id: behaviorAttemptId,
         coaching_stage: "analyzing",
         coaching_error: null,
+        coaching_updated_at: new Date().toISOString(),
       },
     })
     .eq("id", callId);
-  if (stageError) return json({ error: "Could not start analysis" }, 500);
+  if (stageError) {
+    await releaseNative();
+    return json({ error: "Could not start analysis" }, 500);
+  }
   const analysisDeadline = Date.now() + 125_000;
   const remainingTime = () => {
     const ms = analysisDeadline - Date.now();
@@ -268,7 +323,7 @@ Deno.serve(async (req: Request) => {
 
   // The playbook's extracted guidelines (behavior checklist). With them, adherence
   // and moments cite stable codes; without them, the model uses free text as before.
-  const guidelines: Guideline[] = [];
+  let guidelines: Guideline[] = [];
   const guidelineIdByCode = new Map<string, string>();
   if (playbook) {
     const { data: guidelineRows } = await admin
@@ -287,11 +342,11 @@ Deno.serve(async (req: Request) => {
       guidelineIdByCode.set(g.code, g.id);
     }
   }
-  const guidelineCodes = guidelines.map((g) => g.code);
+  let guidelineCodes = guidelines.map((g) => g.code);
 
   // Key moments from Jev scoring (if the call has been scored). Handed to the model
   // as data so coaching anchors on the exchanges the numbers found.
-  const keyMoments: KeyMomentInput[] = [];
+  let keyMoments: KeyMomentInput[] = [];
   try {
     const { data: momentRows } = await admin
       .from("call_learning_moments")
@@ -344,7 +399,7 @@ Deno.serve(async (req: Request) => {
   } catch (error) {
     console.error("[analyze-call] key moments", error instanceof Error ? error.message : error);
   }
-  const keyMomentIndexes = keyMoments.map((m) => m.exchange_index);
+  let keyMomentIndexes = keyMoments.map((m) => m.exchange_index);
   if (expectedTranscriptHash && (await sha256Hex(rawTranscriptText)) !== expectedTranscriptHash) {
     await updateAnalysisJob("superseded", "Transcript changed before analysis started");
     return json({ ok: true, skipped: "transcript_superseded" });
@@ -381,7 +436,7 @@ Deno.serve(async (req: Request) => {
       ? (contextPackage.business.profile.identity as Record<string, unknown>)
       : {};
   const inferredVertical = resolveSalesVertical(identity.industry, identity.niche);
-  const vertical = hydrateSalesVerticalProfile(customProfile?.generated_profile, inferredVertical);
+  let vertical = hydrateSalesVerticalProfile(customProfile?.generated_profile, inferredVertical);
   if (contextPackage.deal) {
     contextPackage.deal.custom_fields = filterCrmContext(
       vertical,
@@ -391,7 +446,7 @@ Deno.serve(async (req: Request) => {
   for (const contextContact of contextPackage.contacts) {
     contextContact.custom_fields = filterCrmContext(vertical, contextContact.custom_fields);
   }
-  const promptContext = renderContextPackageForPrompt(contextPackage);
+  let promptContext = renderContextPackageForPrompt(contextPackage);
 
   try {
     const { data: preferences, error: preferencesError } = await admin
@@ -422,22 +477,84 @@ Deno.serve(async (req: Request) => {
       .limit(4);
     if (policyError) throw new Error("Approved policy sources could not be loaded.");
     approvedPolicies = policyRows ?? [];
-    behavioral = await analyzeBehavior(
-      sourceTurns(structuredTurns, text),
-      (options) =>
-        callPAL(
-          { ...options, model: CLAUDE_MODEL, timeoutMs: remainingTime() },
-          { ANTHROPIC_API_KEY: Deno.env.get("ANTHROPIC_API_KEY") },
-        ),
-      (reviewed ?? []).map((r) => ({
+    type FrozenParameters = {
+      reviewedExamples: Array<{ family: string; interpretation: string; coaching_action: string }>;
+      outputLanguage: string;
+      priorContext: string;
+      policies: ApprovedPolicy[];
+      contextPackage: typeof contextPackage;
+      vertical: typeof vertical;
+      playbook: ResolvedPlaybook | null;
+      guidelines: Guideline[];
+      guidelineIds: Array<[string, string]>;
+      keyMoments: KeyMomentInput[];
+    };
+    const parameters = (nativeLease?.parameters as unknown as FrozenParameters | null) ?? {
+      reviewedExamples: (reviewed ?? []).map((r) => ({
         family: r.family,
         interpretation: String(r.assessment?.interpretation ?? ""),
         coaching_action: String(r.assessment?.coaching_action ?? ""),
       })),
-      promptContext,
-      approvedPolicies,
-      preferences?.analysis_language ?? "English",
-    );
+      priorContext: promptContext,
+      policies: approvedPolicies,
+      outputLanguage: preferences?.analysis_language ?? "English",
+      contextPackage,
+      vertical,
+      playbook,
+      guidelines,
+      guidelineIds: [...guidelineIdByCode],
+      keyMoments,
+    };
+    const source = sourceTurns(structuredTurns, text);
+    const ask: Parameters<typeof analyzeBehavior>[1] = (options) =>
+      callPAL(
+        { ...options, model: CLAUDE_MODEL, timeoutMs: remainingTime() },
+        { ANTHROPIC_API_KEY: Deno.env.get("ANTHROPIC_API_KEY") },
+      );
+    if (nativeLease) {
+      contextPackage = parameters.contextPackage;
+      promptContext = parameters.priorContext;
+      approvedPolicies = parameters.policies;
+      vertical = parameters.vertical;
+      playbook = parameters.playbook;
+      guidelines = parameters.guidelines;
+      guidelineCodes = guidelines.map((g) => g.code);
+      keyMoments = parameters.keyMoments;
+      keyMomentIndexes = keyMoments.map((m) => m.exchange_index);
+      guidelineIdByCode.clear();
+      for (const [code, id] of parameters.guidelineIds) guidelineIdByCode.set(code, id);
+      if (!nativeLease.checkpoint || !behaviorStepComplete(source, nativeLease.checkpoint)) {
+        const checkpoint = await advanceBehavior(source, ask, {
+          ...parameters,
+          checkpoint: nativeLease.checkpoint ?? undefined,
+        });
+        const { error: saveError } = await admin.rpc("save_native_analysis_progress", {
+          p_call: callId,
+          p_token: nativeLease.token,
+          p_parameters: parameters,
+          p_checkpoint: checkpoint,
+        });
+        if (saveError)
+          throw new Error("Behavioral progress could not be retained for the current source");
+        nativeLease = null;
+        return json({
+          ok: true,
+          state: "processing",
+          call_id: callId,
+          completed_chunks: checkpoint.chunks.length,
+          pending_review: !!checkpoint.pending,
+        });
+      }
+      behavioral = completedBehavior(source, nativeLease.checkpoint, parameters.outputLanguage);
+    } else
+      behavioral = await analyzeBehavior(
+        source,
+        ask,
+        parameters.reviewedExamples,
+        parameters.priorContext,
+        parameters.policies,
+        parameters.outputLanguage,
+      );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Behavior analysis failed";
     await updateAnalysisJob("failed", message);
@@ -574,70 +691,74 @@ Deno.serve(async (req: Request) => {
       : null;
 
   const analysisTranscriptHash = expectedTranscriptHash ?? (await sha256Hex(rawTranscriptText));
-  const { data: completed, error: completionError } = await admin.rpc("complete_call_analysis", {
-    p_job_id: analysisJobId,
-    p_attempt_token: analysisAttemptToken,
-    p_organization_id: call.organization_id,
-    p_call_id: callId,
-    p_transcript_id: transcript.id,
-    p_transcript_hash: analysisTranscriptHash,
-    p_result: {
-      behavior_archive: {
-        id: behaviorRunId,
-        rep_id: call.rep_id ?? null,
-        behavior_attempt_id: behaviorAttemptId,
-        started_at: behaviorStartedAt,
-        prompt_version: behavioral.analysis.prompt_version,
-        models: behavioral.models,
-        tokens_in: behavioral.tokensIn,
-        tokens_out: behavioral.tokensOut,
-        prior_context_receipt: contextPackage.receipt,
-        approved_policies: approvedPolicies,
-        structured_snapshot: structuredTurns,
-        structured_meta: transcript.structured_meta,
-        source_text_snapshot: rawTranscriptText,
-        analysis: behavioral.analysis,
-      },
-      objections,
-      competitor_mentions: competitors,
-      talk_ratio: talkRatio,
-      next_steps_extracted: nextSteps,
-      summary,
-      sentiment_score: sentiment,
-      sales_profile: vertical.key,
-      vertical_insights: {
-        analysis_coverage: {
-          analyzed_characters: rendered.text.length,
-          total_characters: rendered.totalChars,
-          partial: rendered.truncated,
-          used_tone: rendered.usedTone,
+  const { data: completed, error: completionError } = await admin.rpc(
+    nativeLease ? "complete_native_analysis_progress" : "complete_call_analysis",
+    {
+      ...(nativeLease ? { p_lease: nativeLease.token } : {}),
+      p_job_id: analysisJobId,
+      p_attempt_token: analysisAttemptToken,
+      p_organization_id: call.organization_id,
+      p_call_id: callId,
+      p_transcript_id: transcript.id,
+      p_transcript_hash: analysisTranscriptHash,
+      p_result: {
+        behavior_archive: {
+          id: behaviorRunId,
+          rep_id: call.rep_id ?? null,
+          behavior_attempt_id: behaviorAttemptId,
+          started_at: behaviorStartedAt,
+          prompt_version: behavioral.analysis.prompt_version,
+          models: behavioral.models,
+          tokens_in: behavioral.tokensIn,
+          tokens_out: behavioral.tokensOut,
+          prior_context_receipt: contextPackage.receipt,
+          approved_policies: approvedPolicies,
+          structured_snapshot: structuredTurns,
+          structured_meta: transcript.structured_meta,
+          source_text_snapshot: rawTranscriptText,
+          analysis: behavioral.analysis,
         },
-        behavior_analysis: { ...behavioral.analysis, run_id: behaviorRunId },
-        observable_conduct: normalizeConduct(extracted.observable_conduct, text),
-        playbook: playbook
-          ? {
-              id: playbook.id,
-              name: playbook.name,
-              version: playbook.version,
-              version_id: playbook.versionId,
-            }
-          : null,
-        playbook_adherence: adherence,
-        coaching: normalizeCoaching(extracted.coaching, rendered.text),
-        key_moments: explanations,
-        profile_label: vertical.label,
-        deal_insights: normalized.deal_insights,
-        fields: normalized.fields,
-        compliance_flags: normalized.compliance_flags,
+        objections,
+        competitor_mentions: competitors,
+        talk_ratio: talkRatio,
+        next_steps_extracted: nextSteps,
+        summary,
+        sentiment_score: sentiment,
+        sales_profile: vertical.key,
+        vertical_insights: {
+          analysis_coverage: {
+            analyzed_characters: rendered.text.length,
+            total_characters: rendered.totalChars,
+            partial: rendered.truncated,
+            used_tone: rendered.usedTone,
+          },
+          behavior_analysis: { ...behavioral.analysis, run_id: behaviorRunId },
+          observable_conduct: normalizeConduct(extracted.observable_conduct, text),
+          playbook: playbook
+            ? {
+                id: playbook.id,
+                name: playbook.name,
+                version: playbook.version,
+                version_id: playbook.versionId,
+              }
+            : null,
+          playbook_adherence: adherence,
+          coaching: normalizeCoaching(extracted.coaching, rendered.text),
+          key_moments: explanations,
+          profile_label: vertical.label,
+          deal_insights: normalized.deal_insights,
+          fields: normalized.fields,
+          compliance_flags: normalized.compliance_flags,
+        },
+        crm_writeback_preview: normalized.crm_writeback_preview,
+        missing_required_fields: normalized.missing_required_fields,
+        analysis_version: 2,
+        context_receipt: contextPackage.receipt,
+        context_version: contextPackage.receipt.context_version,
+        mentor_insight: mentorInsight,
       },
-      crm_writeback_preview: normalized.crm_writeback_preview,
-      missing_required_fields: normalized.missing_required_fields,
-      analysis_version: 2,
-      context_receipt: contextPackage.receipt,
-      context_version: contextPackage.receipt.context_version,
-      mentor_insight: mentorInsight,
     },
-  });
+  );
   if (completionError) {
     await updateAnalysisJob("failed", completionError.message);
     return json({ error: "Call analysis could not be stored" }, 500);
@@ -649,6 +770,7 @@ Deno.serve(async (req: Request) => {
     );
     return json({ ok: true, skipped: "analysis_attempt_superseded" });
   }
+  nativeLease = null;
 
   // Canonical adherence rows: one per guideline judged, replaced on every analysis.
   // This is the time series behind call-over-call behavior tracking.
