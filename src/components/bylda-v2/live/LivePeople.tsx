@@ -10,7 +10,7 @@ import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { repsQuery } from "@/lib/queries";
 import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
-import { behaviorLabels } from "@/lib/bylda-v2/types";
+import { behaviorKeys, behaviorLabels } from "@/lib/bylda-v2/types";
 
 export function LivePeople() {
   const { service, location, sourceFilter, go } = useWorkspace(),
@@ -31,6 +31,9 @@ export function LivePeople() {
     ...landscapeQuery(c.organizationId, person?.id ?? null, days),
     enabled: !!person,
   });
+  const profileRows = [...(profile.data ?? [])].sort(
+    (a, b) => behaviorKeys.indexOf(a.behavior) - behaviorKeys.indexOf(b.behavior),
+  );
   const team = useQuery({ ...landscapeQuery(c.organizationId, null, days), enabled: c.manager });
   const comparison = useQuery({
     ...landscapeQuery(c.organizationId, other?.id ?? null, days),
@@ -108,7 +111,7 @@ export function LivePeople() {
                   meta="filled point = rep · vertical mark = team"
                 >
                   <div className="b2-profile-measures">
-                    {profile.data?.map((row) => {
+                    {profileRows.map((row) => {
                       const baseline = team.data?.find(
                         (sample) => sample.behavior === row.behavior,
                       )?.current;
@@ -140,7 +143,7 @@ export function LivePeople() {
                         </tr>
                       </thead>
                       <tbody>
-                        {profile.data?.map((row) => (
+                        {profileRows.map((row) => (
                           <tr key={row.behavior}>
                             <th>{row.label}</th>
                             <td className="b2-count">

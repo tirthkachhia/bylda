@@ -17,6 +17,7 @@ const call = {
   duration: 180,
   disposition: "follow_up",
   coaching_stage: "analyzed",
+  coaching_updated_at: new Date().toISOString(),
   transcript: "Retained transcript",
   insight: { summary: "A saved call finding" },
   audio_path: null,

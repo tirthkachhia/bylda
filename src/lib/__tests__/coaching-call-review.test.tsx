@@ -82,6 +82,49 @@ const call: CoachingCall = {
   insight: { id: "insight", summary: "Summary", sales_profile: null, vertical_insights: {} },
 };
 describe("snapshot call review", () => {
+  it("permits a saved-transcript retry for unconfirmed old processing while blocking a fresh job", async () => {
+    const retry = vi.fn().mockResolvedValue(undefined);
+    act(() =>
+      root.render(
+        <CallDetail
+          call={{
+            ...call,
+            coaching_stage: "analyzing",
+            coaching_updated_at: new Date().toISOString(),
+          }}
+          tab="summary"
+          onTab={vi.fn()}
+          onReanalyze={retry}
+        />,
+      ),
+    );
+    expect(
+      Array.from(host.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes("Re-analyze"),
+      )?.disabled,
+    ).toBe(true);
+    act(() =>
+      root.render(
+        <CallDetail
+          call={{
+            ...call,
+            coaching_stage: "analyzing",
+            coaching_updated_at: "2026-10-01T00:00:00Z",
+          }}
+          tab="summary"
+          onTab={vi.fn()}
+          onReanalyze={retry}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("no recent progress confirmation");
+    const button = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Re-analyze"),
+    )!;
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(retry).toHaveBeenCalledWith(call.id);
+  });
   it("uses the retained transcript and requested reasoning order", () => {
     act(() =>
       root.render(

@@ -23,6 +23,7 @@ import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
+import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
 import { behaviorRunSourceQuery, behaviorEventsQuery } from "@/lib/coaching/behavior";
 import { resolveBehaviorSource, type CallSourceTarget } from "@/lib/coaching/source-navigation";
 import {
@@ -34,14 +35,18 @@ import {
 
 const callTitle = (x: { company: string; contactName: string }) =>
   x.company !== "No company" ? x.company : x.contactName;
-const callFinding = (x: Pick<CoachingCall, "coaching_stage" | "insight">) =>
-  ["failed", "analysis_failed"].includes(x.coaching_stage ?? "")
-    ? "Analysis failed. Open the conversation to inspect sources or retry."
-    : ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-          x.coaching_stage ?? "",
-        )
-      ? "Analysis is in progress. Retained sources remain available for review."
-      : (x.insight?.summary ?? "No current analysis is available for this conversation.");
+const callFinding = (
+  x: Pick<CoachingCall, "coaching_stage" | "coaching_updated_at" | "insight">,
+) => {
+  const progress = coachingProcessingState(x.coaching_stage, x.coaching_updated_at);
+  if (["failed", "analysis_failed"].includes(x.coaching_stage ?? ""))
+    return "Analysis failed. Open the conversation to inspect sources or retry.";
+  if (progress.processing)
+    return progress.unconfirmed
+      ? "Earlier analysis has no recent progress confirmation. Open the saved source to retry."
+      : "Analysis is in progress. Retained sources remain available for review.";
+  return x.insight?.summary ?? "No current analysis is available for this conversation.";
+};
 export function LiveCalls() {
   const { service, go, location, callView, sourceFilter } = useWorkspace(),
     c = service.context!;

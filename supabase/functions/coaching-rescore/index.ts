@@ -1,6 +1,7 @@
 // Re-analysis uses saved transcript text by default. Explicit rescoring also uses
 // saved structured turns. Neither mode downloads or transcribes the audio.
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { coachingProcessingState } from "../_shared/coaching/processing-state.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -52,12 +53,24 @@ Deno.serve(async (req) => {
     .eq("id", callId)
     .maybeSingle();
   if (!call) return json({ error: "Call not found" }, 404);
+  if (
+    mode !== "canonical" &&
+    !coachingProcessingState(call.metadata?.coaching_stage, call.metadata?.coaching_updated_at)
+      .canRetry
+  )
+    return json(
+      { error: "Analysis is still reporting progress. Wait for the current job before retrying." },
+      409,
+    );
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
   const { data: transcript } = await admin
     .from("call_transcripts")
     .select("structured_turns,transcript_text")
+    .eq("organization_id", call.organization_id)
     .eq("call_id", callId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (mode !== "rescore" && !transcript?.transcript_text?.trim())
@@ -130,12 +143,16 @@ Deno.serve(async (req) => {
     coaching_error: null,
     coaching_updated_at: new Date().toISOString(),
   };
-  const { error: stageError } = await admin
-    .from("calls")
-    .update({ metadata: queuedMetadata })
-    .eq("id", callId);
+  let stageUpdate = admin.from("calls").update({ metadata: queuedMetadata }).eq("id", callId);
+  stageUpdate =
+    call.metadata == null
+      ? stageUpdate.is("metadata", null)
+      : stageUpdate.eq("metadata", JSON.stringify(call.metadata));
+  const { data: prepared, error: stageError } = await stageUpdate.select("id").maybeSingle();
 
   if (stageError) return json({ error: "Could not prepare re-analysis" }, 500);
+  if (!prepared)
+    return json({ error: "The processing state changed. Refresh before retrying." }, 409);
 
   const res = await fetch(`${workerUrl.replace(/\/$/, "")}/enqueue`, {
     method: "POST",

@@ -28,6 +28,7 @@ export type CoachingCall = {
   created_at: string;
   /** From calls.metadata.coaching_stage: queued | transcribing | transcribed | failed, or null. */
   coaching_stage: string | null;
+  coaching_updated_at?: string | null;
   coaching_error: string | null;
   /** From calls.metadata.audio_path: the recording in the call-audio bucket, if uploaded. */
   audio_path: string | null;
@@ -195,6 +196,8 @@ async function hydrateCalls(
   return rows.map(({ metadata, ...row }) => ({
     ...row,
     coaching_stage: typeof metadata?.coaching_stage === "string" ? metadata.coaching_stage : null,
+    coaching_updated_at:
+      typeof metadata?.coaching_updated_at === "string" ? metadata.coaching_updated_at : null,
     coaching_error: typeof metadata?.coaching_error === "string" ? metadata.coaching_error : null,
     audio_path: typeof metadata?.audio_path === "string" ? metadata.audio_path : null,
     contactName:
