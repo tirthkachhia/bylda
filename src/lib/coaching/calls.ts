@@ -202,6 +202,7 @@ async function hydrateCalls(
         .filter(Boolean)
         .join(" ") ||
       c.get(row.contact_id)?.company ||
+      (typeof metadata?.recording_name === "string" ? metadata.recording_name : "") ||
       "Uploaded recording",
     company: c.get(row.contact_id)?.company || "No company",
     repName: r.get(row.rep_id)?.name || "Unassigned rep",

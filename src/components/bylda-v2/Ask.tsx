@@ -9,7 +9,7 @@ import { time } from "@/lib/bylda-v2/format";
 import { FingerprintView, EvidenceTimeline, Position } from "./visualizations";
 import { measure } from "@/lib/bylda-v2/fixtures";
 export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: string }) {
-  const { service, role, location, notify, personalId, data } = useWorkspace();
+  const { service, role, location, notify, personalId, data, go } = useWorkspace();
   const [scope, setScope] = useState(() =>
     contextScope(role, personalId, location.area, location.id),
   );
@@ -24,6 +24,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     scroller = useRef<HTMLDivElement>(null),
     request = useRef<AbortController | null>(null);
   useEffect(() => {
+    const initialScope = contextScope(role, personalId, location.area, location.id);
+    setScope(initialScope);
     setBusy(false);
     setError("");
     setMessages([]);
@@ -32,7 +34,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     if (service.mode === "demo") {
       try {
         const saved = scenario
-          ? askSpecimen(scenario, scope, role)
+          ? askSpecimen(scenario, initialScope, role)
           : JSON.parse(sessionStorage.getItem(storageKey) ?? "[]");
         if (
           Array.isArray(saved) &&
@@ -54,7 +56,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     if (service.mode === "live" && service.restoreConversation) {
       const controller = new AbortController();
       void service
-        .restoreConversation(scope, controller.signal)
+        .restoreConversation(initialScope, controller.signal)
         .then((history) => {
           if (!controller.signal.aborted) setMessages(history);
         })
@@ -88,7 +90,12 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   }, [messages, restored, service.mode, storageKey]);
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim() || busy) return;
+    if (!draft.trim() || busy || !restored || (request.current && !request.current.signal.aborted))
+      return;
+    if (draft.trim().length > 2000) {
+      setError("Keep your question to 2,000 characters.");
+      return;
+    }
     const message: AskMessage = {
         id: crypto.randomUUID(),
         role: "user",
@@ -107,9 +114,12 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       const response = await service.ask(thread, scope, controller.signal);
       if (!controller.signal.aborted) setMessages((v) => [...v, response]);
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        setDraft(message.content);
         setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
+      }
     } finally {
+      if (request.current === controller) request.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
   }
@@ -250,14 +260,21 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
               </section>
             )}
             {message.sources?.map((source) => (
-              <a
+              <button
+                type="button"
                 key={source.id}
                 className="b2-evidence-reference"
-                href={`/app/crm/calls?${new URLSearchParams({ callId: source.conversationId, runId: source.runId, turnId: String(source.turnId), ...(source.seconds !== null ? { at: String(source.seconds) } : {}) })}`}
+                onClick={() =>
+                  go(
+                    "call",
+                    `${source.runKind === "canonical" ? "canonical" : "source"}:${source.runId}:${source.turnId}`,
+                    source.conversationId,
+                  )
+                }
               >
                 <span className="b2-count">{time(source.seconds)}</span> {source.speaker}:{" "}
                 {source.text}
-              </a>
+              </button>
             ))}
             {service.mode === "demo" && message.evidenceIds.length > 0 && (
               <div className="b2-actions">
@@ -331,7 +348,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Ask a follow-up…"
           aria-label="Message to Ask Bylda"
-          maxLength={4000}
+          maxLength={2000}
         />
         <Action type="submit" primary disabled={busy || !restored || !draft.trim()}>
           Send

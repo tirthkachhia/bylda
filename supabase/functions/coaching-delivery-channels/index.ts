@@ -4,12 +4,40 @@ import {
   coachingJson as json,
 } from "../_shared/coaching/admin-access.ts";
 import { checkedDeliveryUrl } from "../_shared/coaching/delivery-contract.ts";
+import { configuredEmailSender } from "../_shared/email-provider.ts";
+import { verifyGoogleEmailSender } from "../_shared/email-delivery.ts";
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: coachingCors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const body = await req.json().catch(() => null),
     auth = await requireCoachingAdmin(req, body?.organization_id);
   if (!auth.ok) return auth.response;
+  if (body.action === "sender-status")
+    return json({
+      ready: !!configuredEmailSender((key) => Deno.env.get(key)),
+      provider: Deno.env.get("EMAIL_PROVIDER") ?? "transactional",
+      from: Deno.env.get("EMAIL_FROM") ?? null,
+    });
+  if (body.action === "verify-google") {
+    const sender = configuredEmailSender((key) => Deno.env.get(key));
+    if (!sender || sender.provider !== "google")
+      return json(
+        { error: "Configure the Google mail app credential before checking the connection." },
+        503,
+      );
+    try {
+      await verifyGoogleEmailSender(sender);
+      return json({ smtp_authenticated: true, sent: false });
+    } catch {
+      return json(
+        {
+          error:
+            "Google SMTP authentication could not be verified. Check the app credential and account settings.",
+        },
+        503,
+      );
+    }
+  }
   if (body.action === "retry" && typeof body.id === "string") {
     const { data, error } = await auth.admin
       .from("coaching_report_deliveries")
@@ -50,8 +78,10 @@ Deno.serve(async (req: Request) => {
     if (kind === "email") {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
         throw new Error("Enter a destination email address");
-      if (!Deno.env.get("SENDGRID_API_KEY") || !Deno.env.get("SENDGRID_FROM_EMAIL"))
-        throw new Error("SendGrid sender must be configured on the server first");
+      if (!configuredEmailSender((key) => Deno.env.get(key)))
+        throw new Error(
+          "A verified Google or transactional email sender must be configured on the server first",
+        );
     } else
       checkedDeliveryUrl(
         kind,

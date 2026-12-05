@@ -467,9 +467,10 @@ function BehaviorDefinitions() {
     <>
       <h2>Versioned behavior methodology</h2>
       <Notice>
-        No canonical mapping is assumed. Publish a source rule only after reviewing its meaning
-        against actual calls. Minimum samples are display guards, not a claim of model accuracy.
-        Every published revision is retained; existing objectives keep their original definition.
+        The five canonical behaviors use versioned source rules with independent evidence checks.
+        Valid small samples show observed / eligible counts; stronger sample minimums govern
+        recurring-pattern and period-change claims. Review a custom rule against actual calls. Every
+        published revision is retained; existing objectives keep their original definition.
       </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data?.map((d) => (

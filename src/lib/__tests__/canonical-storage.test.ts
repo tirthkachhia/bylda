@@ -112,7 +112,16 @@ beforeAll(async () => {
     [transcript, org, call, source.transcript_text],
   );
   await db.exec(readFileSync("supabase/migrations/20261203000001_canonical_behaviors.sql", "utf8"));
-  await db.exec(readFileSync("supabase/migrations/20261203000002_canonical_source_reads.sql", "utf8"));
+  await db.exec(
+    readFileSync("supabase/migrations/20261203000002_canonical_source_reads.sql", "utf8"),
+  );
+  await db.exec(`alter table reps add column created_by uuid;
+    create table coaching_teams(organization_id uuid,manager_id uuid,rep_ids uuid[]);
+    create table coaching_behavior_monitors(id uuid primary key default gen_random_uuid(),organization_id uuid,user_id uuid,definition_id uuid,participant_ids uuid[],window_days integer,threshold numeric,enabled boolean default true,last_state text default 'unknown',last_checked_at timestamptz,last_crossed_at timestamptz,created_at timestamptz default now());
+    create table notifications(user_id uuid,organization_id uuid,type text,message text);`);
+  await db.exec(
+    readFileSync("supabase/migrations/20261203000003_canonical_source_invalidation.sql", "utf8"),
+  );
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -231,12 +240,49 @@ it("enforces tenant and peer source scope in both RPCs and direct archive reads"
     db.query("select claim_coaching_canonical($1,$2,$3,1,false)", [call, transcript, source]),
   ).rejects.toThrow("permission denied");
 });
+it("requires adequate samples for alerts and watches premature responses above the threshold", async () => {
+  await system();
+  await db.query(
+    "insert into coaching_behavior_monitors(organization_id,user_id,definition_id,participant_ids,window_days,threshold) select $1,$2,id,array[$3::uuid],30,0.5 from coaching_behavior_definitions where organization_id=$1 and source_family='canonical' and behavior_key in ('discovery','premature')",
+    [org, owner, rep],
+  );
+  expect((await db.query<any>("select evaluate_coaching_monitors() n")).rows[0].n).toBe(0);
+  const text =
+    "Buyer: I worry about the commitment.\nRep: Activate the plan today.\nBuyer: I have not decided.\nRep: Let us get your application started.";
+  for (let n = 0; n < 3; n++) {
+    const callId = id(100 + n),
+      transcriptId = id(110 + n),
+      runId = id(120 + n);
+    await db.query(
+      "insert into calls(id,organization_id,rep_id,created_at) values($1,$2,$3,now()-interval '1 day')",
+      [callId, org, rep],
+    );
+    await db.query(
+      "insert into call_transcripts(id,organization_id,call_id,transcript_text) values($1,$2,$3,$4)",
+      [transcriptId, org, callId, text],
+    );
+    await db.query(
+      "insert into coaching_canonical_runs(id,organization_id,call_id,rep_id,transcript_id,rule_version,call_occurred_at,started_at,source_snapshot,coverage,models) values($1,$2,$3,$4,$5,'canonical-v1',now()-interval '1 day',now(),$6,'{\"complete\":true}','[]')",
+      [runId, org, callId, rep, transcriptId, { transcript_text: text, structured_turns: null }],
+    );
+    for (const anchor of [0, 2])
+      await db.query(
+        "insert into coaching_canonical_observations(organization_id,run_id,call_id,rep_id,behavior_key,anchor,observed,stage,opportunity,explanation,confidence,evidence) values($1,$2,$3,$4,'premature',$5,true,'decision','Unresolved buyer concern','Rep advances before clarification','high','{}')",
+        [org, runId, callId, rep, anchor],
+      );
+  }
+  expect((await db.query<any>("select evaluate_coaching_monitors() n")).rows[0].n).toBe(1);
+  expect((await db.query<any>("select message from notifications")).rows[0].message).toContain(
+    "crossed above",
+  );
+  expect((await db.query<any>("select evaluate_coaching_monitors() n")).rows[0].n).toBe(0);
+});
 it("rejects a changed transcript before publishing and stops stale source rates from being current", async () => {
   const lease = await claim(1, true);
   await db.query("update call_transcripts set transcript_text='Changed source' where id=$1", [
     transcript,
   ]);
-  expect((await save(lease)).state).toBe("superseded");
+  await expect(save(lease)).rejects.toThrow("lease is no longer current");
   await asUser(owner);
   expect(
     (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,

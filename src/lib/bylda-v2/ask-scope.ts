@@ -4,7 +4,7 @@ export function contextScope(role: Role, personalId: string, area: string, id?: 
   if (id && (area === "call" || area === "report"))
     return `${area}:${id} · ${role === "manager" ? "authorized workspace" : "own and shared evidence"}`;
   if (role === "representative") return `personal:${personalId} · own and shared evidence`;
-  return `${area === "calls" || area === "reports" ? area : "workspace"} · Last 30 days`;
+  return `${area === "calls" || area === "reports" ? area : "workspace"} · Authorized retained evidence`;
 }
 export function questionScope(scope: string, manager: boolean): QuestionScope {
   const token = scope.split(" · ")[0];

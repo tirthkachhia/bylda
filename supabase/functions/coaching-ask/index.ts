@@ -202,19 +202,6 @@ Deno.serve(async (req: Request) => {
   if ((reportCalls && !reportCalls.length) || (reportRunIds && !reportRunIds.length))
     return abstain();
   // The user's RLS client authorizes every read, including report-linked calls.
-  let query = client
-    .from("coaching_analysis_runs")
-    .select("id,call_id,rep_id,source_snapshot,started_at")
-    .eq("organization_id", body.organization_id)
-    .order("started_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(24);
-  if (scope.kind === "call") query = query.eq("call_id", scope.id);
-  if (reportCalls) query = query.in("call_id", reportCalls);
-  if (reportRunIds) query = query.in("id", reportRunIds);
-  if (context.repId) query = query.eq("rep_id", context.repId);
-  const { data: runs, error } = await query;
-  if (error) return json({ error: "Call evidence could not load" }, 503);
   const priorRunIds = [
     ...new Set(
       (history ?? []).flatMap((h) =>
@@ -226,28 +213,53 @@ Deno.serve(async (req: Request) => {
   ]
     .filter((id) => !reportRunIds || reportRunIds.includes(id))
     .slice(0, 24);
-  let continued = client
-    .from("coaching_analysis_runs")
-    .select("id,call_id,rep_id,source_snapshot,started_at")
-    .eq("organization_id", body.organization_id)
-    .in("id", priorRunIds)
-    .order("started_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(24);
-  if (scope.kind === "call") continued = continued.eq("call_id", scope.id);
-  if (reportCalls) continued = continued.in("call_id", reportCalls);
-  if (context.repId) continued = continued.eq("rep_id", context.repId);
-  const prior = priorRunIds.length ? await continued : { data: [], error: null };
-  if (prior.error) return json({ error: "Earlier cited evidence could not load" }, 503);
+  const readArchive = async (
+    table: "coaching_analysis_runs" | "coaching_canonical_runs",
+    ids?: string[],
+  ) => {
+    if (ids && !ids.length) return { data: [], error: null };
+    let query = client
+      .from(table)
+      .select("id,call_id,rep_id,source_snapshot,started_at")
+      .eq("organization_id", body.organization_id)
+      .order("started_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(24);
+    if (scope.kind === "call") query = query.eq("call_id", scope.id);
+    if (reportCalls) query = query.in("call_id", reportCalls);
+    if (reportRunIds) query = query.in("id", reportRunIds);
+    if (context.repId) query = query.eq("rep_id", context.repId);
+    if (ids) query = query.in("id", ids);
+    return await query;
+  };
+  const [native, canonical, priorNative, priorCanonical] = await Promise.all([
+    readArchive("coaching_analysis_runs"),
+    readArchive("coaching_canonical_runs"),
+    readArchive("coaching_analysis_runs", priorRunIds),
+    readArchive("coaching_canonical_runs", priorRunIds),
+  ]);
+  if ([native, canonical, priorNative, priorCanonical].some((result) => result.error))
+    return json({ error: "Authorized retained evidence could not load" }, 503);
+  const prior = [
+    ...(priorNative.data ?? []).map((run) => ({ ...run, kind: "behavior" as const })),
+    ...(priorCanonical.data ?? []).map((run) => ({ ...run, kind: "canonical" as const })),
+  ];
+  const runs = [
+    ...(native.data ?? []).map((run) => ({ ...run, kind: "behavior" as const })),
+    ...(canonical.data ?? []).map((run) => ({ ...run, kind: "canonical" as const })),
+  ].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   const seen = new Set<string>(),
     sources: AskSource[] = [];
   const words = body.question.toLowerCase().match(/[a-z]{4,}/g) ?? [];
   let budget = 28000;
-  for (const run of [...(prior.data ?? []), ...(runs ?? [])]) {
+  for (const run of [...prior, ...runs]) {
     if (seen.has(run.call_id) || seen.size >= 6) continue;
     seen.add(run.call_id);
     const snapshot = run.source_snapshot;
-    const turns = sourceTurns(snapshot?.structured_turns ?? null, snapshot?.transcript_text ?? "");
+    const turns =
+      run.kind === "canonical" && Array.isArray(snapshot?.resolved_turns)
+        ? (snapshot.resolved_turns as ReturnType<typeof sourceTurns>)
+        : sourceTurns(snapshot?.structured_turns ?? null, snapshot?.transcript_text ?? "");
     const selected = new Set<number>(turns.slice(-8).map((turn) => turn.turn_id));
     for (const turn of turns)
       if (words.some((word: string) => turn.text.toLowerCase().includes(word))) {
@@ -265,6 +277,7 @@ Deno.serve(async (req: Request) => {
         id: String(sources.length + 1),
         call_id: run.call_id,
         run_id: run.id,
+        run_kind: run.kind,
         turn_id: turn.turn_id,
         speaker: turn.speaker,
         text: turn.text,

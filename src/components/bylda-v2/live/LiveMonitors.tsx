@@ -25,16 +25,23 @@ type Monitor = {
   version: number;
   last_state: string;
   last_checked_at: string | null;
-  definition: { label: string; version: number } | null;
+  definition: {
+    label: string;
+    version: number;
+    behavior_key: string;
+    source_family: string;
+  } | null;
 };
 export function ConfiguredLandscape() {
-  const { service, location } = useWorkspace(),
+  const { service, location, sourceFilter } = useWorkspace(),
     c = service.context!;
-  const [days, setDays] = useState(30);
+  const [localDays, setLocalDays] = useState(30);
+  const days = sourceFilter?.days ?? localDays,
+    setDays = sourceFilter?.setDays ?? setLocalDays;
   const selectedRep = c.manager
     ? isAskUuid(location.id)
       ? location.id
-      : null
+      : (sourceFilter?.repId ?? null)
     : c.representativeId;
   const q = useQuery(landscapeQuery(c.organizationId, selectedRep ?? null, days));
   const [selected, setSelected] = useState(location.id ?? "");
@@ -118,8 +125,8 @@ export function ConfiguredLandscape() {
           {current && (
             <>
               <p>
-                {current.current.observed} strengths / {current.current.eligible} eligible selected
-                events · {current.current.calls} calls.
+                {current.current.observed} occurrences / {current.current.eligible} eligible
+                selected events · {current.current.calls} calls.
               </p>
               <p className="b2-meta">Definition v{current.definitionVersion}</p>
               <Notice>{current.limitation}</Notice>
@@ -146,7 +153,7 @@ export function LiveMonitors() {
           const { data, error } = await db
             .from("coaching_behavior_monitors")
             .select(
-              "id,definition_id,participant_ids,window_days,threshold,enabled,version,last_state,last_checked_at,definition:coaching_behavior_definitions(label,version)",
+              "id,definition_id,participant_ids,window_days,threshold,enabled,version,last_state,last_checked_at,definition:coaching_behavior_definitions(label,version,behavior_key,source_family)",
             )
             .eq("organization_id", c.organizationId)
             .eq("user_id", c.userId)
@@ -223,9 +230,13 @@ export function LiveMonitors() {
                 {m.enabled ? "enabled" : "paused"}
               </h3>
               <p>
-                Watch below {Math.round(Number(m.threshold) * 100)}% of strengths within eligible
-                selected events over {m.window_days} days. Evidence minimums and comparable context
-                are required.
+                Watch{" "}
+                {m.definition?.source_family === "canonical" &&
+                m.definition.behavior_key === "premature"
+                  ? "above"
+                  : "below"}{" "}
+                {Math.round(Number(m.threshold) * 100)}% observed within eligible selected events
+                over {m.window_days} days. Evidence minimums and source context are required.
               </p>
               <p>
                 Last valid state: {m.last_state} · last check:{" "}
@@ -293,7 +304,9 @@ export function LiveMonitors() {
             }}
           />
         </Field>
-        <Field label="Watch below selected-event strength share (%)">
+        <Field
+          label={`Watch ${definitions.data?.find((rule) => rule.id === definition)?.behavior_key === "premature" && definitions.data?.find((rule) => rule.id === definition)?.source_family === "canonical" ? "above" : "below"} observed opportunity share (%)`}
+        >
           <input
             type="number"
             min={0}

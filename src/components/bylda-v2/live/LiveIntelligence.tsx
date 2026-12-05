@@ -2,16 +2,18 @@ import { useState } from "react";
 import { useLiveEvidence } from "./use-live-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Action, Empty, Go, Notice, Section } from "../primitives";
+import { Action, Empty, Field, Go, Modal, Notice, Section } from "../primitives";
 import { QueryState } from "./QueryState";
 import { BEHAVIOR_LABELS, latestBehaviorReviews } from "@/lib/coaching/behavior";
 import { repsQuery } from "@/lib/queries";
+import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { RecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { formatWhen } from "@/lib/coaching/calls";
 import { ConfiguredLandscape, LiveMonitors } from "./LiveMonitors";
 import { IntelligenceNav } from "../Intelligence";
 import { FingerprintView } from "../visualizations";
 import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
+import { CanonicalPatterns } from "./CanonicalPatterns";
 
 export function LiveIntelligence({
   home = false,
@@ -20,7 +22,7 @@ export function LiveIntelligence({
   home?: boolean;
   buyers?: boolean;
 }) {
-  const { service, go } = useWorkspace(),
+  const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!,
     e = useLiveEvidence();
   const [visible, setVisible] = useState(100);
@@ -51,15 +53,15 @@ export function LiveIntelligence({
       <QueryState pending={e.pending} error={e.error} retry={e.retry}>
         <p>
           {e.data?.calls.length ?? 0} authorized calls in the last{" "}
-          {e.preferences.data?.history_days ?? 60} days · {e.data?.runs.length ?? 0} latest retained
-          analyses · {e.disputes.data?.filter((d) => d.status !== "upheld").length ?? 0} disputed
-          readings excluded.
+          {sourceFilter?.days ?? e.preferences.data?.history_days ?? 60} days ·{" "}
+          {e.data?.runs.length ?? 0} latest retained analyses ·{" "}
+          {e.disputes.data?.filter((d) => d.status !== "upheld").length ?? 0} disputed readings
+          excluded.
         </p>
         <Notice>
-          These are the backend’s versioned behavior families. Extracted opportunities are a
-          selected sample, not an exhaustive exposure denominator. The five new behavior axes remain
-          unavailable until their definitions and eligibility mapping are configured. No performance
-          rate or rank is inferred.
+          The five canonical axes use independently verified source opportunities. The broader
+          behavioral assessments below are retained separately. Counts describe a detected sample,
+          not exhaustive exposure or a performance ranking.
         </Notice>
         {!buyers && (
           <div className="b2-three-columns">
@@ -130,21 +132,33 @@ export function LiveIntelligence({
         </Section>
         {buyers && c.manager && <RecordedOutcomes />}
       </QueryState>
+      {!buyers && <CanonicalPatterns />}
       {home && <LiveMonitors />}
     </>
   );
 }
 
 export function LivePeople() {
-  const { service, go, location } = useWorkspace(),
+  const { service, go, location, sourceFilter } = useWorkspace(),
     c = service.context!,
     e = useLiveEvidence(),
     reps = useQuery(repsQuery(c.organizationId));
+  const [compare, setCompare] = useState(location.view === "compare");
+  const [otherId, setOtherId] = useState("");
+  const [localDays, setLocalDays] = useState(30);
+  const days = sourceFilter?.days ?? localDays,
+    setDays = sourceFilter?.setDays ?? setLocalDays;
   const people = (reps.data ?? []).filter((r) => c.manager || r.id === c.representativeId);
-  const person = people.find((r) => r.id === location.id) ?? people[0];
+  const person = people.find((r) => r.id === (location.id ?? sourceFilter?.repId)) ?? people[0];
+  const others = people.filter((r) => r.id !== person?.id);
+  const other = others.find((r) => r.id === otherId) ?? others[0];
   const profile = useQuery({
-    ...landscapeQuery(c.organizationId, person?.id ?? null),
+    ...landscapeQuery(c.organizationId, person?.id ?? null, days),
     enabled: !!person,
+  });
+  const comparison = useQuery({
+    ...landscapeQuery(c.organizationId, other?.id ?? null, days),
+    enabled: c.manager && compare && !!other,
   });
   const events = (e.summary?.usable ?? []).filter((x) => x.rep_id === person?.id),
     focus = events.find((x) => x.result === "concern" || x.result === "mixed");
@@ -156,8 +170,31 @@ export function LivePeople() {
         <h1>{c.manager ? "People intelligence" : "My behavioral profile"}</h1>
         <span className="b2-meta">Current authorized source period</span>
         <span className="b2-spacer" />
+        <select
+          aria-label="Profile source period"
+          value={days}
+          onChange={(event) => setDays(Number(event.target.value))}
+        >
+          {[30, 60, 90].map((value) => (
+            <option key={value} value={value}>
+              Last {value} days
+            </option>
+          ))}
+        </select>
+        {c.manager && (
+          <Action disabled={!person || !others.length} onClick={() => setCompare(true)}>
+            Compare representatives
+          </Action>
+        )}
         <Go area="development">Development</Go>
       </div>
+      {c.manager && (
+        <AddRepresentative
+          organizationId={c.organizationId}
+          userId={c.userId}
+          onCreated={(rep) => go("people", "dossier", rep.id)}
+        />
+      )}
       <div className="b2-people-layout">
         <nav className="b2-people-list" aria-label="Representatives">
           <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
@@ -258,6 +295,52 @@ export function LivePeople() {
           </Section>
         </aside>
       </div>
+      <CanonicalPatterns repId={person?.id} />
+      <Modal
+        title="Compare representatives"
+        description="Compare authorized source evidence in the same period without ranking people."
+        open={c.manager && compare}
+        onClose={() => setCompare(false)}
+      >
+        <Field label="Compare with">
+          <select value={other?.id ?? ""} onChange={(event) => setOtherId(event.target.value)}>
+            {others.map((rep) => (
+              <option key={rep.id} value={rep.id}>
+                {rep.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <p className="b2-meta">Last {days} days · observed / eligible opportunities</p>
+        <div className="b2-two-columns">
+          {[
+            { person, query: profile },
+            { person: other, query: comparison },
+          ].map(({ person: rep, query }) => (
+            <Section
+              key={rep?.id ?? "missing"}
+              title={rep?.name ?? "Choose another representative"}
+            >
+              <QueryState
+                pending={query.isPending && !!rep}
+                error={query.error}
+                retry={query.refetch}
+              >
+                <FingerprintView values={landscapeFingerprint(query.data)} />
+                {query.data?.map((row) => (
+                  <p className="b2-meta" key={row.behavior}>
+                    {row.label}: {row.current.calls} calls · {row.limitation}
+                  </p>
+                ))}
+              </QueryState>
+            </Section>
+          ))}
+        </div>
+        <Notice>
+          Rates describe frequency. Open axes mean unavailable coverage; small or different samples
+          do not establish a performance difference.
+        </Notice>
+      </Modal>
     </>
   );
 }

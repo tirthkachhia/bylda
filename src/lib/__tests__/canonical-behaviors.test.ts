@@ -46,6 +46,25 @@ const review = {
     },
   ],
 };
+it("requires exact chunk bounds and inspected count for compact coverage acknowledgements", () => {
+  const compact = {
+    complete: true,
+    first_owned_turn_id: 0,
+    last_owned_turn_id: 2,
+    inspected_turn_count: 3,
+    opportunities: [candidate],
+  };
+  expect(normalizeCanonical(compact, source, [0, 1, 2]).observations).toHaveLength(1);
+  for (const patch of [
+    { first_owned_turn_id: 1 },
+    { last_owned_turn_id: 1 },
+    { inspected_turn_count: 2 },
+    { complete: false },
+  ])
+    expect(() => normalizeCanonical({ ...compact, ...patch }, source, [0, 1, 2])).toThrow(
+      "complete source chunk",
+    );
+});
 it("retains exact source turns for independently reviewed occurrences and explicit non-occurrences", () => {
   const positive = normalizeCanonical(raw(), source, [0, 1, 2]);
   expect(positive.observations[0].rep).toEqual([source[1]]);

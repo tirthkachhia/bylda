@@ -231,6 +231,8 @@ export async function importCall(
     });
   }
   const metadata = {
+    recording_name:
+      typeof body.recording_name === "string" ? body.recording_name.trim().slice(0, 255) : null,
     ...(source ? { ingestion: "readymode-chrome-extension", source_host: source.host } : {}),
     audio_path: audioPath || null,
     supplied_details: details,

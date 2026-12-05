@@ -131,6 +131,25 @@
 .b2-context .b2-meta {
   font-size: 11px;
 }
+.b2-context-command {
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+.b2-scope-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.b2-scope-controls select {
+  background: transparent;
+  border: 1px solid var(--b2-line);
+  border-radius: 4px;
+  padding: 3px 8px;
+  max-width: 190px;
+  font-size: 11px;
+  color: var(--b2-text);
+}
 .b2-spacer {
   flex: 1;
   min-width: 0;
@@ -1575,6 +1594,28 @@
   }
 }
 @media (max-width: 599px) {
+  .b2-context-command {
+    display: none;
+  }
+  .b2-context:has(.b2-scope-controls) {
+    height: 98px;
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 6px;
+  }
+  .b2-context:has(.b2-scope-controls) + .b2-surface {
+    height: calc(100% - 98px);
+  }
+  .b2-scope-controls {
+    order: 2;
+    flex-basis: 100%;
+  }
+  .b2-scope-controls select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    min-height: 36px;
+  }
   .b2-executive-figure {
     grid-template-columns: 1fr;
   }
@@ -1875,6 +1916,51 @@
 .b2-card h2,
 .b2-card h3 {
   margin: 6px 0;
+}
+.b2-canonical-patterns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+.b2-pattern-choice {
+  border: 0;
+  border-top: 1px solid var(--b2-line);
+  background: none;
+  text-align: left;
+  color: var(--b2-text);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px;
+}
+.b2-pattern-choice[aria-pressed="true"] {
+  background: var(--b2-selected);
+  border-top-color: var(--b2-blue);
+}
+.b2-pattern-choice small {
+  color: var(--b2-secondary);
+}
+.b2-canonical-observation {
+  border-bottom: 1px solid var(--b2-line);
+  padding: 18px 0;
+}
+.b2-canonical-observation blockquote {
+  margin: 12px 0;
+  border-left: 2px solid var(--b2-line);
+  padding-left: 12px;
+  color: var(--b2-secondary);
+}
+@media (max-width: 1023px) {
+  .b2-canonical-patterns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .b2-canonical-patterns {
+    grid-template-columns: 1fr;
+  }
 }
 .b2-three-columns {
   display: grid;

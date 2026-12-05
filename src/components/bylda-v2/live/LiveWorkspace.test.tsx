@@ -71,9 +71,14 @@ vi.mock("@tanstack/react-query", async () => {
   const actual =
     await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
   const query = (opts: { queryKey: readonly unknown[] }) => {
+    state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
-    if (key === "reps") data = [{ id: "rep", name: "Sam Live", user_id: "actor" }];
+    if (key === "reps")
+      data = [
+        { id: "rep", name: "Sam Live", user_id: "actor" },
+        { id: "rep-2", name: "Alex Live" },
+      ];
     if (key === "v2-home-calls") data = { calls: [call], total: 1, nextOffset: null };
     if (key === "v2-landscape")
       data = [
@@ -108,7 +113,9 @@ vi.mock("@tanstack/react-query", async () => {
               ? [[objective]]
               : key === "v2-knowledge"
                 ? [[knowledge]]
-                : [[]];
+                : key === "canonical-observations"
+                  ? [{ items: [], total: 0, nextOffset: null }]
+                  : [[]];
       return {
         data: { pages },
         isPending: false,
@@ -234,5 +241,30 @@ describe("PR #11 layout with the live backend", () => {
       (b) => b.textContent === "Move to review",
     );
     expect(review?.disabled).toBe(true);
+  });
+  it("compares server-scoped representative measurements without substituting demo rates", () => {
+    render("people");
+    const compare = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent === "Compare representatives",
+    )!;
+    act(() => compare.click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Sam Live");
+    expect(dialog.textContent).toContain("Alex Live");
+    expect(dialog.textContent).toContain("Not measured");
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 30]);
+    const period = host.querySelector<HTMLSelectElement>('[aria-label="Profile source period"]')!;
+    act(() => {
+      period.value = "60";
+      period.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep", 60]);
+    expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 60]);
+  });
+  it("does not offer peer comparison or rep creation to representatives", () => {
+    render("people", false);
+    expect(host.textContent).not.toContain("Compare representatives");
+    expect(host.textContent).not.toContain("Add representative");
+    expect(host.textContent).not.toContain("Alex Live");
   });
 });

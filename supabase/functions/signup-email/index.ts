@@ -1,4 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
+import { configuredEmailSender } from "../_shared/email-provider.ts";
+import { deliverEmail, verifyGoogleEmailSender } from "../_shared/email-delivery.ts";
 const cors = {
   "Access-Control-Allow-Origin": "https://app.usebylda.com",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -28,26 +30,33 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (!role) return json({ error: "Admin access required" }, 403);
     }
-    const apiKey = Deno.env.get("RESEND_API_KEY");
-    const from = Deno.env.get("EMAIL_FROM");
+    const sender = configuredEmailSender((name) => Deno.env.get(name));
     const address = Deno.env.get("EMAIL_POSTAL_ADDRESS");
-    const ready = !!(apiKey && from && address);
+    const ready = !!sender;
     const input = await req.json();
     if (input.action === "status")
       return json({
         ready,
-        missing: [
-          !apiKey && "RESEND_API_KEY",
-          !from && "EMAIL_FROM",
-          !address && "EMAIL_POSTAL_ADDRESS",
-        ].filter(Boolean),
+        provider: Deno.env.get("EMAIL_PROVIDER") ?? sender?.provider ?? null,
+        marketing_ready: ready && !!address,
+        missing: sender
+          ? []
+          : Deno.env.get("EMAIL_PROVIDER") === "google"
+            ? [
+                !Deno.env.get("GOOGLE_SMTP_USER") && "GOOGLE_SMTP_USER",
+                !Deno.env.get("GOOGLE_SMTP_APP_PASSWORD") && "GOOGLE_SMTP_APP_PASSWORD",
+                !Deno.env.get("EMAIL_FROM") && "EMAIL_FROM",
+              ].filter(Boolean)
+            : ["Email provider credentials and a valid EMAIL_FROM"],
       });
+    if (input.action === "verify") {
+      if (!sender || sender.provider !== "google")
+        return json({ error: "Configure the Google email sender first" }, 503);
+      await verifyGoogleEmailSender(sender);
+      return json({ ready: true, smtp_authenticated: true, sent: false });
+    }
     if (input.action !== "process") return json({ error: "Unknown action" }, 400);
-    if (!ready)
-      return json(
-        { error: "Configure a verified email sender and postal address before sending." },
-        503,
-      );
+    if (!ready) return json({ error: "Configure a verified email sender before sending." }, 503);
     const { data: jobs, error } = await db.rpc("claim_signup_emails");
     if (error) throw error;
     let accepted = 0,
@@ -80,23 +89,19 @@ Deno.serve(async (req) => {
           continue;
         }
         const unsubscribe = `${url}/functions/v1/signup-email-unsubscribe?token=${pref?.unsubscribe_token}`;
+        if (job.kind === "update" && !address)
+          throw new Error("Marketing email requires a postal address");
         const text =
           job.body +
           "\n\nBylda\n" +
-          address +
+          (address ?? "") +
           (job.kind === "update" ? "\nUnsubscribe: " + unsubscribe : "");
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "Idempotency-Key": `signup-email/${job.id}`,
-          },
-          body: JSON.stringify({ from, to: [user.email], subject: job.subject, text }),
-          signal: AbortSignal.timeout(15000),
+        const result = await deliverEmail(sender!, {
+          to: user.email,
+          subject: job.subject,
+          text,
+          idempotencyKey: `signup-email/${job.id}`,
         });
-        if (!response.ok) throw new Error(`Email provider returned ${response.status}`);
-        const result = await response.json();
         const { error } = await db
           .from("signup_email_queue")
           .update({ status: "accepted", provider_id: result.id, error: null })

@@ -101,12 +101,12 @@ afterEach(() => {
   root = createRoot(host);
 });
 
-it("renders Page 30 for regular sign-in and keeps agent invitation behind manager sign-in", () => {
+it("renders Page 30 for regular sign-in and trusts server permission for team setup", () => {
   setWorkspaceView("owner", "agent");
   render();
   expect(host.querySelector('[data-view="agent"]')).not.toBeNull();
   expect(host.querySelector(".page30-workspace")).not.toBeNull();
-  expect(host.querySelector('[aria-label="Add an agent"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Add an agent"]')).not.toBeNull();
   expect(host.querySelector('[aria-label="Calls list"]')?.className).toContain("page30-glass");
   expect(state.queries).toHaveBeenCalledWith(
     expect.objectContaining({ queryKey: ["permission"], enabled: false }),
@@ -140,18 +140,19 @@ it("does not carry a manager presentation across account changes", () => {
   setWorkspaceView("owner", "manager");
   render();
   state.userId = "agent";
+  state.allowed = false;
   render();
   expect(host.querySelector(".page30-workspace")).not.toBeNull();
   expect(host.querySelector('[aria-label="Add an agent"]')).toBeNull();
   expect(host.querySelector('[data-view="agent"]')).not.toBeNull();
 });
-it("uses agent UI after agent OAuth even if the account previously used manager login", () => {
+it("uses the agent presentation after OAuth while retaining server-authorized owner setup", () => {
   setWorkspaceView("owner", "manager");
   startAgentOAuth();
   render();
   expect(readWorkspaceView("owner")).toBe("agent");
   expect(host.querySelector(".page30-workspace")).not.toBeNull();
-  expect(host.querySelector('[aria-label="Add an agent"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Add an agent"]')).not.toBeNull();
 });
 it("preserves the chosen view on reload and clears it on sign-out", () => {
   setWorkspaceView("owner", "manager");

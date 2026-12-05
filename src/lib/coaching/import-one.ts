@@ -44,6 +44,7 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     import_id: importId,
     consent: true,
     rep_id: input.repId,
+    recording_name: input.file.name.slice(0, 255),
   };
   if (type.extension === "txt") {
     const transcript = (await input.file.text()).trim();
