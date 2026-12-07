@@ -64,6 +64,7 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
   };
   return (
     <AuthShell
+      showMessage
       title={manager ? "Manager sign in" : "Sign in"}
       subtitle={manager ? "Review your agents, calls and coaching." : "Welcome back."}
     >
@@ -124,21 +125,29 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
 export function AuthShell({
   title,
   subtitle,
+  showMessage = false,
   children,
 }: {
   title: string;
   subtitle: string;
+  showMessage?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="b2-root b2-entry-root b2-auth" data-design-screen="authentication">
-      <div className="b2-access-layout">
-        <section className="b2-entry-message" aria-label="Bylda">
-          <h2>Understand your sales team without listening to every call.</h2>
-          <p>Behaviors, the evidence behind them, and what changed.</p>
-        </section>
+    <div
+      className="b2-root b2-entry-root b2-auth bylda-atrium bylda-atrium-access"
+      data-design-screen="authentication"
+    >
+      <div className={showMessage ? "b2-access-layout" : "b2-access-layout b2-access-centered"}>
+        {showMessage && (
+          <section className="b2-entry-message" aria-label="Bylda">
+            <h2>Understand your sales team without listening to every call.</h2>
+            <p>Behaviors, the evidence behind them, and what changed.</p>
+          </section>
+        )}
         <main className="b2-entry-card">
           <Link to="/auth/sign-in" className="b2-wordmark">
+            <img src="/figma/bylda-mark.svg" alt="" width={22} height={22} />
             Bylda
           </Link>
           <h1>{title}</h1>

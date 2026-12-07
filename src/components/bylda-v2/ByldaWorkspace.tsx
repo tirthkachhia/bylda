@@ -261,7 +261,9 @@ export function ByldaWorkspace({
         key={`${service.mode}:${service.context?.organizationId ?? "demo"}:${service.context?.userId ?? ""}:${service.context?.manager ?? false}:${service.context?.representativeId ?? ""}`}
       >
         <div
-          className={`b2-root ${entry ? "b2-entry-root" : ""}`}
+          className={`b2-root bylda-atrium${entry ? " b2-entry-root" : ""}${
+            area === "access" ? " bylda-atrium-access" : ""
+          }`}
           data-mode={service.mode}
           data-ready={!loading}
         >
@@ -279,7 +281,10 @@ export function ByldaWorkspace({
             <>
               <div className="b2-shell">
                 <header className="b2-context">
-                  <strong className="b2-wordmark">Bylda</strong>
+                  <strong className="b2-wordmark">
+                    <img src="/figma/bylda-workspace-mark.svg" alt="" width={20} height={20} />
+                    Bylda
+                  </strong>
                   <span className="b2-context-rule" />
                   <strong>{title}</strong>
                   <span className="b2-meta b2-context-meta">

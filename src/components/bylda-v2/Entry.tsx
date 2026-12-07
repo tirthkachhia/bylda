@@ -60,7 +60,7 @@ export function Access() {
     else if (view === "invitation") go("onboarding", "rep-first");
   }
   return (
-    <div className="b2-access-layout">
+    <div className={signIn ? "b2-access-layout" : "b2-access-layout b2-access-centered"}>
       {signIn && (
         <section className="b2-entry-message">
           <h1>Understand your sales team without listening to every call.</h1>
@@ -68,7 +68,10 @@ export function Access() {
         </section>
       )}
       <section className="b2-entry-card">
-        <strong className="b2-wordmark">Bylda</strong>
+        <strong className="b2-wordmark">
+          <img src="/figma/bylda-mark.svg" alt="" width={22} height={22} />
+          Bylda
+        </strong>
         <h1>{accessTitles[view] ?? accessTitles["sign-in"]}</h1>
         {service.mode === "demo" && (
           <Notice>

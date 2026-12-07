@@ -41,40 +41,42 @@ export function AuthenticatorGate({ children }: { children: React.ReactNode }) {
   }
   if (level.isPending || level.error || required)
     return (
-      <main className="figma-surface mx-auto max-w-sm space-y-4 p-8">
-        <h1>Verify your sign-in</h1>
-        {level.isPending ? (
-          <p role="status">Checking account security…</p>
-        ) : level.error ? (
-          <p role="alert">
-            Security could not be checked.{" "}
-            <button className="underline" onClick={() => void level.refetch()}>
-              Retry
-            </button>
-          </p>
-        ) : (
-          <form onSubmit={(e) => void verify(e)} className="space-y-3">
-            <label className="block">
-              Authenticator code
-              <input
-                className="figma-input"
-                value={code}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-              />
-            </label>
-            <button className="figma-button" disabled={busy || code.length !== 6}>
-              Verify
-            </button>
-          </form>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <button className="underline" onClick={() => void supabase.auth.signOut()}>
-          Sign out
-        </button>
-      </main>
+      <div className="bylda-atrium bylda-atrium-access bylda-atrium-mfa">
+        <main className="figma-surface mx-auto max-w-sm space-y-4 p-8">
+          <h1>Verify your sign-in</h1>
+          {level.isPending ? (
+            <p role="status">Checking account security…</p>
+          ) : level.error ? (
+            <p role="alert">
+              Security could not be checked.{" "}
+              <button className="underline" onClick={() => void level.refetch()}>
+                Retry
+              </button>
+            </p>
+          ) : (
+            <form onSubmit={(e) => void verify(e)} className="space-y-3">
+              <label className="block">
+                Authenticator code
+                <input
+                  className="figma-input"
+                  value={code}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                />
+              </label>
+              <button className="figma-button" disabled={busy || code.length !== 6}>
+                Verify
+              </button>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="underline" onClick={() => void supabase.auth.signOut()}>
+            Sign out
+          </button>
+        </main>
+      </div>
     );
   return <>{children}</>;
 }

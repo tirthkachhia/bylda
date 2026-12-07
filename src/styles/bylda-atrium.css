@@ -1,0 +1,31 @@
+@media screen {
+  .bylda-atrium {
+    --bylda-atrium-wash: rgb(248 249 250 / 18%);
+  }
+
+  .bylda-atrium-access {
+    --bylda-atrium-wash: rgb(248 249 250 / 14%);
+  }
+
+  .b2-root.bylda-atrium,
+  .page30-entry.bylda-atrium,
+  .bylda-atrium-mfa {
+    background:
+      linear-gradient(var(--bylda-atrium-wash), var(--bylda-atrium-wash)),
+      url("/figma/atrium.png") center / cover no-repeat #e7e9eb;
+  }
+}
+
+.bylda-atrium-mfa {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px;
+}
+
+.bylda-atrium-mfa > main {
+  width: 100%;
+  border-radius: 10px;
+  background: #f8f9fa;
+  color: #252c34;
+}
