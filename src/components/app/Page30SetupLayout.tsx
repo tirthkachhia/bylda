@@ -26,7 +26,7 @@ export function Page30SetupLayout({
     heading.focus({ preventScroll: true });
   }, [active]);
   return (
-    <div className="page30-entry page30-setup" data-design-screen={`setup-${active}`}>
+    <div className="page30-entry page30-setup bylda-atrium" data-design-screen={`setup-${active}`}>
       <Link to="/app" className="page30-wordmark">
         BYLDA
       </Link>

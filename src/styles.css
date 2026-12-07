@@ -6,6 +6,7 @@
 @import "./styles/figma-mvp.css";
 @import "./styles/page-30.css";
 @import "./styles/screen-motion.css";
+@import "./styles/bylda-atrium.css";
 
 @custom-variant dark (&:not(.light, .light *));
 @custom-variant light (&:is(.light, .light *));

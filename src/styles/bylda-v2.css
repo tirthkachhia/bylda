@@ -118,6 +118,9 @@
   border-bottom: 1px solid var(--b2-line);
 }
 .b2-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font:
     600 15px/21px Inter,
     sans-serif;
@@ -1773,12 +1776,23 @@
   gap: 40px;
   padding: 5vw;
 }
+.b2-access-layout.b2-access-centered {
+  grid-template-columns: minmax(0, 440px);
+  justify-content: center;
+}
 .b2-entry-card,
 .b2-entry-message {
-  border: 1px solid var(--b2-border);
-  border-radius: 8px;
+  border: 1px solid white;
+  border-radius: 10px;
   background: var(--b2-white);
   padding: 32px;
+}
+.b2-entry-card {
+  box-shadow: 0 18px 48px rgb(20 23 26 / 18%);
+}
+.b2-auth .b2-wordmark {
+  font-size: 18px;
+  line-height: 24px;
 }
 .b2-entry-card h1 {
   margin: 16px 0;
@@ -1959,7 +1973,7 @@
     grid-column: 2;
   }
   .b2-access-layout {
-    grid-template-columns: minmax(300px, 440px);
+    grid-template-columns: minmax(0, 440px);
     justify-content: center;
   }
   .b2-entry-message {
