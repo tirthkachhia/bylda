@@ -125,7 +125,7 @@ describe("snapshot call review", () => {
     await act(async () => button.click());
     expect(retry).toHaveBeenCalledWith(call.id);
   });
-  it("uses the retained transcript and requested reasoning order", () => {
+  it("shows the key reading first and preserves the retained context on demand", () => {
     act(() =>
       root.render(
         <CallDetail
@@ -142,13 +142,13 @@ describe("snapshot call review", () => {
     expect(host.textContent).not.toContain("CHANGED CURRENT TRANSCRIPT");
     expect(host.textContent).toContain("What matters most?");
     const labels = [...host.querySelectorAll("dt")].map((e) => e.textContent);
-    expect(labels.slice(-5)).toEqual([
-      "Context",
-      "Rep behavior",
-      "Buyer reaction",
-      "Observed progression",
-      "Sales interpretation",
-    ]);
+    expect(labels.slice(-3)).toEqual(["Rep behavior", "Buyer reaction", "Sales interpretation"]);
+    const details = Array.from(host.querySelectorAll("details")).find(
+      (item) => item.querySelector("summary")?.textContent === "Context and limitations",
+    )!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain(analysis.events[0].context);
+    expect(details.textContent).toContain(analysis.events[0].observed_progression);
     expect(host.textContent).toContain("Ask this question again");
   });
   it("withholds action recommendations for low-confidence moments", () => {
