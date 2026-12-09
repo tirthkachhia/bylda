@@ -21,8 +21,6 @@ describe("retired workspace landing pages", () => {
   });
   it.each([
     ["/app/crm/calls", { callId: "call", runId: "run", turnId: 4 }],
-    ["/app/crm/calls", { repId: "rep" }],
-    ["/app/crm/calls", { q: "customer" }],
     ["/app/crm/calls", { view: "status" }],
     ["/app/crm/calls", { view: "playbooks" }],
     ["/app/crm/calls", { sourceError: "Invalid source position." }],
@@ -40,4 +38,11 @@ describe("retired workspace landing pages", () => {
       expect(redesignedDestination(path, search)).toBeNull();
     },
   );
+  it("preserves rep scope and search when opening the redesigned library", () => {
+    expect(redesignedDestination("/app/crm/calls", { repId: "rep", q: "customer" })).toMatchObject({
+      area: "calls",
+      repId: "rep",
+      q: "customer",
+    });
+  });
 });

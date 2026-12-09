@@ -125,8 +125,7 @@ export function BehaviorInsights({
       <header>
         <h2 className="text-sm font-medium uppercase tracking-wide">Moments on this call</h2>
         <p className="mt-1 text-[11px] leading-5 text-by-text-secondary">
-          Source-backed observations, followed by interpretation. {analysis.events.length} retained
-          events.
+          {analysis.events.length} retained events.
         </p>
       </header>
       {!!analysis.events.length && (
@@ -163,10 +162,8 @@ export function BehaviorInsights({
           </div>
           <dl className="mt-3 divide-y divide-by-border-engraved text-[13px]">
             {[
-              ["Context", event.context],
               ["Rep behavior", event.rep_behavior],
               ["Buyer reaction", event.buyer_reaction],
-              ["Observed progression", event.observed_progression],
               ["Sales interpretation", event.interpretation],
             ].map(([label, value]) => (
               <div key={label} className="grid gap-2 py-3 sm:grid-cols-[110px_minmax(0,1fr)]">
@@ -206,7 +203,11 @@ export function BehaviorInsights({
             <span>Stage {event.stage.replaceAll("_", " ")}</span>
           </div>
           <details className="mt-3 text-xs">
-            <summary className="cursor-pointer font-medium">Uncertainty and alternatives</summary>
+            <summary className="cursor-pointer font-medium">Context and limitations</summary>
+            {event.context && <p className="mt-2 leading-6">{event.context}</p>}
+            {event.observed_progression && (
+              <p className="mt-2 leading-6">{event.observed_progression}</p>
+            )}
             <p className="mt-2 leading-6">
               {event.alternative_explanation || "Alternative explanation unknown."}
             </p>

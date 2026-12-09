@@ -161,7 +161,12 @@ export function CanonicalSourceReview({
                 <span className="b2-meta">{event.confidence} confidence</span>
               </div>
               <p>{event.opportunity}</p>
-              <p>{event.explanation}</p>
+              {event.explanation && event.explanation !== event.opportunity && (
+                <details className="b2-observation-details">
+                  <summary>Why this was flagged</summary>
+                  <p>{event.explanation}</p>
+                </details>
+              )}
               {event.evidence.rep.slice(0, 1).map((turn) => (
                 <blockquote key={turn.turn_id}>{turn.text}</blockquote>
               ))}

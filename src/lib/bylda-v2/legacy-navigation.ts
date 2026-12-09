@@ -9,15 +9,14 @@ export function redesignedDestination(
     case "/app":
       return { area: "home" };
     case "/app/crm/calls":
-      if (
-        search.callId ||
-        search.repId ||
-        search.q ||
-        search.sourceError ||
-        (search.view && search.view !== "calls")
-      )
+      if (search.callId || search.sourceError || (search.view && search.view !== "calls"))
         return null;
-      return { area: "calls", view: search.upload ? "import" : undefined };
+      return {
+        area: "calls",
+        view: search.upload ? "import" : undefined,
+        ...(typeof search.repId === "string" ? { repId: search.repId } : {}),
+        ...(typeof search.q === "string" ? { q: search.q } : {}),
+      };
     case "/app/people":
       return { area: "people" };
     case "/app/insights":

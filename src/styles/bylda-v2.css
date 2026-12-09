@@ -568,6 +568,49 @@
 .b2-calls-table.b2-density-technical td {
   font-size: 11px;
 }
+.b2-calls-toolbar .b2-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.b2-call-search-row {
+  margin-block: 6px 10px;
+}
+.b2-call-review-focus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--b2-line);
+  padding: 7px 0 11px;
+  margin-bottom: 15px;
+}
+.b2-call-review-focus h2 {
+  margin-block: 3px;
+}
+.b2-call-collection {
+  justify-content: space-between;
+}
+.b2-live-calls-table td:nth-child(n) {
+  min-width: 0;
+}
+.b2-live-calls-table.b2-density-compact td {
+  padding-block: 7px;
+}
+.b2-call-finding-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.b2-observation-details summary {
+  color: var(--b2-blue);
+  cursor: pointer;
+}
+.b2-observation-details p {
+  margin-block: 6px;
+}
 .b2-search {
   min-width: 170px;
   flex: 1;

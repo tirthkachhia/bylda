@@ -95,7 +95,13 @@ function AppLayout() {
     return (
       <Navigate
         to="/app/v2"
-        search={{ area: destination.area, view: destination.view, id: destination.id }}
+        search={{
+          area: destination.area,
+          view: destination.view,
+          id: destination.id,
+          q: destination.q,
+          repId: destination.repId,
+        }}
         replace
       />
     );

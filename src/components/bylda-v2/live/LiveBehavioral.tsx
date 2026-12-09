@@ -212,28 +212,28 @@ export function LiveBehavioral() {
                   {current.current.observed} of {current.current.eligible} relevant opportunities ·{" "}
                   {current.current.calls} calls
                 </p>
-                <h3>Interpretation</h3>
                 <p>
                   {current.current.eligible
-                    ? `${current.current.observed} verified occurrences across ${current.observedCalls} conversations. ${current.recurring ? "This meets the recurring-sample threshold." : "This remains a descriptive sample."}`
-                    : "No verified eligibility is available for this behavior in the selected window."}
+                    ? `${current.recurring ? "Recurring across" : "Observed in"} ${current.observedCalls} conversations.`
+                    : "No verified opportunities in this period."}
                 </p>
-                <h3>Evidence interpretation</h3>
+                <h3>Example</h3>
                 <p>
                   {current.examples[0]?.opportunity ??
                     "Inspect a conversation after canonical analysis completes."}
                 </p>
-                <h3>Evidence limitation</h3>
-                <p className="b2-meta">
-                  Previous disjoint period: {current.previous.observed}/{current.previous.eligible}{" "}
-                  eligible opportunities across {current.previous.calls} calls.
-                </p>
-                <p>
-                  {current.comparable
-                    ? "The previous disjoint period has a sufficient sample and matching observed cohort. Changes remain descriptive."
-                    : "Period change is unavailable without sufficient evidence under the same rule and observed cohort in both disjoint periods."}{" "}
-                  More premature responses is not better.
-                </p>
+                <details className="b2-observation-details">
+                  <summary>Period comparison</summary>
+                  <p className="b2-meta">
+                    Previous period: {current.previous.observed}/{current.previous.eligible} across{" "}
+                    {current.previous.calls} calls.
+                  </p>
+                  <p>
+                    {current.comparable
+                      ? "Both periods have comparable samples. Change is descriptive."
+                      : "Period change is unavailable without enough evidence from the same reps."}
+                  </p>
+                </details>
                 <h3>What to test</h3>
                 <p>{guidance[current.behavior]}</p>
                 <h3>Recorded outcome co-occurrence</h3>
