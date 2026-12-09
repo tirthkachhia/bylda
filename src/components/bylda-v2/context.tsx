@@ -16,7 +16,14 @@ export type Destination =
   | "onboarding"
   | "states"
   | "index";
-export type LocationState = { area: Destination; view?: string; id?: string; node?: string };
+export type LocationState = {
+  area: Destination;
+  view?: string;
+  id?: string;
+  node?: string;
+  q?: string;
+  repId?: string;
+};
 export type CallViewMemory = {
   q: string;
   rep: string;

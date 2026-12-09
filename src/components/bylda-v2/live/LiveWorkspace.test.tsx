@@ -2,13 +2,22 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrontendService } from "@/lib/bylda-v2/types";
+import type { CoachingCall } from "@/lib/coaching/calls";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { WorkspaceContext, type Destination } from "../context";
 
 const state = vi.hoisted(() => ({ scopes: [] as unknown[], go: vi.fn(), refetch: vi.fn() }));
-const call = {
+const call: CoachingCall = {
   id: "live-call",
   rep_id: "rep",
+  lead_id: null,
+  contact_id: null,
+  provider: null,
+  direction: "outbound",
+  status: "completed",
+  coaching_error: null,
+  dealName: null,
+  segments: [],
   contactName: "Real source",
   company: "Live company",
   repName: "Sam Live",
@@ -19,7 +28,12 @@ const call = {
   coaching_stage: "analyzed",
   coaching_updated_at: new Date().toISOString(),
   transcript: "Retained transcript",
-  insight: { summary: "A saved call finding" },
+  insight: {
+    id: "insight",
+    summary: "A saved call finding",
+    sales_profile: null,
+    vertical_insights: null,
+  },
   audio_path: null,
   recording_url: null,
 };
@@ -305,6 +319,39 @@ describe("PR #11 layout with the live backend", () => {
       "v2-calls",
       expect.objectContaining({ outcome: "follow_up", organizationId: "org" }),
     ]);
+  });
+  it("renders both speaker lanes and opens the exact retained turn from the inspector", () => {
+    const insight = call.insight!;
+    try {
+      call.insight = {
+        ...insight,
+        vertical_insights: {
+          behavior_analysis: {
+            run_id: "retained-run",
+            coverage: { complete: true },
+            events: [
+              {
+                rep_behavior: "Asked a follow-up question",
+                rep_evidence: [
+                  { turn_id: 4, speaker: "rep", text: "What made you hesitate?", start_s: 8 },
+                ],
+                buyer_evidence: [
+                  { turn_id: 5, speaker: "customer", text: "The timeline.", start_s: 10 },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      render("calls");
+      expect(host.querySelector(".b2-calls-table th")?.textContent).toBe("Conversation");
+      expect(host.querySelector(".b2-calls-table .b2-event-representative")).not.toBeNull();
+      expect(host.querySelector(".b2-calls-table .b2-event-buyer")).not.toBeNull();
+      act(() => host.querySelector<HTMLButtonElement>(".b2-inspector .b2-event-buyer")!.click());
+      expect(state.go).toHaveBeenCalledWith("call", "source:retained-run:5", call.id);
+    } finally {
+      call.insight = insight;
+    }
   });
   it("shows the current processing state instead of presenting a retained insight as current", () => {
     call.coaching_stage = "analyzing";

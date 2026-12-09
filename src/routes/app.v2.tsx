@@ -6,6 +6,10 @@ export const Route = createFileRoute("/app/v2")({
     area: typeof search.area === "string" ? search.area : "home",
     view: typeof search.view === "string" && search.view.trim() ? search.view : undefined,
     id: typeof search.id === "string" && search.id.trim() ? search.id : undefined,
+    ...(typeof search.q === "string" ? { q: search.q.trim().slice(0, 200) } : {}),
+    ...(typeof search.repId === "string" && search.repId.trim()
+      ? { repId: search.repId.trim() }
+      : {}),
   }),
   component: LiveV2,
 });
