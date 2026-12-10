@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -9,13 +9,13 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     if (q.queryKey[0] === "behavior-events")
       return {
         isPending: false,
-        data: [{ id: "event", assessment: { occurrence_key: "moment" } }],
+        data: [{ id: "event", assessment: { occurrence_key: "moment", opportunity: "eligible" } }],
       };
     if (q.queryKey[0] === "behavior-feedback") return { isPending: false, data: [] };
     return { isPending: false, data: undefined };
   },
 }));
-import { CallDetail } from "../../components/app/coaching/CallDetail";
+import { CallDetail, type DetailTab } from "../../components/app/coaching/CallDetail";
 import type { CoachingCall } from "../coaching/calls";
 import type { BehaviorAnalysis, Evidence } from "../coaching/types";
 import { normalizeBehavior } from "../../../supabase/functions/_shared/coaching/behavior-intelligence";
@@ -82,6 +82,49 @@ const call: CoachingCall = {
   insight: { id: "insight", summary: "Summary", sales_profile: null, vertical_insights: {} },
 };
 describe("snapshot call review", () => {
+  it("separates workspace observations, actionable coaching, and exact transcript sources", () => {
+    function Review() {
+      const [tab, setTab] = useState<DetailTab>("summary");
+      return (
+        <CallDetail
+          call={call}
+          presentation="workspace"
+          tab={tab}
+          onTab={setTab}
+          sourceState="ready"
+          sourceTurns={turns}
+          sourceAnalysis={analysis}
+          sourceRunId="run"
+          behaviorSupplement={<p>Canonical behavior metrics</p>}
+        />
+      );
+    }
+    act(() => root.render(<Review />));
+    expect(host.textContent).not.toContain("Bylda summary");
+    expect(host.textContent).not.toContain("Canonical behavior metrics");
+    expect(host.querySelector(".b2-call-observations li")?.textContent).toContain(
+      "Asked about priorities",
+    );
+    expect(host.querySelector(".b2-call-next-action")?.textContent).toContain(
+      "Ask this question again",
+    );
+    act(() =>
+      host
+        .querySelector<HTMLButtonElement>('[aria-label="Open transcript at Time unknown"]')
+        ?.click(),
+    );
+    expect(host.querySelector('[data-source-turn="1"]')?.getAttribute("aria-current")).toBe("true");
+    expect(host.querySelector(".b2-call-next-action")).toBeNull();
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>("nav button")]
+        .find((item) => item.textContent === "Behaviors")
+        ?.click(),
+    );
+    expect(host.querySelector(".b2-call-behavior-table")?.textContent).toContain(
+      "Named safe rollout",
+    );
+    expect(host.textContent).toContain("Canonical behavior metrics");
+  });
   it("permits a saved-transcript retry for unconfirmed old processing while blocking a fresh job", async () => {
     const retry = vi.fn().mockResolvedValue(undefined);
     act(() =>

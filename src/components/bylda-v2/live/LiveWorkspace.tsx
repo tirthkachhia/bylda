@@ -9,6 +9,7 @@ import { LiveHome } from "./LiveHome";
 import { LiveIntelligence } from "./LiveIntelligence";
 import { LivePeople } from "./LivePeople";
 import { LiveBehavioral } from "./LiveBehavioral";
+import { LiveIntelligenceDirectory } from "./LiveIntelligenceDirectory";
 import { LiveReports, LiveReportReader } from "./LiveReports";
 import { LiveDevelopment } from "./LiveDevelopment";
 import { LiveKnowledgeLibrary } from "./LiveKnowledge";
@@ -42,7 +43,7 @@ export function LiveWorkspacePage() {
     case "call":
       return <LiveCallReview />;
     case "intelligence":
-      return <LiveBehavioral />;
+      return location.view === "directory" ? <LiveIntelligenceDirectory /> : <LiveBehavioral />;
     case "people":
       return <LivePeople />;
     case "prospects":

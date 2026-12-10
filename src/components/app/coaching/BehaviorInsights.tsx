@@ -15,6 +15,7 @@ import {
 } from "@/lib/coaching/behavior";
 import { selectBehaviorMoments } from "../../../../supabase/functions/_shared/coaching/behavior-intelligence";
 import { CallBreakdown } from "./CallBreakdown";
+import { CallEvidenceReview } from "./CallEvidenceReview";
 const DIMENSION_LABELS = {
   playbook_execution: "Playbook execution",
   sales_effectiveness: "Sales effectiveness",
@@ -42,6 +43,9 @@ export function BehaviorInsights({
   focusedOccurrenceKey,
   onChooseMoment,
   confidenceFloor = "medium",
+  workspace = false,
+  onOpenTranscript,
+  onOpenBehaviors,
 }: {
   analysis: BehaviorAnalysis;
   runId: string;
@@ -51,6 +55,9 @@ export function BehaviorInsights({
   focusedOccurrenceKey?: string | null;
   onChooseMoment?: (key: string, evidence?: Evidence) => void;
   confidenceFloor?: "medium" | "high";
+  workspace?: boolean;
+  onOpenTranscript?: (evidence: Evidence) => void;
+  onOpenBehaviors?: () => void;
 }) {
   const [localKey, setLocalKey] = useState<string | null>(null);
   const q = useQuery(behaviorEventsQuery(runId));
@@ -88,6 +95,7 @@ export function BehaviorInsights({
     return (
       ready &&
       !!row &&
+      (!workspace || row.assessment.opportunity === "eligible") &&
       (confidenceFloor !== "high" || row.assessment.confidence === "high") &&
       feedbackAllowsRecommendation((feedback.data ?? []).filter((f) => f.event_id === row.id))
     );
@@ -115,120 +123,139 @@ export function BehaviorInsights({
   };
   return (
     <section className="space-y-4" aria-label="Evidence-backed behavioral analysis">
-      {mode === "overview" && ready && (
+      {workspace && (
+        <CallEvidenceReview
+          analysis={analysis}
+          mode={mode}
+          event={event}
+          canRecommend={canRecommend}
+          onChoose={choose}
+          onOpenTranscript={onOpenTranscript}
+          onOpenBehaviors={onOpenBehaviors}
+          review={row && permission.data ? <ReviewForm key={row.id} event={row} /> : null}
+        />
+      )}
+      {!workspace && mode === "overview" && ready && (
         <CallBreakdown
           analysis={analysis}
           events={analysis.events.filter((e) => canRecommend(e.occurrence_key))}
           onSelect={onSelectEvidence}
         />
       )}
-      <header>
-        <h2 className="text-sm font-medium uppercase tracking-wide">Moments on this call</h2>
-        <p className="mt-1 text-[11px] leading-5 text-by-text-secondary">
-          {analysis.events.length} retained events.
-        </p>
-      </header>
-      {!!analysis.events.length && (
-        <div
-          className="flex max-h-44 flex-wrap gap-2 overflow-y-auto"
-          aria-label="Select behavioral moment"
-        >
-          {analysis.events.map((e, index) => (
-            <button
-              type="button"
-              key={e.occurrence_key}
-              aria-pressed={event?.occurrence_key === e.occurrence_key}
-              onClick={() => choose(e.occurrence_key)}
-              className={`max-w-full rounded-lg border px-3 py-2 text-left text-xs ${event?.occurrence_key === e.occurrence_key ? "border-by-text-primary bg-by-surface-sidebar" : "border-by-border-engraved"}`}
+      {!workspace && (
+        <>
+          <header>
+            <h2 className="text-sm font-medium uppercase tracking-wide">Moments on this call</h2>
+            <p className="mt-1 text-[11px] leading-5 text-by-text-secondary">
+              {analysis.events.length} retained events.
+            </p>
+          </header>
+          {!!analysis.events.length && (
+            <div
+              className="flex max-h-44 flex-wrap gap-2 overflow-y-auto"
+              aria-label="Select behavioral moment"
             >
-              <span className="font-mono">{timeLabel(e.rep_evidence[0]?.start_s ?? null)}</span>
-              <span className="ml-2">
-                {index + 1} · {BEHAVIOR_LABELS[e.family]}
-              </span>
-              <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] ${tone(e.result)}`}>
-                {e.result}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      {event ? (
-        <article className="rounded-xl border border-by-border-engraved bg-by-surface-hover p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">{BEHAVIOR_LABELS[event.family]}</h3>
-            <span className={`rounded-full px-2 py-1 text-[11px] ${tone(event.result)}`}>
-              {event.result}
-            </span>
-          </div>
-          <dl className="mt-3 divide-y divide-by-border-engraved text-[13px]">
-            {[
-              ["Rep behavior", event.rep_behavior],
-              ["Buyer reaction", event.buyer_reaction],
-              ["Sales interpretation", event.interpretation],
-            ].map(([label, value]) => (
-              <div key={label} className="grid gap-2 py-3 sm:grid-cols-[110px_minmax(0,1fr)]">
-                <dt className="text-[11px] font-medium uppercase leading-5 text-by-text-secondary">
-                  {label}
-                </dt>
-                <dd className="whitespace-pre-wrap leading-6">{value || "Unknown"}</dd>
-              </div>
-            ))}
-          </dl>
-          {canRecommend(event.occurrence_key) && ["high", "medium"].includes(event.confidence) ? (
-            <div className="mt-3 rounded-lg border border-by-border-engraved bg-white p-3">
-              <p className="text-[11px] font-medium uppercase">
-                {event.result === "strength" ? "Repeat this" : "Do next"}
-              </p>
-              <p className="mt-1 text-[13px] leading-6">{event.coaching_action}</p>
-            </div>
-          ) : (
-            <p className="mt-3 text-xs leading-5 text-by-text-secondary">
-              Observe and review before acting. Confidence, saved evidence or reviewer feedback does
-              not support an action recommendation here.
-            </p>
-          )}
-          <EvidenceLinks
-            evidence={[
-              ...event.context_evidence,
-              ...event.rep_evidence,
-              ...event.buyer_evidence,
-            ].filter((e, i, a) => a.findIndex((x) => x.turn_id === e.turn_id) === i)}
-            onSeek={onSeek}
-            onSelect={onSelectEvidence}
-          />
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-by-text-secondary">
-            <span>Confidence {event.confidence} · 1 call</span>
-            <span>Resolution {event.resolution}</span>
-            <span>Opportunity {event.opportunity.replaceAll("_", " ")}</span>
-            <span>Stage {event.stage.replaceAll("_", " ")}</span>
-          </div>
-          <details className="mt-3 text-xs">
-            <summary className="cursor-pointer font-medium">Context and limitations</summary>
-            {event.context && <p className="mt-2 leading-6">{event.context}</p>}
-            {event.observed_progression && (
-              <p className="mt-2 leading-6">{event.observed_progression}</p>
-            )}
-            <p className="mt-2 leading-6">
-              {event.alternative_explanation || "Alternative explanation unknown."}
-            </p>
-            <ul className="mt-2 list-inside list-disc leading-6">
-              {event.limitations.map((item, index) => (
-                <li key={index}>{item}</li>
+              {analysis.events.map((e, index) => (
+                <button
+                  type="button"
+                  key={e.occurrence_key}
+                  aria-pressed={event?.occurrence_key === e.occurrence_key}
+                  onClick={() => choose(e.occurrence_key)}
+                  className={`max-w-full rounded-lg border px-3 py-2 text-left text-xs ${event?.occurrence_key === e.occurrence_key ? "border-by-text-primary bg-by-surface-sidebar" : "border-by-border-engraved"}`}
+                >
+                  <span className="font-mono">{timeLabel(e.rep_evidence[0]?.start_s ?? null)}</span>
+                  <span className="ml-2">
+                    {index + 1} · {BEHAVIOR_LABELS[e.family]}
+                  </span>
+                  <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] ${tone(e.result)}`}>
+                    {e.result}
+                  </span>
+                </button>
               ))}
-            </ul>
-          </details>
-          {row && (feedback.data ?? []).some((f) => f.event_id === row.id) && (
-            <p className="mt-3 text-xs text-by-text-secondary">
-              Latest review: {(feedback.data ?? []).find((f) => f.event_id === row.id)?.accuracy} ·{" "}
-              {(feedback.data ?? []).find((f) => f.event_id === row.id)?.usefulness}
+            </div>
+          )}
+          {event ? (
+            <article className="rounded-xl border border-by-border-engraved bg-by-surface-hover p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">{BEHAVIOR_LABELS[event.family]}</h3>
+                <span className={`rounded-full px-2 py-1 text-[11px] ${tone(event.result)}`}>
+                  {event.result}
+                </span>
+              </div>
+              <dl className="mt-3 divide-y divide-by-border-engraved text-[13px]">
+                {[
+                  ["Rep behavior", event.rep_behavior],
+                  ["Buyer reaction", event.buyer_reaction],
+                  ["Sales interpretation", event.interpretation],
+                ].map(([label, value]) => (
+                  <div key={label} className="grid gap-2 py-3 sm:grid-cols-[110px_minmax(0,1fr)]">
+                    <dt className="text-[11px] font-medium uppercase leading-5 text-by-text-secondary">
+                      {label}
+                    </dt>
+                    <dd className="whitespace-pre-wrap leading-6">{value || "Unknown"}</dd>
+                  </div>
+                ))}
+              </dl>
+              {canRecommend(event.occurrence_key) &&
+              ["high", "medium"].includes(event.confidence) ? (
+                <div className="mt-3 rounded-lg border border-by-border-engraved bg-white p-3">
+                  <p className="text-[11px] font-medium uppercase">
+                    {event.result === "strength" ? "Repeat this" : "Do next"}
+                  </p>
+                  <p className="mt-1 text-[13px] leading-6">{event.coaching_action}</p>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs leading-5 text-by-text-secondary">
+                  Observe and review before acting. Confidence, saved evidence or reviewer feedback
+                  does not support an action recommendation here.
+                </p>
+              )}
+              <EvidenceLinks
+                evidence={[
+                  ...event.context_evidence,
+                  ...event.rep_evidence,
+                  ...event.buyer_evidence,
+                ].filter((e, i, a) => a.findIndex((x) => x.turn_id === e.turn_id) === i)}
+                onSeek={onSeek}
+                onSelect={onSelectEvidence}
+              />
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-by-text-secondary">
+                <span>Confidence {event.confidence} · 1 call</span>
+                <span>Resolution {event.resolution}</span>
+                <span>Opportunity {event.opportunity.replaceAll("_", " ")}</span>
+                <span>Stage {event.stage.replaceAll("_", " ")}</span>
+              </div>
+              <details className="mt-3 text-xs">
+                <summary className="cursor-pointer font-medium">Context and limitations</summary>
+                {event.context && <p className="mt-2 leading-6">{event.context}</p>}
+                {event.observed_progression && (
+                  <p className="mt-2 leading-6">{event.observed_progression}</p>
+                )}
+                <p className="mt-2 leading-6">
+                  {event.alternative_explanation || "Alternative explanation unknown."}
+                </p>
+                <ul className="mt-2 list-inside list-disc leading-6">
+                  {event.limitations.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </details>
+              {row && (feedback.data ?? []).some((f) => f.event_id === row.id) && (
+                <p className="mt-3 text-xs text-by-text-secondary">
+                  Latest review:{" "}
+                  {(feedback.data ?? []).find((f) => f.event_id === row.id)?.accuracy} ·{" "}
+                  {(feedback.data ?? []).find((f) => f.event_id === row.id)?.usefulness}
+                </p>
+              )}
+              {row && permission.data && <ReviewForm key={row.id} event={row} />}
+            </article>
+          ) : (
+            <p className="rounded-xl border border-by-border-engraved p-6 text-sm text-by-text-secondary">
+              No validated behavioral moments. Missing evidence does not establish success or
+              failure.
             </p>
           )}
-          {row && permission.data && <ReviewForm key={row.id} event={row} />}
-        </article>
-      ) : (
-        <p className="rounded-xl border border-by-border-engraved p-6 text-sm text-by-text-secondary">
-          No validated behavioral moments. Missing evidence does not establish success or failure.
-        </p>
+        </>
       )}
       {(q.error || feedback.error) && (
         <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
@@ -245,35 +272,45 @@ export function BehaviorInsights({
           </button>
         </p>
       )}
-      <details
-        open={mode === "analysis"}
-        className="rounded-xl border border-by-border-engraved p-4"
-      >
-        <summary className="cursor-pointer text-sm font-medium">Six independent judgments</summary>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {Object.entries(analysis.dimensions ?? {}).map(([key, f]) => (
-            <article key={key} className="rounded-xl border border-by-border-engraved p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-medium">
-                  {DIMENSION_LABELS[key as keyof typeof DIMENSION_LABELS]}
-                </h3>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] ${tone(f.assessment)}`}>
-                  {f.assessment}
-                </span>
-              </div>
-              <p className="mt-3 text-xs leading-6">{f.explanation}</p>
-              {key === "risk_review" && (
-                <p className="mt-2 text-[11px] leading-5 text-by-text-secondary">
-                  {f.policy_reference
-                    ? `Supplied source: ${f.policy_reference.title} v${f.policy_reference.version} — ${f.policy_reference.quote}`
-                    : "Potential review signal; no verified policy reference attached. This is not a compliance determination."}
-                </p>
-              )}
-              <EvidenceLinks evidence={f.evidence} onSeek={onSeek} onSelect={onSelectEvidence} />
-            </article>
-          ))}
-        </div>
-      </details>
+      {(!workspace || mode === "analysis") && (
+        <>
+          <details
+            open={!workspace && mode === "analysis"}
+            className="rounded-xl border border-by-border-engraved p-4"
+          >
+            <summary className="cursor-pointer text-sm font-medium">
+              Six independent judgments
+            </summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {Object.entries(analysis.dimensions ?? {}).map(([key, f]) => (
+                <article key={key} className="rounded-xl border border-by-border-engraved p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-medium">
+                      {DIMENSION_LABELS[key as keyof typeof DIMENSION_LABELS]}
+                    </h3>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] ${tone(f.assessment)}`}>
+                      {f.assessment}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-xs leading-6">{f.explanation}</p>
+                  {key === "risk_review" && (
+                    <p className="mt-2 text-[11px] leading-5 text-by-text-secondary">
+                      {f.policy_reference
+                        ? `Supplied source: ${f.policy_reference.title} v${f.policy_reference.version} — ${f.policy_reference.quote}`
+                        : "Potential review signal; no verified policy reference attached. This is not a compliance determination."}
+                    </p>
+                  )}
+                  <EvidenceLinks
+                    evidence={f.evidence}
+                    onSeek={onSeek}
+                    onSelect={onSelectEvidence}
+                  />
+                </article>
+              ))}
+            </div>
+          </details>
+        </>
+      )}
       <details className="text-xs">
         <summary className="cursor-pointer font-medium">Call context and coverage</summary>
         <p className="mt-3 leading-6">

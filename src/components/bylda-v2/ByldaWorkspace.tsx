@@ -386,7 +386,14 @@ export function ByldaWorkspace({
                       key={key}
                       aria-current={active === key ? "page" : undefined}
                       tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
-                      onClick={() => go(key)}
+                      onClick={() =>
+                        go(
+                          key,
+                          key === "intelligence" && service.mode === "live"
+                            ? "directory"
+                            : undefined,
+                        )
+                      }
                     >
                       <span className="b2-dock-icon" aria-hidden="true">
                         <DockIcon destination={key} />

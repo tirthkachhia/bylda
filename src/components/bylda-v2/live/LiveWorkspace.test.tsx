@@ -222,7 +222,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
-function render(area: Destination, manager = true) {
+function render(area: Destination, manager = true, view?: string) {
   const context = {
     data: emptyWorkspace(),
     role: manager ? ("manager" as const) : ("representative" as const),
@@ -235,7 +235,7 @@ function render(area: Destination, manager = true) {
         representativeId: manager ? null : "rep",
       },
     } as FrontendService,
-    location: { area },
+    location: { area, view },
     go: state.go,
     notify: vi.fn(),
     reload: vi.fn(),
@@ -252,6 +252,19 @@ function render(area: Destination, manager = true) {
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it("opens real Intelligence destinations from the directory and respects workspace roles", () => {
+    render("intelligence", true, "directory");
+    const cards = [...host.querySelectorAll<HTMLButtonElement>(".b2-intelligence-destination")];
+    expect(cards).toHaveLength(4);
+    expect(cards[0].textContent).toContain("12 calls with eligible evidence");
+    act(() => cards[0].click());
+    expect(state.go).toHaveBeenLastCalledWith("intelligence", "behavior");
+    act(() => cards[1].click());
+    expect(state.go).toHaveBeenLastCalledWith("people", undefined);
+    render("intelligence", false, "directory");
+    expect(host.querySelectorAll(".b2-intelligence-destination")).toHaveLength(3);
+    expect(host.textContent).not.toContain("People intelligence");
+  });
   it("shows all five landscape metrics, real spread and a measured zero without inventing period change", () => {
     render("intelligence");
     const table = host.querySelector(".b2-behavioral-table")!;
