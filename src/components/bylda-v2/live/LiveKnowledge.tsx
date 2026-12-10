@@ -36,7 +36,8 @@ export function LiveKnowledgeLibrary() {
     c = service.context!;
   const [tab, setTab] = useState("Knowledge library"),
     [create, setCreate] = useState(location.view === "create"),
-    [selected, setSelected] = useState(location.id ?? "");
+    [selected, setSelected] = useState(location.id ?? ""),
+    [collection, setCollection] = useState("All objects");
   const q = useInfiniteQuery({
     queryKey: ["v2-knowledge", c.organizationId],
     initialPageParam: 0,
@@ -51,7 +52,13 @@ export function LiveKnowledgeLibrary() {
     getNextPageParam: (p, pages) => (p.length === 50 ? pages.length * 50 : undefined),
   });
   const objects = q.data?.pages.flat() ?? [];
-  const current = objects.find((x) => x.id === selected) ?? objects[0];
+  const collections = [
+    { name: "All objects", entries: objects },
+    { name: "Needs review", entries: objects.filter((item) => item.status === "submitted") },
+    { name: "Reviewed guidance", entries: objects.filter((item) => item.status === "reviewed") },
+  ];
+  const visible = (collections.find(({ name }) => name === collection) ?? collections[0]).entries;
+  const current = visible.find((x) => x.id === selected) ?? visible[0];
   return (
     <>
       <IntelligenceNav />
@@ -70,33 +77,57 @@ export function LiveKnowledgeLibrary() {
             {!objects.length ? (
               <Empty title="No accessible knowledge objects" />
             ) : (
-              <div className="b2-intelligence-layout">
-                <div className="b2-table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Knowledge</th>
-                        <th>Maturity</th>
-                        <th>Version</th>
-                        <th>Visibility</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {objects.map((k) => (
-                        <tr key={k.id} aria-selected={current?.id === k.id}>
-                          <th>
-                            <button className="b2-text-button" onClick={() => setSelected(k.id)}>
-                              {k.title}
-                            </button>
-                          </th>
-                          <td>{k.status.replaceAll("_", " ")}</td>
-                          <td className="b2-count">v{k.version}</td>
-                          <td>{k.visibility}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+              <div className="b2-intelligence-layout b2-knowledge-collections">
+                <nav aria-label="Knowledge collections">
+                  <h2>Collections</h2>
+                  {collections.map(({ name, entries }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={collection === name}
+                      onClick={() => setCollection(name)}
+                    >
+                      {name}
+                      <span className="b2-count">{q.hasNextPage ? "" : entries.length}</span>
+                    </button>
+                  ))}
+                </nav>
+                <section className="min-w-0">
+                  <h2>{collection}</h2>
+                  {visible.length ? (
+                    <div className="b2-table-scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Knowledge</th>
+                            <th>Maturity</th>
+                            <th>Evidence</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visible.map((k) => (
+                            <tr key={k.id} aria-selected={current?.id === k.id}>
+                              <th>
+                                <button
+                                  className="b2-text-button"
+                                  onClick={() => setSelected(k.id)}
+                                >
+                                  {k.title}
+                                </button>
+                              </th>
+                              <td>{k.status.replaceAll("_", " ")}</td>
+                              <td className="b2-count">{k.evidenceIds.length} linked exchanges</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="b2-meta">
+                      No objects in this collection among the loaded results.
+                    </p>
+                  )}
+                </section>
                 {current && (
                   <aside className="b2-inspector" aria-label="Selected knowledge">
                     <p className="b2-meta">SELECTED KNOWLEDGE</p>

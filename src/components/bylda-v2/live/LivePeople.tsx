@@ -18,6 +18,7 @@ export function LivePeople() {
   const reps = useQuery(repsQuery(c.organizationId));
   const people = (reps.data ?? []).filter((rep) => c.manager || rep.id === c.representativeId);
   const person = people.find((rep) => rep.id === (location.id ?? sourceFilter?.repId)) ?? people[0];
+  const roster = c.manager && !location.id && location.view !== "compare";
   const [localDays, setLocalDays] = useState(60),
     [compare, setCompare] = useState(location.view === "compare"),
     [adding, setAdding] = useState(false),
@@ -25,23 +26,30 @@ export function LivePeople() {
     [sources, setSources] = useState(false);
   const days = sourceFilter?.days ?? localDays,
     setDays = sourceFilter?.setDays ?? setLocalDays;
+  const rosterMetrics = useQuery({
+    ...canonicalExplorerQuery(c.organizationId, { days, repId: sourceFilter?.repId }),
+    enabled: roster,
+  });
   const others = people.filter((rep) => rep.id !== person?.id),
     other = others.find((rep) => rep.id === otherId) ?? others[0];
   const profile = useQuery({
     ...landscapeQuery(c.organizationId, person?.id ?? null, days),
-    enabled: !!person,
+    enabled: !!person && (!roster || compare),
   });
   const profileRows = [...(profile.data ?? [])].sort(
     (a, b) => behaviorKeys.indexOf(a.behavior) - behaviorKeys.indexOf(b.behavior),
   );
-  const team = useQuery({ ...landscapeQuery(c.organizationId, null, days), enabled: c.manager });
+  const team = useQuery({
+    ...landscapeQuery(c.organizationId, null, days),
+    enabled: c.manager && !roster,
+  });
   const comparison = useQuery({
     ...landscapeQuery(c.organizationId, other?.id ?? null, days),
     enabled: c.manager && compare && !!other,
   });
   const evidence = useQuery({
     ...canonicalExplorerQuery(c.organizationId, { days, repId: person?.id }),
-    enabled: !!person,
+    enabled: !!person && !roster,
   });
   const finding =
     evidence.data?.rows.find(
@@ -52,17 +60,19 @@ export function LivePeople() {
     <>
       <IntelligenceNav />
       <div className="b2-toolbar b2-profile-toolbar">
-        <select
-          aria-label="Representative profile"
-          value={person?.id ?? ""}
-          onChange={(event) => go("people", "dossier", event.target.value)}
-        >
-          {people.map((rep) => (
-            <option key={rep.id} value={rep.id}>
-              {rep.name}
-            </option>
-          ))}
-        </select>
+        {!roster && (
+          <select
+            aria-label="Representative profile"
+            value={person?.id ?? ""}
+            onChange={(event) => go("people", "dossier", event.target.value)}
+          >
+            {people.map((rep) => (
+              <option key={rep.id} value={rep.id}>
+                {rep.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label="Profile source period"
           value={days}
@@ -93,6 +103,55 @@ export function LivePeople() {
             No representative is available in this workspace. Add a representative to assign
             recordings.
           </Notice>
+        ) : roster ? (
+          <QueryState
+            pending={rosterMetrics.isPending}
+            error={rosterMetrics.error}
+            retry={rosterMetrics.refetch}
+          >
+            <Section title="Representatives" meta="observed / eligible opportunities">
+              <div className="b2-table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Representative</th>
+                      {behaviorKeys.map((key) => (
+                        <th key={key}>
+                          <span className="b2-behavior-label">{behaviorLabels[key]}</span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {people
+                      .filter((rep) => !sourceFilter?.repId || rep.id === sourceFilter.repId)
+                      .map((rep) => (
+                        <tr key={rep.id}>
+                          <th>
+                            <Go area="people" view="dossier" id={rep.id}>
+                              {rep.name}
+                            </Go>
+                          </th>
+                          {behaviorKeys.map((key) => {
+                            const sample = rosterMetrics.data?.rows
+                              .find((row) => row.behavior === key)
+                              ?.spread.find((row) => row.rep_id === rep.id);
+                            return (
+                              <td key={key} className="b2-count">
+                                {sample?.eligible ? `${sample.observed}/${sample.eligible}` : "—"}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="b2-meta">
+                Open a representative’s profile to see the source calls and period comparison.
+              </p>
+            </Section>
+          </QueryState>
         ) : (
           <div className="b2-dossier-layout">
             <div>

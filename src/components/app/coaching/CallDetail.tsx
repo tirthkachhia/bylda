@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FigmaCallTimeline } from "./FigmaCallTimeline";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -37,6 +37,8 @@ export function CallDetail({
   focusedOccurrenceKey = null,
   confidenceFloor = "medium",
   presentation = "default",
+  behaviorSupplement,
+  workspaceSource = "source",
 }: {
   call: CoachingCall;
   tab: DetailTab;
@@ -55,7 +57,10 @@ export function CallDetail({
   focusedOccurrenceKey?: string | null;
   confidenceFloor?: "medium" | "high";
   presentation?: "default" | "workspace";
+  behaviorSupplement?: ReactNode;
+  workspaceSource?: "source" | "canonical";
 }) {
+  const workspace = presentation === "workspace";
   const root = useRef<HTMLDivElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = (event: Event) => {
@@ -282,11 +287,24 @@ export function CallDetail({
               className="figma-button"
               onClick={(event) => {
                 dialogTrigger.current = event.currentTarget;
-                const url = new URL("/app/crm/calls", window.location.origin);
-                url.searchParams.set("callId", call.id);
-                if (sourceRunId) url.searchParams.set("runId", sourceRunId);
-                if (call.rep_id) url.searchParams.set("repId", call.rep_id);
-                if (localSeek !== null) url.searchParams.set("at", String(localSeek));
+                const url = new URL(
+                  workspace ? "/app/v2" : "/app/crm/calls",
+                  window.location.origin,
+                );
+                if (workspace) {
+                  url.searchParams.set("area", "call");
+                  url.searchParams.set("id", call.id);
+                  if (sourceRunId && highlight !== null) {
+                    url.searchParams.set("view", `${workspaceSource}:${sourceRunId}:${highlight}`);
+                  } else if (tab !== "summary") {
+                    url.searchParams.set("view", tab);
+                  }
+                } else {
+                  url.searchParams.set("callId", call.id);
+                  if (sourceRunId) url.searchParams.set("runId", sourceRunId);
+                  if (call.rep_id) url.searchParams.set("repId", call.rep_id);
+                  if (localSeek !== null) url.searchParams.set("at", String(localSeek));
+                }
                 setShareLink(url.toString());
               }}
             >
@@ -444,7 +462,7 @@ export function CallDetail({
           )}
         </p>
       )}
-      {analysis && (
+      {!workspace && analysis && (
         <section className="page30-glass grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_230px]">
           <div>
             <h2 className="text-[11px] font-medium uppercase">Bylda summary</h2>
@@ -485,7 +503,7 @@ export function CallDetail({
           [
             ["summary", "Overview"],
             ["transcript", "Transcript"],
-            ["analysis", "Analysis"],
+            ["analysis", workspace ? "Behaviors" : "Analysis"],
             ["methodology", "Methodology"],
             ["scores", "Learning moments"],
             ["notes", "Notes"],
@@ -519,7 +537,7 @@ export function CallDetail({
         activeMoment={moment}
         onSelect={(e, key) => {
           if (key) setMoment(key);
-          selectEvidence(e, "summary");
+          selectEvidence(e, workspace && tab === "analysis" ? "analysis" : "summary");
         }}
       />
       {tab === "notes" ? (
@@ -593,9 +611,13 @@ export function CallDetail({
       ) : tab === "transcript" ? (
         transcript
       ) : (
-        <div className={`grid gap-4 ${tab === "summary" ? "xl:grid-cols-2" : ""}`}>
-          {tab === "summary" && transcript}
-          <section className="min-w-0 rounded-xl border border-by-border-engraved p-4">
+        <div className={`grid gap-4 ${!workspace && tab === "summary" ? "xl:grid-cols-2" : ""}`}>
+          {!workspace && tab === "summary" && transcript}
+          <section
+            className={
+              workspace ? "min-w-0" : "min-w-0 rounded-xl border border-by-border-engraved p-4"
+            }
+          >
             {analysis && sourceRunId ? (
               <BehaviorInsights
                 key={sourceRunId}
@@ -605,6 +627,9 @@ export function CallDetail({
                 onSeek={seek}
                 onSelectEvidence={selectEvidence}
                 mode={tab === "analysis" ? "analysis" : "overview"}
+                workspace={workspace}
+                onOpenTranscript={(e) => selectEvidence(e, "transcript")}
+                onOpenBehaviors={() => onTab("analysis")}
                 focusedOccurrenceKey={moment}
                 onChooseMoment={(key, e) => {
                   setMoment(key);
@@ -620,9 +645,14 @@ export function CallDetail({
                 The retained analysis could not be opened. Return to Calls or retry the source link.
               </p>
             ) : (
-              <LegacySummary call={call} />
+              <LegacySummary
+                call={call}
+                workspace={workspace}
+                onOpenTranscript={() => onTab("transcript")}
+              />
             )}
           </section>
+          {tab === "analysis" && behaviorSupplement}
         </div>
       )}
       <p className="text-[10px] leading-5 text-by-text-tertiary">
@@ -635,8 +665,72 @@ export function CallDetail({
     </div>
   );
 }
-function LegacySummary({ call }: { call: CoachingCall }) {
+function LegacySummary({
+  call,
+  workspace,
+  onOpenTranscript,
+}: {
+  call: CoachingCall;
+  workspace: boolean;
+  onOpenTranscript: () => void;
+}) {
   const vertical = call.insight?.vertical_insights ?? {};
+  if (workspace) {
+    const coaching = vertical.coaching;
+    const sourced = [...(coaching?.strengths ?? []), ...(coaching?.improvements ?? [])]
+      .filter(
+        (point: { point: string; evidence_quote?: string }) => point.point && point.evidence_quote,
+      )
+      .slice(0, 4);
+    return (
+      <div className="b2-evidence-review">
+        <section className="b2-evidence-findings">
+          <h2>What happened</h2>
+          {sourced.length ? (
+            <ul className="b2-call-observations">
+              {sourced.map((point: { point: string; evidence_quote?: string }, i: number) => (
+                <li key={i}>
+                  <strong>{point.point}</strong>
+                  <blockquote>“{point.evidence_quote}”</blockquote>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="b2-meta">
+              {call.transcript
+                ? "No source-linked observations are available yet."
+                : "Waiting for a transcript."}
+            </p>
+          )}
+          <button type="button" className="b2-link" onClick={onOpenTranscript}>
+            Open transcript
+          </button>
+          {call.insight?.summary && (
+            <details className="b2-observation-details">
+              <summary>Earlier call summary</summary>
+              <p>{call.insight.summary}</p>
+            </details>
+          )}
+        </section>
+        <aside className="b2-inspector b2-call-coaching">
+          <h2>Coaching focus</h2>
+          {sourced.length > 0 && coaching?.next_call_focus ? (
+            <div className="b2-call-next-action">
+              <h3>Earlier coaching suggestion</h3>
+              <p>{coaching.next_call_focus}</p>
+            </div>
+          ) : (
+            <p className="b2-meta">No supported coaching action yet.</p>
+          )}
+          {call.insight && (
+            <p className="b2-meta">
+              Re-analyze to review the exact timestamp and behavior evidence.
+            </p>
+          )}
+        </aside>
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <h2 className="text-base">Call summary</h2>

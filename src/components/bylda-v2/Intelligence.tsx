@@ -17,32 +17,39 @@ import { useWorkspace } from "./context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "./primitives";
 import { EvidenceTimeline, FingerprintView, ObservationStrip, Position } from "./visualizations";
 export function IntelligenceNav() {
-  const { location, go, role } = useWorkspace();
+  const { location, go, role, service } = useWorkspace();
   return (
-    <Tabs
-      label="Intelligence areas"
-      items={["Behavioral", ...(role === "manager" ? ["People"] : []), "Prospects", "Knowledge"]}
-      value={
-        {
-          intelligence: "Behavioral",
-          people: "People",
-          prospects: "Prospects",
-          knowledge: "Knowledge",
-        }[location.area as "intelligence"] ?? "Behavioral"
-      }
-      onChange={(v) =>
-        go(
-          (
-            {
-              Behavioral: "intelligence",
-              People: "people",
-              Prospects: "prospects",
-              Knowledge: "knowledge",
-            } as const
-          )[v as "Behavioral"],
-        )
-      }
-    />
+    <div className="b2-intelligence-nav">
+      {service.mode === "live" && (
+        <Go area="intelligence" view="directory">
+          All intelligence
+        </Go>
+      )}
+      <Tabs
+        label="Intelligence areas"
+        items={["Behavioral", ...(role === "manager" ? ["People"] : []), "Prospects", "Knowledge"]}
+        value={
+          {
+            intelligence: "Behavioral",
+            people: "People",
+            prospects: "Prospects",
+            knowledge: "Knowledge",
+          }[location.area as "intelligence"] ?? "Behavioral"
+        }
+        onChange={(v) =>
+          go(
+            (
+              {
+                Behavioral: "intelligence",
+                People: "people",
+                Prospects: "prospects",
+                Knowledge: "knowledge",
+              } as const
+            )[v as "Behavioral"],
+          )
+        }
+      />
+    </div>
   );
 }
 export function Behavioral() {

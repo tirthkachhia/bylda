@@ -600,8 +600,8 @@ export function LiveCalls() {
                   </p>
                 </Section>
                 <div className="b2-actions">
-                  <Action primary onClick={() => go("call", "analysis", current.id)}>
-                    Open call analysis
+                  <Action primary onClick={() => go("call", undefined, current.id)}>
+                    Open call review
                   </Action>
                   <Action onClick={() => go("call", "transcript", current.id)}>
                     Read transcript
@@ -737,10 +737,14 @@ export function LiveCallReview() {
           : false,
     });
   const [tab, setTab] = useState<DetailTab>(
-    location.view === "transcript"
+    /^(source|canonical):/.test(location.view ?? "")
       ? "transcript"
-      : location.view === "analysis"
-        ? "analysis"
+      : location.view === "transcript" ||
+          location.view === "analysis" ||
+          location.view === "methodology" ||
+          location.view === "scores" ||
+          location.view === "notes"
+        ? location.view
         : "summary",
   );
   const call = q.data;
@@ -800,11 +804,10 @@ export function LiveCallReview() {
                   </p>
                 </QueryState>
               </Section>
-            ) : (
-              <CanonicalCallAnalysis callId={call.id} />
-            )}
+            ) : null}
             <CallDetail
               presentation="workspace"
+              workspaceSource={canonicalSource ? "canonical" : "source"}
               key={`${call.id}:${canonicalSource?.[1] ?? runId ?? "legacy"}`}
               call={
                 canonicalSource
@@ -821,6 +824,9 @@ export function LiveCallReview() {
               }
               tab={tab}
               onTab={setTab}
+              behaviorSupplement={
+                canonicalSource ? undefined : <CanonicalCallAnalysis callId={call.id} />
+              }
               canAssign={c.manager}
               onReanalyze={
                 c.manager
@@ -886,7 +892,7 @@ export function LiveCallReview() {
                 <Action onClick={() => void retained.refetch()}>Retry source</Action>
               </Notice>
             )}
-            {runId && <DisputeReview callId={call.id} runId={runId} />}
+            {runId && tab === "analysis" && <DisputeReview callId={call.id} runId={runId} />}
           </>
         )}
       </QueryState>

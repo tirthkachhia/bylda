@@ -222,7 +222,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
-function render(area: Destination, manager = true) {
+function render(area: Destination, manager = true, view?: string) {
   const context = {
     data: emptyWorkspace(),
     role: manager ? ("manager" as const) : ("representative" as const),
@@ -235,7 +235,7 @@ function render(area: Destination, manager = true) {
         representativeId: manager ? null : "rep",
       },
     } as FrontendService,
-    location: { area },
+    location: { area, view },
     go: state.go,
     notify: vi.fn(),
     reload: vi.fn(),
@@ -252,6 +252,19 @@ function render(area: Destination, manager = true) {
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it("opens real Intelligence destinations from the directory and respects workspace roles", () => {
+    render("intelligence", true, "directory");
+    const cards = [...host.querySelectorAll<HTMLButtonElement>(".b2-intelligence-destination")];
+    expect(cards).toHaveLength(4);
+    expect(cards[0].textContent).toContain("12 calls with eligible evidence");
+    act(() => cards[0].click());
+    expect(state.go).toHaveBeenLastCalledWith("intelligence", "behavior");
+    act(() => cards[1].click());
+    expect(state.go).toHaveBeenLastCalledWith("people", undefined);
+    render("intelligence", false, "directory");
+    expect(host.querySelectorAll(".b2-intelligence-destination")).toHaveLength(3);
+    expect(host.textContent).not.toContain("People intelligence");
+  });
   it("shows all five landscape metrics, real spread and a measured zero without inventing period change", () => {
     render("intelligence");
     const table = host.querySelector(".b2-behavioral-table")!;
@@ -371,6 +384,20 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
       "Retained guidance text",
     );
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-knowledge-collections nav button")]
+        .find((button) => button.textContent?.startsWith("Needs review"))
+        ?.click(),
+    );
+    expect(host.querySelector(".b2-intelligence-layout .b2-inspector")).toBeNull();
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-knowledge-collections nav button")]
+        .find((button) => button.textContent?.startsWith("Reviewed guidance"))
+        ?.click(),
+    );
+    expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
+      "Retained guidance text",
+    );
   });
   it("keeps objective lifecycle gates and planned-sample measurement", () => {
     render("development");
@@ -382,6 +409,14 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("compares server-scoped representative measurements without substituting demo rates", () => {
     render("people");
+    expect(host.querySelector("table")?.textContent).toContain("5/10");
+    expect(host.querySelector("table")?.textContent).toContain("0/10");
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>("table button")]
+        .find((button) => button.textContent?.startsWith("Sam Live"))
+        ?.click(),
+    );
+    expect(state.go).toHaveBeenCalledWith("people", "dossier", "rep");
     const compare = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent === "Compare representatives",
     )!;
