@@ -6,7 +6,7 @@ import { Action, Empty, Go, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
 import { LiveCalls, LiveCallReview } from "./LiveCalls";
 import { LiveHome } from "./LiveHome";
-import { LiveIntelligence } from "./LiveIntelligence";
+import { LiveProspects } from "./LiveIntelligence";
 import { LivePeople } from "./LivePeople";
 import { LiveBehavioral } from "./LiveBehavioral";
 import { LiveIntelligenceDirectory } from "./LiveIntelligenceDirectory";
@@ -47,7 +47,7 @@ export function LiveWorkspacePage() {
     case "people":
       return <LivePeople />;
     case "prospects":
-      return <LiveIntelligence buyers />;
+      return <LiveProspects />;
     case "reports":
       return <LiveReports />;
     case "report":

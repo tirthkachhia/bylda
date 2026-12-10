@@ -384,6 +384,20 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
       "Retained guidance text",
     );
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-knowledge-collections nav button")]
+        .find((button) => button.textContent?.startsWith("Needs review"))
+        ?.click(),
+    );
+    expect(host.querySelector(".b2-intelligence-layout .b2-inspector")).toBeNull();
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-knowledge-collections nav button")]
+        .find((button) => button.textContent?.startsWith("Reviewed guidance"))
+        ?.click(),
+    );
+    expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
+      "Retained guidance text",
+    );
   });
   it("keeps objective lifecycle gates and planned-sample measurement", () => {
     render("development");
@@ -395,6 +409,14 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("compares server-scoped representative measurements without substituting demo rates", () => {
     render("people");
+    expect(host.querySelector("table")?.textContent).toContain("5/10");
+    expect(host.querySelector("table")?.textContent).toContain("0/10");
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>("table button")]
+        .find((button) => button.textContent?.startsWith("Sam Live"))
+        ?.click(),
+    );
+    expect(state.go).toHaveBeenCalledWith("people", "dossier", "rep");
     const compare = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent === "Compare representatives",
     )!;

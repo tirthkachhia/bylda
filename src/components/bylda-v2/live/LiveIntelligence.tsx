@@ -1,136 +1,124 @@
 import { useState } from "react";
 import { useLiveEvidence } from "./use-live-evidence";
-import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Action, Empty, Go, Notice, Section } from "../primitives";
+import { Action, Empty, Go, Section } from "../primitives";
 import { QueryState } from "./QueryState";
-import { BEHAVIOR_LABELS, latestBehaviorReviews } from "@/lib/coaching/behavior";
-import { repsQuery } from "@/lib/queries";
+import { BEHAVIOR_LABELS } from "@/lib/coaching/behavior";
 import { RecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
-import { formatWhen } from "@/lib/coaching/calls";
-import { ConfiguredLandscape, LiveMonitors } from "./LiveMonitors";
 import { IntelligenceNav } from "../Intelligence";
-import { CanonicalPatterns } from "./PatternGroups";
 
-export function LiveIntelligence({
-  home = false,
-  buyers = false,
-}: {
-  home?: boolean;
-  buyers?: boolean;
-}) {
-  const { service, go, sourceFilter } = useWorkspace(),
-    c = service.context!,
-    e = useLiveEvidence();
+export function LiveProspects() {
+  const { service } = useWorkspace();
+  const c = service.context!;
+  const e = useLiveEvidence();
   const [visible, setVisible] = useState(100);
-  const observations = (e.summary?.usable ?? []).filter(
-    (x) => !buyers || x.evidence.buyer.length > 0,
-  );
-  const reps = useQuery(repsQuery(c.organizationId));
-  const names = new Map(reps.data?.map((r) => [r.id, r.name]));
+  const [buyerFamily, setBuyerFamily] = useState<keyof typeof BEHAVIOR_LABELS | null>(null);
+  const observations = (e.summary?.usable ?? []).filter((item) => item.evidence.buyer.length > 0);
+  const groups = [...new Set(observations.map((item) => item.family))]
+    .map((family) => ({ family, items: observations.filter((item) => item.family === family) }))
+    .sort((a, b) => b.items.length - a.items.length);
+  const group = groups.find(({ family }) => family === buyerFamily) ?? groups[0];
+  const example = group?.items[0];
+  const source = example?.evidence.buyer[0];
   return (
     <>
       <IntelligenceNav />
-      <div className="b2-toolbar">
-        <span className="b2-meta">SOURCE-BACKED INTELLIGENCE</span>
-        <span className="b2-spacer" />
-        <Go area="development">Development</Go>
-        <Action onClick={() => void e.retry()}>Refresh</Action>
-      </div>
-      <h1>
-        {home
-          ? c.manager
-            ? "Team intelligence"
-            : "My intelligence"
-          : buyers
-            ? "Buyer evidence"
-            : "Behavioral intelligence"}
-      </h1>
-      {!buyers && <ConfiguredLandscape />}
       <QueryState pending={e.pending} error={e.error} retry={e.retry}>
-        <p>
-          {e.data?.calls.length ?? 0} authorized calls in the last{" "}
-          {sourceFilter?.days ?? e.preferences.data?.history_days ?? 60} days ·{" "}
-          {e.data?.runs.length ?? 0} latest retained analyses ·{" "}
-          {e.disputes.data?.filter((d) => d.status !== "upheld").length ?? 0} disputed readings
-          excluded.
-        </p>
-        <Notice>
-          The five canonical axes use independently verified source opportunities. The broader
-          behavioral assessments below are retained separately. Counts describe a detected sample,
-          not exhaustive exposure or a performance ranking.
-        </Notice>
-        {!buyers && (
-          <div className="b2-three-columns">
-            {e.summary?.families.map((f) => (
-              <Section key={f.family} title={BEHAVIOR_LABELS[f.family]}>
-                <strong>{f.events.length} eligible observed events</strong>
-                <p>
-                  {f.callCount} distinct calls · {f.strengthCalls} with strengths · {f.concernCalls}{" "}
-                  with concerns
-                </p>
-                <p>
-                  {f.trend.state !== "insufficient_evidence"
-                    ? "Comparable reviewed samples are available in the retained trend view."
-                    : "A comparable reviewed trend is not established."}
-                </p>
+        {!group || !example || !source ? (
+          <Empty
+            title="No usable observations in this period"
+            action={<Go area="calls">Inspect calls</Go>}
+          />
+        ) : (
+          <div className="b2-behavioral-layout">
+            <div>
+              <Section title="Observed buyer responses" meta="evidenced exchanges by behavior">
+                <ul className="b2-buyer-groups">
+                  {groups.map(({ family, items }) => (
+                    <li key={family}>
+                      <button
+                        type="button"
+                        aria-pressed={family === group.family}
+                        onClick={() => {
+                          setBuyerFamily(family);
+                          setVisible(100);
+                        }}
+                      >
+                        <span>
+                          <strong>{BEHAVIOR_LABELS[family]}</strong>
+                          <small>{items[0].assessment.buyer_reaction}</small>
+                        </span>
+                        <meter
+                          min={0}
+                          max={groups[0].items.length}
+                          value={items.length}
+                          aria-label={`${BEHAVIOR_LABELS[family]} exchanges`}
+                        />
+                        <span className="b2-count">{items.length}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </Section>
-            ))}
+              <Section title="Supporting conversations">
+                <div className="b2-table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Buyer response</th>
+                        <th>Stage</th>
+                        <th>Source</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.items.slice(0, visible).map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.assessment.buyer_reaction}</td>
+                          <td>{item.assessment.stage.replaceAll("_", " ")}</td>
+                          <td>
+                            <Go
+                              area="call"
+                              view={`source:${item.run_id}:${item.evidence.buyer[0].turn_id}`}
+                              id={item.call_id}
+                            >
+                              View exchange
+                            </Go>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {group.items.length > visible && (
+                  <Action onClick={() => setVisible((n) => n + 100)}>Show more observations</Action>
+                )}
+              </Section>
+            </div>
+            <aside className="b2-inspector b2-call-coaching" aria-label="Selected buyer response">
+              <p className="b2-meta">Example exchange · {group.items.length} observations</p>
+              <h2>{BEHAVIOR_LABELS[group.family]}</h2>
+              <h3>Buyer’s words</h3>
+              <blockquote>{source.text}</blockquote>
+              <h3>What this may suggest</h3>
+              <p>{example.assessment.interpretation}</p>
+              <p className="b2-meta">{example.assessment.alternative_explanation}</p>
+              <Go
+                area="call"
+                view={`source:${example.run_id}:${source.turn_id}`}
+                id={example.call_id}
+              >
+                Inspect retained source
+              </Go>
+            </aside>
           </div>
         )}
-        <Section title={buyers ? "Observed buyer responses" : "Source-backed observations"}>
-          {!observations.length ? (
-            <Empty
-              title="No usable observations in this period"
-              action={<Go area="calls">Inspect calls</Go>}
-            />
-          ) : (
-            observations.slice(0, home ? 8 : visible).map((x) => {
-              const run = e.data?.runs.find((r) => r.id === x.run_id),
-                turn = (buyers ? x.evidence.buyer : x.evidence.rep)[0];
-              return (
-                <article key={x.id} className="b2-card">
-                  <p className="b2-meta">
-                    {BEHAVIOR_LABELS[x.family]} ·{" "}
-                    {names.get(x.rep_id ?? "") ?? "Authorized representative"} ·{" "}
-                    {formatWhen(run?.call_occurred_at ?? null)} · {x.result}
-                  </p>
-                  <h3>{buyers ? x.assessment.buyer_reaction : x.assessment.rep_behavior}</h3>
-                  <p>{x.assessment.interpretation}</p>
-                  {turn && <blockquote>{turn.text}</blockquote>}
-                  <p>{x.assessment.limitations.join(" ")}</p>
-                  <button
-                    className="b2-link"
-                    onClick={() =>
-                      go("call", turn ? `source:${x.run_id}:${turn.turn_id}` : undefined, x.call_id)
-                    }
-                  >
-                    Inspect retained source
-                  </button>
-                  <p className="b2-meta">
-                    {latestBehaviorReviews(
-                      (e.feedback.data ?? []).filter((f) => f.event_id === x.id),
-                    ).length
-                      ? "Human feedback is recorded"
-                      : "Model interpretation · not human verified"}
-                  </p>
-                </article>
-              );
-            })
-          )}
-          {observations.length > (home ? 8 : visible) &&
-            (home ? (
-              <Go area="intelligence">View all observations</Go>
-            ) : (
-              <Action onClick={() => setVisible((n) => n + 100)}>
-                Show more observations ({observations.length - visible} remaining)
-              </Action>
-            ))}
-        </Section>
-        {buyers && c.manager && <RecordedOutcomes />}
+        {c.manager && (
+          <details className="b2-observation-details">
+            <summary>Recorded outcomes</summary>
+            <RecordedOutcomes />
+          </details>
+        )}
       </QueryState>
-      {!buyers && <CanonicalPatterns />}
-      {home && <LiveMonitors />}
     </>
   );
 }
