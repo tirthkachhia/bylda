@@ -42,7 +42,7 @@ const measurement = {
   eligible: 4,
   calls: 2,
   rateAvailable: false,
-  eventIds: [],
+  eventIds: ["canonical-event"],
   contextKeys: [],
   period: { start: "2026-11-01", end: "2026-12-01", label: "Stored source sample" },
 };
@@ -147,6 +147,17 @@ vi.mock("@tanstack/react-query", async () => {
         { id: "rep-2", name: "Alex Live" },
       ];
     if (key === "v2-home-calls") data = { calls: [call], total: 1, nextOffset: null };
+    if (key === "behavior-definitions")
+      data = [
+        {
+          id: "approved-clarification",
+          behavior_key: "clarification",
+          label: "Clarification",
+          version: 1,
+          source_family: "canonical",
+          minimum_events: 5,
+        },
+      ];
     if (key === "v2-landscape")
       data = [
         {
@@ -170,6 +181,7 @@ vi.mock("@tanstack/react-query", async () => {
     useQueryClient: () => ({ invalidateQueries: vi.fn() }),
     useInfiniteQuery: (opts: { queryKey: readonly unknown[] }) => {
       const key = opts.queryKey[0];
+      const scope = opts.queryKey[2] as { repId?: string; behavior?: string } | undefined;
       state.scopes.push(opts.queryKey);
       const pages =
         key === "v2-calls"
@@ -181,7 +193,25 @@ vi.mock("@tanstack/react-query", async () => {
               : key === "v2-knowledge"
                 ? [[knowledge]]
                 : key === "canonical-observations"
-                  ? [{ items: [], total: 0, nextOffset: null }]
+                  ? [
+                      {
+                        items:
+                          scope?.repId === "rep" && scope.behavior === "clarification"
+                            ? [
+                                {
+                                  id: "canonical-event",
+                                  run_id: "canonical-run",
+                                  anchor: 7,
+                                  call_id: call.id,
+                                  opportunity: "The buyer asked for more detail.",
+                                  observed: false,
+                                },
+                              ]
+                            : [],
+                        total: 0,
+                        nextOffset: null,
+                      },
+                    ]
                   : [[]];
       return {
         data: { pages },
@@ -222,7 +252,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
-function render(area: Destination, manager = true, view?: string) {
+function render(area: Destination, manager = true, view?: string, id?: string) {
   const context = {
     data: emptyWorkspace(),
     role: manager ? ("manager" as const) : ("representative" as const),
@@ -235,7 +265,7 @@ function render(area: Destination, manager = true, view?: string) {
         representativeId: manager ? null : "rep",
       },
     } as FrontendService,
-    location: { area, view },
+    location: { area, view, id },
     go: state.go,
     notify: vi.fn(),
     reload: vi.fn(),
@@ -307,10 +337,62 @@ describe("PR #11 layout with the live backend", () => {
     render("home");
     expect(host.querySelector(".b2-home-intro")).not.toBeNull();
     expect(host.querySelector(".b2-home-main .b2-landscape")).not.toBeNull();
-    expect(host.querySelector(".b2-home-bottom")).not.toBeNull();
+    expect(host.querySelector(".b2-home-landscape .b2-home-measurements")).not.toBeNull();
     expect(host.textContent).toContain("Sam Live");
     expect(host.textContent).not.toContain("2/4");
     expect(host.textContent).not.toContain("Discovery is improving");
+  });
+  it("opens the selected representative metric and routes each inspector action", async () => {
+    render("home");
+    const name = [
+      ...host.querySelectorAll<HTMLButtonElement>(".b2-landscape tbody th button"),
+    ].find((button) => button.textContent === "Sam Live")!;
+    act(() => name.click());
+    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep");
+    const metric = host.querySelector<HTMLButtonElement>(
+      '[aria-label="Sam Live, Objection clarification"]',
+    )!;
+    act(() => metric.click());
+    const inspector = document.querySelector(".b2-home-inspector")!;
+    expect(inspector.textContent).toContain("Sam Live · Objection clarification");
+    expect(state.scopes).toContainEqual([
+      "canonical-observations",
+      "org",
+      {
+        repId: "rep",
+        behavior: "clarification",
+        since: measurement.period.start,
+        until: measurement.period.end,
+      },
+    ]);
+    const actions = [...inspector.querySelectorAll<HTMLButtonElement>("button")];
+    act(() =>
+      actions.find((button) => button.textContent?.startsWith("Open source exchange"))?.click(),
+    );
+    expect(state.go).toHaveBeenLastCalledWith("call", "canonical:canonical-run:7", call.id);
+    act(() => actions.find((button) => button.textContent?.startsWith("Open Sam Live"))?.click());
+    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep");
+    act(() => actions.find((button) => button.textContent === "Share with Sam Live")?.click());
+    expect(state.go).toHaveBeenLastCalledWith("call", "share:canonical:canonical-run:7", call.id);
+    act(() => actions.find((button) => button.textContent === "Create experiment")?.click());
+    expect(state.go).toHaveBeenLastCalledWith("development", "create:clarification", "rep");
+    act(() =>
+      actions
+        .find((button) => button.getAttribute("aria-label") === "Close behavior inspector")
+        ?.click(),
+    );
+    expect(document.querySelector(".b2-home-inspector")).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(metric));
+  });
+  it("preselects the approved behavior and representative in a Home experiment", () => {
+    render("development", true, "create:clarification", "rep-2");
+    const planner = document.querySelector('[role="dialog"]')!;
+    expect(planner.querySelector("select")?.value).toBe("approved-clarification");
+    expect(
+      [...planner.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
+        (input) => input.checked,
+      ),
+    ).toEqual([false, true]);
   });
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);

@@ -82,6 +82,29 @@ const call: CoachingCall = {
   insight: { id: "insight", summary: "Summary", sales_profile: null, vertical_insights: {} },
 };
 describe("snapshot call review", () => {
+  it("opens Share for the retained turn linked from a Home inspector", () => {
+    act(() =>
+      root.render(
+        <CallDetail
+          call={call}
+          presentation="workspace"
+          tab="transcript"
+          onTab={vi.fn()}
+          sourceState="ready"
+          sourceTurns={turns}
+          workspaceSource="canonical"
+          sourceRunId="stored-run"
+          highlightedTurnId={1}
+          openShare
+        />,
+      ),
+    );
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Call share link"]')!;
+    const url = new URL(input.value);
+    expect(url.pathname).toBe("/app/v2");
+    expect(url.searchParams.get("id")).toBe(call.id);
+    expect(url.searchParams.get("view")).toBe("canonical:stored-run:1");
+  });
   it("separates workspace observations, actionable coaching, and exact transcript sources", () => {
     function Review() {
       const [tab, setTab] = useState<DetailTab>("summary");

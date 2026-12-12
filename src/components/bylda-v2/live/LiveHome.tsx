@@ -3,7 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Go, Notice, Section } from "../primitives";
 import { FingerprintView, Position, BehaviorIcon } from "../visualizations";
-import { behaviorKeys, behaviorLabels } from "@/lib/bylda-v2/types";
+import { behaviorKeys, behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
 import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
 import { repsQuery } from "@/lib/queries";
 import { BEHAVIOR_LABELS } from "@/lib/coaching/behavior";
@@ -13,6 +13,7 @@ import { QueryState } from "./QueryState";
 import { LiveMonitors } from "./LiveMonitors";
 import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { Change } from "./LiveBehavioral";
+import { HomeBehaviorInspector } from "./HomeBehaviorInspector";
 
 /** PR #11's overview composition, populated only with authorized live evidence. */
 export function LiveHome() {
@@ -30,7 +31,7 @@ export function LiveHome() {
     landscapeQuery(
       c.organizationId,
       c.manager ? (sourceFilter?.repId ?? null) : c.representativeId,
-      sourceFilter?.days ?? 30,
+      sourceFilter?.days ?? 60,
     ),
   );
   const recent = useQuery({
@@ -50,6 +51,7 @@ export function LiveHome() {
     focus = observations.find((x) => x.result === "concern" || x.result === "mixed"),
     strengths = observations.filter((x) => x.result === "strength"),
     fingerprint = landscapeFingerprint(profile.data);
+  const previews = observations.filter((x) => x.id !== focus?.id).slice(0, 2);
   function inspect(event: (typeof observations)[number]) {
     const turn = event.evidence.rep[0] ?? event.evidence.buyer[0];
     go("call", turn ? `source:${event.run_id}:${turn.turn_id}` : undefined, event.call_id);
@@ -90,8 +92,9 @@ export function LiveHome() {
       <QueryState pending={e.pending} error={e.error} retry={e.retry}>
         {focus ? (
           <>
-            <h3>{focus.assessment.rep_behavior}</h3>
-            <p>{focus.assessment.interpretation}</p>
+            <h3 className="b2-home-preview">
+              {focus.assessment.coaching_action || focus.assessment.rep_behavior}
+            </h3>
             <div className="b2-actions">
               <Action onClick={() => inspect(focus)}>Inspect evidence</Action>
               <Go area="development" view="create">
@@ -117,19 +120,17 @@ export function LiveHome() {
         </Go>
       }
     >
-      {observations.slice(0, 3).map((x) => (
+      {previews.map((x) => (
         <button className="b2-pattern" key={x.id} onClick={() => inspect(x)}>
-          <h3>{x.assessment.rep_behavior}</h3>
-          <p className="b2-meta">
-            {BEHAVIOR_LABELS[x.family]} · {x.result} · one source observation
-          </p>
-          <p>{x.assessment.interpretation}</p>
+          <h3>{BEHAVIOR_LABELS[x.family]}</h3>
+          <p className="b2-meta">{x.result} · one source observation</p>
+          <p className="b2-home-preview">{x.assessment.rep_behavior}</p>
         </button>
       ))}
-      {!observations.length &&
+      {!previews.length &&
         explorer.data?.rows
           .filter((row) => row.current.observed > 0)
-          .slice(0, 3)
+          .slice(0, 2)
           .map((row) => (
             <button
               className="b2-pattern"
@@ -143,7 +144,7 @@ export function LiveHome() {
               </p>
             </button>
           ))}
-      {!observations.length && !explorer.data?.rows.some((row) => row.current.eligible > 0) && (
+      {!previews.length && !explorer.data?.rows.some((row) => row.current.observed > 0) && (
         <Notice>Observations remain unavailable until eligible source evidence is present.</Notice>
       )}
     </Section>
@@ -250,50 +251,54 @@ export function LiveHome() {
       </div>
     );
   return (
-    <>
+    <div className="b2-manager-home">
       <div className="b2-home-intro">
         <div>
-          <h1>{focus?.assessment.rep_behavior ?? "Start with your team’s evidence."}</h1>
+          <h1>
+            {focus
+              ? `Review ${BEHAVIOR_LABELS[focus.family].toLowerCase()}.`
+              : "Start with your team’s evidence."}
+          </h1>
           <p className="b2-secondary">
-            {focus?.assessment.interpretation ??
-              "Understand the behaviors in your conversations, the evidence behind them, and what to practice next."}
+            {explorer.data
+              ? `${explorer.data.eligibleCalls} of ${explorer.data.totalCalls} conversations have eligible behavior evidence in this period.`
+              : "Review team behaviors and the conversations behind them."}
           </p>
           <Go area="reports">Read the team’s saved reports</Go>
         </div>
         {developments}
       </div>
       <div className="b2-home-main">
-        <TeamLandscape />
-        <div>
+        <div className="b2-home-landscape">
+          <TeamLandscape />
+          <div className="b2-home-measurements">
+            <Section title="Behavioral relationships" meta="observed buyer response">
+              {observations
+                .filter((x) => x.evidence.buyer.length)
+                .slice(0, 2)
+                .map((x) => (
+                  <button className="b2-pattern" key={x.id} onClick={() => inspect(x)}>
+                    <h3 className="b2-home-preview">{x.assessment.rep_behavior}</h3>
+                    <p className="b2-home-preview">{x.assessment.buyer_reaction}</p>
+                  </button>
+                ))}
+              {!observations.some((x) => x.evidence.buyer.length) && (
+                <Notice>Buyer-response evidence is unavailable for this period.</Notice>
+              )}
+            </Section>
+            {progression}
+          </div>
+        </div>
+        <div className="b2-home-coaching">
           {priority}
           {patterns}
-        </div>
-      </div>
-      <div className="b2-home-bottom">
-        <Section title="Behavioral relationships" meta="observed buyer response">
-          {observations
-            .filter((x) => x.evidence.buyer.length)
-            .slice(0, 2)
-            .map((x) => (
-              <button className="b2-pattern" key={x.id} onClick={() => inspect(x)}>
-                <h3>{x.assessment.rep_behavior}</h3>
-                <p>{x.assessment.buyer_reaction}</p>
-                <p className="b2-meta">One observed exchange · association, not causation</p>
-              </button>
-            ))}
-          {!observations.some((x) => x.evidence.buyer.length) && (
-            <Notice>Buyer-response evidence is unavailable for this period.</Notice>
-          )}
-        </Section>
-        {progression}
-        <div>
           <LiveMonitors />
         </div>
       </div>
       {reps.error && (
         <Notice>Representative names could not load. Evidence permissions still apply.</Notice>
       )}
-    </>
+    </div>
   );
 }
 function TeamLandscape() {
@@ -301,14 +306,21 @@ function TeamLandscape() {
     c = service.context!,
     reps = useQuery(repsQuery(c.organizationId));
   const [visible, setVisible] = useState(10);
+  const [selected, setSelected] = useState<{
+    repId: string;
+    behavior: BehaviorKey;
+    trigger: HTMLButtonElement;
+  } | null>(null);
   const matchingPeople = (reps.data ?? []).filter(
     (rep) => !sourceFilter?.repId || rep.id === sourceFilter.repId,
   );
   const people = matchingPeople.slice(0, visible);
+  const days = sourceFilter?.days ?? 60;
   const samples = useQueries({
-    queries: people.map((p) => landscapeQuery(c.organizationId, p.id, sourceFilter?.days ?? 30)),
+    queries: people.map((p) => landscapeQuery(c.organizationId, p.id, days)),
   });
-  const team = useQuery(landscapeQuery(c.organizationId, null, sourceFilter?.days ?? 60));
+  const team = useQuery(landscapeQuery(c.organizationId, null, days));
+  const selectedIndex = people.findIndex((person) => person.id === selected?.repId);
   return (
     <Section
       title="Team behavioral landscape"
@@ -345,7 +357,16 @@ function TeamLandscape() {
                       <button
                         className="b2-cell-button"
                         aria-label={`${p.name}, ${behaviorLabels[key]}`}
-                        onClick={() => go("intelligence", "behavior", key)}
+                        aria-haspopup="dialog"
+                        aria-expanded={selected?.repId === p.id && selected.behavior === key}
+                        disabled={samples[i]?.isPending}
+                        onClick={(event) =>
+                          setSelected({
+                            repId: p.id,
+                            behavior: key,
+                            trigger: event.currentTarget,
+                          })
+                        }
                       >
                         <Position
                           value={landscapeFingerprint(samples[i]?.data)[key]}
@@ -386,6 +407,16 @@ function TeamLandscape() {
           samples are not rankings
         </p>
       </QueryState>
+      {selected && selectedIndex >= 0 && (
+        <HomeBehaviorInspector
+          rep={people[selectedIndex]}
+          behavior={selected.behavior}
+          sample={samples[selectedIndex]?.data?.find((row) => row.behavior === selected.behavior)}
+          team={team.data?.find((row) => row.behavior === selected.behavior)}
+          trigger={selected.trigger}
+          onClose={() => setSelected(null)}
+        />
+      )}
     </Section>
   );
 }

@@ -284,6 +284,13 @@ export const behaviorLabels: Record<BehaviorKey, string> = {
   "next-step": "Next-step confirmation",
 };
 export const behaviorKeys = Object.keys(behaviorLabels) as BehaviorKey[];
+export const behaviorPractice: Record<BehaviorKey, string> = {
+  discovery: "Ask about the buyer’s needs and constraints before recommending a solution.",
+  clarification: "Ask one clarifying question before answering an unresolved concern.",
+  listening: "Reflect the buyer’s specific point, then check your understanding.",
+  premature: "Clarify the underlying concern before pitching or advancing the conversation.",
+  "next-step": "Agree an action, owner, and time with the buyer before closing.",
+};
 export const emptyWorkspace = (): WorkspaceData => ({
   teamFingerprint: null,
   conversations: [],

@@ -4,7 +4,7 @@ import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
 import { ObservationStrip } from "../visualizations";
-import { behaviorLabels } from "@/lib/bylda-v2/types";
+import { behaviorKeys, behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
 import {
   behaviorDefinitionsQuery,
   loadObjectives,
@@ -24,6 +24,7 @@ import { LiveMonitors } from "./LiveMonitors";
 export function LiveDevelopment() {
   const { service, location } = useWorkspace(),
     c = service.context!;
+  const presetBehavior = behaviorKeys.find((key) => location.view === `create:${key}`);
   const [tab, setTab] = useState(
       location.view === "methodology"
         ? "Methodology"
@@ -33,7 +34,7 @@ export function LiveDevelopment() {
             ? "Assignments"
             : "Measured objectives",
     ),
-    [creating, setCreating] = useState(location.view === "create");
+    [creating, setCreating] = useState(location.view === "create" || !!presetBehavior);
   const q = useInfiniteQuery({
     queryKey: ["v2-objectives", c.organizationId],
     initialPageParam: 0,
@@ -93,6 +94,8 @@ export function LiveDevelopment() {
         onClose={() => setCreating(false)}
       >
         <ObjectivePlanner
+          presetBehavior={presetBehavior}
+          presetRepId={presetBehavior ? location.id : undefined}
           onSaved={() => {
             setCreating(false);
             void q.refetch();
@@ -103,14 +106,24 @@ export function LiveDevelopment() {
   );
 }
 
-function ObjectivePlanner({ onSaved }: { onSaved: () => void }) {
+function ObjectivePlanner({
+  onSaved,
+  presetBehavior,
+  presetRepId,
+}: {
+  onSaved: () => void;
+  presetBehavior?: BehaviorKey;
+  presetRepId?: string;
+}) {
   const { service } = useWorkspace(),
     c = service.context!,
     definitions = useQuery(behaviorDefinitionsQuery(c.organizationId)),
     reps = useQuery(repsQuery(c.organizationId));
-  const [title, setTitle] = useState(""),
-    [definition, setDefinition] = useState(""),
-    [participants, setParticipants] = useState<string[]>(c.manager ? [] : [c.representativeId!]),
+  const [title, setTitle] = useState(presetBehavior ? behaviorLabels[presetBehavior] : ""),
+    [definitionChoice, setDefinition] = useState<string>(),
+    [participants, setParticipants] = useState<string[]>(
+      c.manager ? (presetRepId ? [presetRepId] : []) : [c.representativeId!],
+    ),
     [target, setTarget] = useState(20),
     [until, setUntil] = useState(new Date(Date.now() + 42 * 86400000).toISOString().slice(0, 10)),
     [baseline, setBaseline] = useState<SourceMeasurement | null>(null),
@@ -119,6 +132,12 @@ function ObjectivePlanner({ onSaved }: { onSaved: () => void }) {
     [error, setError] = useState(""),
     [uncertain, setUncertain] = useState(false);
   const action = useRef({ id: crypto.randomUUID(), key: crypto.randomUUID() });
+  const definition =
+    definitionChoice ??
+    definitions.data?.find(
+      (item) => item.behavior_key === presetBehavior && item.source_family === "canonical",
+    )?.id ??
+    "";
   const chosen = definitions.data?.find((d) => d.id === definition);
   const reset = () => {
     setBaseline(null);

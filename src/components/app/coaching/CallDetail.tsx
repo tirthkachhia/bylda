@@ -39,6 +39,7 @@ export function CallDetail({
   presentation = "default",
   behaviorSupplement,
   workspaceSource = "source",
+  openShare = false,
 }: {
   call: CoachingCall;
   tab: DetailTab;
@@ -59,6 +60,7 @@ export function CallDetail({
   presentation?: "default" | "workspace";
   behaviorSupplement?: ReactNode;
   workspaceSource?: "source" | "canonical";
+  openShare?: boolean;
 }) {
   const workspace = presentation === "workspace";
   const root = useRef<HTMLDivElement>(null);
@@ -71,6 +73,14 @@ export function CallDetail({
   };
   const [assigning, setAssigning] = useState(false);
   const [shareLink, setShareLink] = useState("");
+  useEffect(() => {
+    if (!openShare || !sourceRunId || highlightedTurnId === null) return;
+    const url = new URL("/app/v2", window.location.origin);
+    url.searchParams.set("area", "call");
+    url.searchParams.set("id", call.id);
+    url.searchParams.set("view", `${workspaceSource}:${sourceRunId}:${highlightedTurnId}`);
+    setShareLink(url.toString());
+  }, [openShare, call.id, sourceRunId, highlightedTurnId, workspaceSource]);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState<number | null>(null);
   const [localSeek, setLocalSeek] = useState(seekSeconds),
