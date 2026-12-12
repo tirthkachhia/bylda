@@ -3,6 +3,7 @@
 @import "@fontsource/inter/600.css";
 @import "@fontsource/newsreader/400.css";
 @import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
 
 .b2-root {
   --b2-shell: #edeff1;
@@ -22,7 +23,7 @@
   color: var(--b2-text);
   color-scheme: light;
   font:
-    400 13px/1.46 Inter,
+    400 13px/19px Inter,
     sans-serif;
   background: #e7e9eb;
   min-height: 100svh;
@@ -406,6 +407,144 @@
   gap: 24px;
   border-top: 1px solid var(--b2-line);
   padding-top: 12px;
+}
+.b2-manager-home .b2-home-intro,
+.b2-manager-home .b2-home-main {
+  align-items: start;
+}
+.b2-manager-home .b2-home-intro h1 {
+  text-wrap: balance;
+}
+.b2-home-landscape,
+.b2-home-coaching {
+  min-width: 0;
+}
+.b2-home-measurements {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--b2-line);
+}
+.b2-home-measurements > .b2-section + .b2-section {
+  padding-top: 0;
+  border-top: 0;
+}
+.b2-manager-home .b2-home-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.b2-manager-home .b2-development-row,
+.b2-manager-home .b2-pattern,
+.b2-manager-home .b2-list-row {
+  padding-block: 5px;
+}
+.b2-manager-home .b2-landscape th,
+.b2-manager-home .b2-landscape td {
+  padding-block: 4px;
+}
+.b2-manager-home .b2-landscape tbody th {
+  font-weight: 500;
+}
+.b2-manager-home .b2-landscape thead th {
+  vertical-align: bottom;
+}
+.b2-manager-home .b2-count,
+.b2-manager-home .b2-position .b2-count {
+  font:
+    500 13px/18px "Geist Mono",
+    monospace;
+}
+.b2-home-coaching .b2-card h3,
+.b2-home-coaching .b2-empty h2 {
+  font:
+    500 12.5px/18px Inter,
+    sans-serif;
+}
+.b2-home-coaching .b2-empty {
+  padding: 8px 0;
+  text-align: left;
+}
+.b2-manager-home .b2-cell-button {
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.b2-manager-home .b2-cell-button:hover,
+.b2-manager-home .b2-cell-button[aria-expanded="true"] {
+  background: var(--b2-selected);
+}
+.b2-modal.b2-home-inspector {
+  position: fixed;
+  inset: 80px 54px auto auto;
+  z-index: 51;
+  display: grid;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px)) !important;
+  max-height: calc(100svh - 104px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--b2-line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(20 23 26 / 16%);
+  font:
+    400 13px/19px Inter,
+    sans-serif;
+}
+.b2-home-inspector header,
+.b2-home-inspector h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.b2-home-inspector header {
+  justify-content: space-between;
+}
+.b2-home-inspector header button {
+  flex: 0 0 auto;
+  padding: 4px;
+}
+.b2-home-inspector h3 {
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+  color: var(--b2-secondary);
+  margin: 0 0 2px;
+}
+.b2-home-inspector-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.b2-home-inspector-counts div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.b2-home-inspector-counts dd {
+  font:
+    500 26px/32px "Geist Mono",
+    monospace;
+}
+.b2-home-inspector > .b2-actions {
+  margin-top: 0;
+}
+@media (max-width: 833px) {
+  .b2-modal.b2-home-inspector {
+    right: 16px;
+  }
+}
+@media (max-width: 599px) {
+  .b2-home-measurements {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .b2-modal.b2-home-inspector {
+    top: 112px;
+    max-height: calc(100svh - 128px);
+  }
 }
 .b2-development-row {
   width: 100%;

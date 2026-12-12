@@ -736,8 +736,10 @@ export function LiveCallReview() {
           ? 10000
           : false,
     });
+  const shareRequested = location.view?.startsWith("share:canonical:") ?? false;
+  const sourceView = shareRequested ? location.view?.slice("share:".length) : location.view;
   const [tab, setTab] = useState<DetailTab>(
-    /^(source|canonical):/.test(location.view ?? "")
+    /^(source|canonical):/.test(sourceView ?? "")
       ? "transcript"
       : location.view === "transcript" ||
           location.view === "analysis" ||
@@ -748,8 +750,8 @@ export function LiveCallReview() {
         : "summary",
   );
   const call = q.data;
-  const source = /^source:([^:]+):(\d+)$/.exec(location.view ?? "");
-  const canonicalSource = /^canonical:([^:]+):(\d+)$/.exec(location.view ?? "");
+  const source = /^source:([^:]+):(\d+)$/.exec(sourceView ?? "");
+  const canonicalSource = /^canonical:([^:]+):(\d+)$/.exec(sourceView ?? "");
   const canonicalRetained = useQuery(
     canonicalRunQuery(c.organizationId, call?.id ?? "", canonicalSource?.[1] ?? null),
   );
@@ -808,6 +810,7 @@ export function LiveCallReview() {
             <CallDetail
               presentation="workspace"
               workspaceSource={canonicalSource ? "canonical" : "source"}
+              openShare={shareRequested && !!canonicalTurn}
               key={`${call.id}:${canonicalSource?.[1] ?? runId ?? "legacy"}`}
               call={
                 canonicalSource
