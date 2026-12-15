@@ -117,7 +117,7 @@ export function LivePeople() {
             ))}
           </select>
         </Field>
-        <div className="b2-two-columns">
+        <div className="b2-two-columns b2-rep-comparison">
           {[person, other].map(
             (rep) =>
               rep && (
