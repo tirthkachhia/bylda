@@ -3474,7 +3474,9 @@
 .b2-behavior-table .b2-link {
   font: inherit;
 }
-.b2-rep-spread {
+.b2-explorer .b2-rep-spread {
+  display: block;
+  width: auto;
   height: 1px;
   min-width: 80px;
   margin: 12px;
@@ -3726,7 +3728,8 @@
     min-width: 0;
     padding: 2px;
   }
-  .b2-live .b2-explorer .b2-review-row [role="cell"]:first-child {
+  .b2-live .b2-explorer .b2-review-row [role="cell"]:first-child,
+  .b2-live .b2-explorer .b2-review-row div[role="cell"]:nth-child(4):last-child {
     grid-column: 1/-1;
   }
   .b2-explorer [role="cell"][data-label]:before {

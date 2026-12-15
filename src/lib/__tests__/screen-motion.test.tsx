@@ -45,6 +45,20 @@ const page = (loaded = true) => (
   </ScreenMotion>
 );
 describe("app screen motion", () => {
+  it("keeps live workspace controls stationary when a new view opens", () => {
+    act(() =>
+      root.render(
+        <ScreenMotion>
+          <div className="b2-live">
+            <section>Compare representatives</section>
+            <nav>Calls</nav>
+          </div>
+        </ScreenMotion>,
+      ),
+    );
+    act(() => vi.runOnlyPendingTimers());
+    expect(animate).not.toHaveBeenCalled();
+  });
   it("cancels active reveals on rapid navigation without remounting live controls", () => {
     act(() => root.render(page()));
     act(() => vi.runOnlyPendingTimers());
