@@ -55,6 +55,8 @@ export function ConnectedWorkspace({
       onNavigate={(next) =>
         void navigate({
           to: "/app/v2",
+          // A full-page transition intercepts clicks on the persistent dock and new controls.
+          viewTransition: false,
           search: { ...next, view: next.view, id: next.id },
         })
       }
