@@ -58,7 +58,7 @@ export function SignIn() {
     }
   };
   return (
-    <AuthShell showMessage title="Sign in" subtitle="Welcome back.">
+    <AuthShell showMessage title="Sign in" subtitle="">
       <OAuthSignIn provider="google" redirect={redirect ?? "/app/v2"} />
       <p className="b2-auth-divider">Or sign in with email</p>
       <form className="space-y-4" onSubmit={onSubmit}>
@@ -84,17 +84,15 @@ export function SignIn() {
             className="h-11 rounded-xl border-black/[0.1] bg-white"
           />
         </Field>
+        <Link to="/auth/forgot-password" className="b2-forgot-link">
+          Forgot password?
+        </Link>
         <Button className="b2-button b2-primary mt-2 w-full" type="submit" disabled={loading}>
           {loading ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      <div className="mt-5 flex items-center justify-between text-[11px]">
-        <Link to="/auth/forgot-password" className="text-[#737982] hover:text-black">
-          Forgot password?
-        </Link>
-        <Link to="/auth/sign-up" className="text-by-text-primary">
-          Create a workspace →
-        </Link>
+      <div className="b2-auth-create">
+        New organization? <Link to="/auth/sign-up">Create an account</Link>
       </div>
     </AuthShell>
   );
@@ -129,7 +127,7 @@ export function AuthShell({
             Bylda
           </Link>
           <h1>{title}</h1>
-          <p className="b2-meta mb-5">{subtitle}</p>
+          {subtitle && <p className="b2-meta mb-5">{subtitle}</p>}
           {children}
         </main>
       </div>

@@ -90,12 +90,12 @@ export function LiveHome() {
   const ready = focus?.current;
   return (
     <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-      <div className="b2-coach-home">
+      <div className="b2-coach-home" data-manager={c.manager}>
         <div className="b2-coach-grid">
           <div>
             {c.manager ? (
               <>
-                <h2>Coach this first</h2>
+                <h2 className="sr-only">Coach this first</h2>
                 {ready && behavior && lead ? (
                   <>
                     <h1>
@@ -108,37 +108,13 @@ export function LiveHome() {
                     </h1>
                     <p>{lead.action}</p>
                     <div className="b2-actions">
-                      {clips.slice(0, 2).map(
-                        ({ item, call }) =>
-                          item && (
-                            <Go
-                              key={call.id}
-                              area="call"
-                              view={
-                                "canonical:" +
-                                item.run_id +
-                                ":" +
-                                (item.evidence.rep[0]?.turn_id ?? item.anchor)
-                              }
-                              id={call.id}
-                            >
-                              {call.repName} · {timeLabel(item.evidence?.rep[0]?.start_s ?? null)}
-                            </Go>
-                          ),
-                      )}
-                    </div>
-                    <div className="b2-actions">
-                      {candidate && (
-                        <Action
-                          primary
-                          onClick={() => go("development", "create:" + behavior, candidate.rep_id)}
-                        >
-                          Assign to {candidate.name}
-                        </Action>
-                      )}
-                      <Action onClick={() => go("calls", undefined, undefined, { behavior })}>
-                        Review {ready.calls} {ready.calls === 1 ? "call" : "calls"}
-                      </Action>
+                      <button
+                        className="b2-link"
+                        onClick={() => go("calls", undefined, undefined, { behavior })}
+                      >
+                        Review {ready.calls} {ready.calls === 1 ? "call" : "calls"} ›
+                      </button>
+                      <Go area="reports">Open reports</Go>
                     </div>
                   </>
                 ) : (
@@ -192,7 +168,10 @@ export function LiveHome() {
             )}
           </div>
           <aside className="b2-audit-panel">
-            <h2>{c.manager ? "Biggest gaps" : "My focus"}</h2>
+            <h2>
+              {c.manager ? "Team behaviors" : "My focus"}{" "}
+              <span className="b2-meta"> · last {days} days</span>
+            </h2>
             {!c.manager && (
               <>
                 <p>{active?.title ?? "No active focus yet."}</p>
@@ -206,27 +185,27 @@ export function LiveHome() {
                 <h2>My progress</h2>
               </>
             )}
-            {rows
-              .filter(
-                (r) =>
-                  r.current.eligible && (!c.manager || r.current.observed < r.current.eligible),
-              )
-              .slice(0, c.manager ? 3 : 4)
-              .map((r) => (
-                <button
-                  className="b2-audit-row"
-                  key={r.behavior}
-                  onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
-                >
-                  <BehaviorIcon behavior={r.behavior} />
-                  <span>{behaviorLabels[r.behavior]}</span>
-                  <strong>{counts(r.current)} done</strong>
-                </button>
-              ))}
+            {rows.map((r) => (
+              <button
+                className="b2-audit-row"
+                key={r.behavior}
+                disabled={!r.current.eligible}
+                onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
+              >
+                <BehaviorIcon behavior={r.behavior} />
+                <span>{behaviorLabels[r.behavior]}</span>
+                <span className="b2-meta">
+                  {r.current.calls} {r.current.calls === 1 ? "call" : "calls"}
+                </span>
+                <strong>
+                  {counts(r.current)}
+                  {r.current.eligible ? " done" : ""}
+                </strong>
+              </button>
+            ))}
             <div className="b2-actions">
               <Go area="intelligence">All behaviors</Go>
               {c.manager && <Go area="people">By rep</Go>}
-              <Go area="reports">Reports</Go>
             </div>
           </aside>
         </div>
@@ -240,47 +219,93 @@ export function LiveHome() {
           </Section>
         )}
         {c.manager && (
-          <Section title="Calls worth reviewing" action={<Go area="calls">All calls</Go>}>
-            <QueryState
-              pending={calls.isPending}
-              error={calls.error || sources.error}
-              retry={() => {
-                void calls.refetch();
-                void sources.refetch();
-              }}
-            >
-              {clips.map(({ call, item }) => (
-                <div key={call.id} className="b2-review-row">
-                  {item && <BehaviorIcon behavior={item.behavior_key} />}
-                  <div>
-                    <h3>{callTitle(call)}</h3>
-                    <span className="b2-meta">
-                      {call.repName} · {formatWhen(call.started_at ?? call.created_at)}
+          <div className="b2-home-review">
+            <Section title="Calls worth reviewing" action={<Go area="calls">All calls</Go>}>
+              <QueryState
+                pending={calls.isPending}
+                error={calls.error || sources.error}
+                retry={() => {
+                  void calls.refetch();
+                  void sources.refetch();
+                }}
+              >
+                {clips.map(({ call, item }) => (
+                  <div key={call.id} className="b2-review-row">
+                    {item && <BehaviorIcon behavior={item.behavior_key} />}
+                    <div>
+                      <h3>{callTitle(call)}</h3>
+                      <span className="b2-meta">
+                        {call.repName}
+                        {!callTitle(call).startsWith("Call · ") &&
+                          " · " + formatWhen(call.started_at ?? call.created_at)}
+                      </span>
+                    </div>
+                    {item?.evidence.rep[0]?.start_s != null && (
+                      <button
+                        className="b2-link"
+                        onClick={() =>
+                          go(
+                            "call",
+                            "canonical:" + item.run_id + ":" + item.evidence.rep[0].turn_id,
+                            call.id,
+                            { behavior: item.behavior_key, repId: call.rep_id ?? undefined },
+                          )
+                        }
+                      >
+                        {timeLabel(item.evidence.rep[0].start_s)}
+                      </button>
+                    )}
+                    <span>
+                      {item
+                        ? behaviorLabels[item.behavior_key] +
+                          " · " +
+                          (item.observed ? "Done" : "Missed")
+                        : ""}
                     </span>
+                    <Action
+                      onClick={() =>
+                        go("call", undefined, call.id, {
+                          behavior,
+                          repId: call.rep_id ?? undefined,
+                        })
+                      }
+                    >
+                      Review call
+                    </Action>
                   </div>
-                  <span>
-                    {item
-                      ? behaviorLabels[item.behavior_key] +
-                        " · " +
-                        (item.observed ? "Done" : "Missed")
-                      : ""}
-                  </span>
-                  <Action
-                    onClick={() =>
-                      go("call", undefined, call.id, { behavior, repId: call.rep_id ?? undefined })
-                    }
-                  >
-                    Review call
-                  </Action>
-                </div>
-              ))}
-              {!review.length && (
-                <Go area="calls" view="import">
-                  Import calls
-                </Go>
-              )}
-            </QueryState>
-          </Section>
+                ))}
+                {!review.length && (
+                  <Go area="calls" view="import">
+                    Import calls
+                  </Go>
+                )}
+              </QueryState>
+            </Section>
+            {behavior && lead && ready && (
+              <aside>
+                <Section title="Development priority">
+                  <h3>{behaviorLabels[behavior]}</h3>
+                  <p>{lead.question}</p>
+                  <div className="b2-actions">
+                    <Action onClick={() => go("calls", undefined, undefined, { behavior })}>
+                      Inspect evidence
+                    </Action>
+                    {candidate && (
+                      <button
+                        className="b2-link"
+                        onClick={() => go("development", "create:" + behavior, candidate.rep_id)}
+                      >
+                        Assign to {candidate.name}
+                      </button>
+                    )}
+                  </div>
+                </Section>
+                <Section title="How we’ll check">
+                  <p>{lead.check}</p>
+                </Section>
+              </aside>
+            )}
+          </div>
         )}
       </div>
     </QueryState>

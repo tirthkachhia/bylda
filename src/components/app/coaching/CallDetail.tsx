@@ -298,8 +298,15 @@ export function CallDetail({
               {workspace ? callTitle(call) : (call.dealName ?? call.contactName)}
             </h1>
             <p className="mt-2 text-xs leading-6 text-by-text-secondary">
-              {call.repName ?? "Unassigned rep"} · {formatWhen(call.started_at ?? call.created_at)}{" "}
-              · {formatDuration(call.duration)} · {call.direction}
+              {[
+                call.repName ?? "Unassigned rep",
+                (!workspace || !callTitle(call).startsWith("Call · ")) &&
+                  formatWhen(call.started_at ?? call.created_at),
+                call.duration != null && formatDuration(call.duration),
+                call.direction,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
             <p className="text-xs leading-6 text-by-text-secondary">
               {workspace ? callOutcome(call) : call.company}

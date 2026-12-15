@@ -333,7 +333,10 @@ describe("PR #11 layout with the live backend", () => {
     expect(rows[0].textContent).toContain("Checks understanding");
     expect(rows[0].textContent).toContain("0 of 20");
     expect(host.textContent).not.toContain("Outcome association");
-    act(() => rows[0].querySelector<HTMLButtonElement>("button")!.click());
+    act(() => rows[1].querySelector<HTMLButtonElement>(".b2-behavior-choice")!.click());
+    expect(host.querySelector("aside h2")?.textContent).toContain("Clarifies before answering");
+    expect(host.querySelector(".b2-sequence")?.textContent).toContain("3 of 12 calls");
+    act(() => rows[0].querySelector<HTMLButtonElement>(".b2-link")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
       behavior: "listening",
       repId: undefined,
@@ -462,6 +465,23 @@ describe("PR #11 layout with the live backend", () => {
       "org",
       expect.objectContaining({ outcome: "follow_up", organizationId: "org" }),
     ]);
+  });
+  it("opens the selected rep's measured calls from a behavior bar", () => {
+    render("intelligence");
+    const bar = host.querySelector<HTMLButtonElement>(".b2-ratio-row")!;
+    expect(bar.textContent).toContain("Sam Live");
+    act(() => bar.click());
+    expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
+      behavior: "listening",
+      repId: "rep",
+    });
+  });
+  it("shows only one entry for each objective and its measured progress", () => {
+    render("development");
+    const row = host.querySelector(".b2-objectives tbody tr");
+    expect(row?.getAttribute("data-selected")).toBe("true");
+    expect(row?.textContent).toContain("4 of 10 chances");
+    expect(row?.textContent).toContain("Sam Live");
   });
   it("shows rep-reported outcomes and never promotes the recording filename", () => {
     const original = { ...call };

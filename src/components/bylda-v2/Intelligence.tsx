@@ -17,10 +17,9 @@ import { useWorkspace } from "./context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "./primitives";
 import { EvidenceTimeline, FingerprintView, ObservationStrip, Position } from "./visualizations";
 export function IntelligenceNav() {
-  const { location, go, role, service } = useWorkspace();
+  const { location, go, role } = useWorkspace();
   return (
     <div className="b2-intelligence-nav">
-      {service.mode === "live" && <Go area="home">Home</Go>}
       <Tabs
         label="Intelligence areas"
         items={["Behavioral", ...(role === "manager" ? ["People"] : []), "Prospects", "Knowledge"]}

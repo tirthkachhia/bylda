@@ -1,3 +1,4 @@
+import { BehaviorIcon } from "../visualizations";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
@@ -285,35 +286,49 @@ export function LiveCalls() {
                           onClick={() => setSelected(x.id)}
                         >
                           <td data-label="Prospect">
-                            <input
-                              type="checkbox"
-                              aria-label={"Compare " + callTitle(x)}
-                              checked={checked.includes(x.id)}
-                              disabled={!checked.includes(x.id) && checked.length >= 2}
-                              onChange={(e) =>
-                                setChecked(
-                                  e.target.checked
-                                    ? [...checked, x.id]
-                                    : checked.filter((id) => id !== x.id),
-                                )
-                              }
-                            />
-                            <button className="b2-text-button" onClick={() => setSelected(x.id)}>
-                              {callTitle(x)}
-                            </button>
+                            <div className="b2-call-name">
+                              <input
+                                type="checkbox"
+                                aria-label={"Compare " + callTitle(x)}
+                                checked={checked.includes(x.id)}
+                                disabled={!checked.includes(x.id) && checked.length >= 2}
+                                onChange={(e) =>
+                                  setChecked(
+                                    e.target.checked
+                                      ? [...checked, x.id]
+                                      : checked.filter((id) => id !== x.id),
+                                  )
+                                }
+                              />
+                              <button className="b2-text-button" onClick={() => setSelected(x.id)}>
+                                {callTitle(x).startsWith("Call · ")
+                                  ? "Call · " + x.repName
+                                  : callTitle(x)}
+                              </button>
+                            </div>
                           </td>
                           <td data-label="Rep">{x.repName}</td>
                           <td data-label="Date">{formatWhen(x.started_at ?? x.created_at)}</td>
                           <td data-label="Length">{formatDuration(x.duration)}</td>
                           <td data-label="Outcome">{callOutcome(x)}</td>
                           <td data-label="Key finding">
-                            {lead
-                              ? behaviorLabels[lead.behavior] + " · " + counts(lead.current)
-                              : "—"}
+                            {lead ? (
+                              <span className="b2-key-finding">
+                                <BehaviorIcon behavior={lead.behavior} />
+                                <span>
+                                  {behaviorLabels[lead.behavior]} ·{" "}
+                                  <span className="b2-meta">{counts(lead.current)}</span>
+                                </span>
+                              </span>
+                            ) : profiles.isPending ? (
+                              "Checking…"
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td data-label="Review state">
                             <Go area="call" id={x.id}>
-                              {state}
+                              {profiles.isPending ? "Checking…" : state}
                             </Go>
                           </td>
                         </tr>
@@ -328,11 +343,18 @@ export function LiveCalls() {
               {!!checked.length && <Action onClick={() => setChecked([])}>Clear selection</Action>}
             </div>
             {current && (
-              <aside className="b2-audit-panel">
+              <aside className="b2-audit-panel b2-call-preview">
+                <p className="b2-meta">CONVERSATION INTELLIGENCE</p>
                 <h1>{callTitle(current)}</h1>
                 <p className="b2-meta">
-                  {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
-                  {formatDuration(current.duration)}
+                  {[
+                    current.repName,
+                    !callTitle(current).startsWith("Call · ") &&
+                      formatWhen(current.started_at ?? current.created_at),
+                    current.duration && formatDuration(current.duration),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
                 <p>{callOutcome(current)}</p>
                 <div className="b2-actions">
@@ -349,8 +371,18 @@ export function LiveCalls() {
                     error={sources.error}
                     retry={sources.refetch}
                   >
+                    {moments[0] && (
+                      <div className="b2-selected-finding">
+                        <h3 data-behavior={moments[0].behavior_key}>
+                          <BehaviorIcon behavior={moments[0].behavior_key} />{" "}
+                          {behaviorLabels[moments[0].behavior_key]}
+                        </h3>
+                        <p className="b2-short-reason">{clean(moments[0].explanation)}</p>
+                        <h3>Key moments</h3>
+                      </div>
+                    )}
                     {moments.slice(0, 3).map((item) => (
-                      <div key={item.id}>
+                      <div className="b2-moment" key={item.id}>
                         <Go
                           area="call"
                           view={
@@ -364,7 +396,6 @@ export function LiveCalls() {
                           {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
                           {behaviorLabels[item.behavior_key]} · {item.observed ? "Done" : "Missed"}
                         </Go>
-                        <p>{clean(item.explanation)}</p>
                       </div>
                     ))}
                     {!moments.length && (

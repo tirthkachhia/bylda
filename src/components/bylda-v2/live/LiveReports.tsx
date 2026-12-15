@@ -66,16 +66,13 @@ export function LiveReports() {
   }
   return (
     <>
-      <h1>Reports</h1>
-
-      <div className="b2-toolbar">
-        <Field label="Report type">
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All reports</option>
-            <option value="personal">Personal</option>
-            {c.manager && <option value="team">Team</option>}
-          </select>
-        </Field>
+      <h1 className="sr-only">Reports</h1>
+      <div className="b2-toolbar b2-report-controls">
+        <select aria-label="Report type" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="all">All reports</option>
+          <option value="personal">Personal</option>
+          {c.manager && <option value="team">Team</option>}
+        </select>
         {c.manager && (
           <select
             aria-label="Report representative"
@@ -94,7 +91,7 @@ export function LiveReports() {
         <Action onClick={() => setSchedules(true)}>Schedules</Action>
         {c.manager && (
           <Action primary onClick={() => setGenerate(true)}>
-            Generate report
+            <img src="/figma/master-plus.svg" alt="" /> Generate report
           </Action>
         )}
       </div>
@@ -108,10 +105,22 @@ export function LiveReports() {
             </Empty>
           ) : (
             <div className="b2-report-archive">
+              <p className="b2-meta">
+                REPORT ARCHIVE · {q.data?.pages[0]?.total ?? rows.length}{" "}
+                {(q.data?.pages[0]?.total ?? rows.length) === 1 ? "REPORT" : "REPORTS"}
+              </p>
               {rows.map((r) => (
                 <ReportArchiveRow
                   key={r.id}
-                  badge={r.publication_cadence === "weekly" ? "WEEK" : "REPORT"}
+                  badge={
+                    r.publication_cadence === "weekly"
+                      ? "WEEK"
+                      : r.publication_cadence === "monthly"
+                        ? "MONTH"
+                        : r.publication_cadence === "daily"
+                          ? "DAY"
+                          : "REPORT"
+                  }
                   title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Rep"} · coaching report`}
                   start={r.period_start}
                   end={r.period_end}
@@ -201,7 +210,10 @@ export function LiveReports() {
         title="Report scheduling and delivery"
         description="Actual saved schedules, channels and delivery status."
         open={schedules}
-        onClose={() => setSchedules(false)}
+        onClose={() => {
+          setSchedules(false);
+          if (location.view) go("reports");
+        }}
       >
         <LiveReportSchedules />
         <DeliveryChannels />
