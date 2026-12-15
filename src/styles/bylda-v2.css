@@ -2636,7 +2636,8 @@
   .b2-ask-composer .b2-button {
     padding-inline: 14px;
   }
-  .b2-landscape {
+  /* Only demo Home renders a separate mobile rates list. People reflows the table. */
+  .b2-root:not(.b2-live) .b2-landscape {
     display: none;
   }
   .b2-mobile-rates {
