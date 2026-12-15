@@ -2308,6 +2308,8 @@
   border-top: 1px solid var(--b2-line);
 }
 .b2-auth .b2-entry-message h2 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
   font:
     500 26px/32px Inter,
     sans-serif;
@@ -3541,7 +3543,6 @@
   margin: 0;
   flex-shrink: 0;
   accent-color: var(--b2-action);
-  clip-path: inset(3px round 3px);
 }
 .b2-library-table .b2-call-name input:focus-visible {
   clip-path: none;
@@ -3950,5 +3951,75 @@
   }
   .b2-live .b2-landscape td[data-label="Development focus"] {
     grid-column: 1/-1;
+  }
+}
+
+.b2-auth .b2-entry-card > .figma-button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  font:
+    500 12px/16px Inter,
+    sans-serif;
+}
+.b2-auth .figma-field > span {
+  text-transform: none;
+  letter-spacing: normal;
+  font:
+    400 12px/18px Inter,
+    sans-serif;
+  color: var(--b2-secondary);
+}
+.b2-auth .b2-auth-divider {
+  font:
+    400 12px/16px Inter,
+    sans-serif;
+  margin: 12px 0 !important;
+}
+.b2-auth .b2-entry-card form > .figma-field {
+  margin-bottom: 12px;
+}
+.b2-auth .b2-entry-card .b2-forgot-link {
+  margin: 4px 0 8px auto;
+}
+.b2-auth .b2-entry-card .b2-primary {
+  margin-top: 0;
+}
+.b2-auth .b2-entry-message p {
+  color: var(--b2-secondary);
+}
+.b2-explorer > div,
+.b2-home-review > section {
+  min-width: 0;
+}
+
+@media (max-width: 599px) {
+  .b2-live .b2-scope-controls select,
+  .b2-live .b2-toolbar > select {
+    height: 36px;
+    min-height: 36px;
+  }
+  .b2-live .b2-header-links {
+    display: none;
+  }
+  .b2-live .b2-dock button {
+    flex: 0 0 19vw;
+    width: 19vw;
+    min-width: 0;
+  }
+  .b2-live .b2-dock {
+    width: calc(95vw + 8px);
+  }
+  .b2-live .b2-dock button > span:last-child {
+    white-space: nowrap;
+  }
+  .b2-live .b2-dock button:nth-child(3) {
+    flex-basis: 22vw;
+  }
+  .b2-live .b2-dock button:nth-child(2) {
+    flex-basis: 16vw;
+  }
+  .b2-call-preview .b2-moment .b2-link {
+    display: block;
   }
 }
