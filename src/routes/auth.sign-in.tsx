@@ -24,7 +24,7 @@ export const Route = createFileRoute("/auth/sign-in")({
   component: () => <SignIn />,
 });
 
-export function SignIn({ manager = false }: { manager?: boolean }) {
+export function SignIn() {
   const rawRedirect = useRouterState({
     select: (state) => (state.location.search as { redirect?: string }).redirect,
   });
@@ -45,17 +45,12 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
       });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in could not be verified.");
-      await configureLoginWorkspace(data.user.id, manager);
-      setWorkspaceView(data.user.id, manager ? "manager" : "agent");
-      // Reload so AuthProvider reads the verified workspace preference, including
-      // when an existing agent already has a personal workspace.
-      window.location.replace(
-        manager
-          ? (redirect ?? "/app/manager")
-          : redirect?.startsWith("/app/manager")
-            ? "/app/v2"
-            : (redirect ?? "/app/v2"),
+      const workspace = await configureLoginWorkspace(data.user.id);
+      setWorkspaceView(
+        data.user.id,
+        workspace && ["owner", "admin", "manager"].includes(workspace.role) ? "manager" : "agent",
       );
+      window.location.replace(redirect ?? "/app/v2");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not sign in");
     } finally {
@@ -63,20 +58,9 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
     }
   };
   return (
-    <AuthShell
-      showMessage
-      title={manager ? "Manager sign in" : "Sign in"}
-      subtitle={manager ? "Review your agents, calls and coaching." : "Welcome back."}
-    >
-      {!manager && (
-        <>
-          <div className="grid gap-2">
-            <OAuthSignIn provider="google" redirect={redirect} />
-            <OAuthSignIn provider="azure" redirect={redirect} />
-          </div>
-          <p className="b2-auth-divider">Or sign in with email</p>
-        </>
-      )}
+    <AuthShell showMessage title="Sign in" subtitle="Welcome back.">
+      <OAuthSignIn provider="google" redirect={redirect ?? "/app/v2"} />
+      <p className="b2-auth-divider">Or sign in with email</p>
       <form className="space-y-4" onSubmit={onSubmit}>
         <Field label="Work email">
           <Input
@@ -112,12 +96,6 @@ export function SignIn({ manager = false }: { manager?: boolean }) {
           Create a workspace →
         </Link>
       </div>
-      <Link
-        className="mt-5 block text-center text-xs underline"
-        to={manager ? "/auth/sign-in" : "/auth/manager-sign-in"}
-      >
-        {manager ? "Agent sign in" : "Manager sign in"}
-      </Link>
     </AuthShell>
   );
 }

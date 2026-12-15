@@ -20,11 +20,7 @@ export function IntelligenceNav() {
   const { location, go, role, service } = useWorkspace();
   return (
     <div className="b2-intelligence-nav">
-      {service.mode === "live" && (
-        <Go area="intelligence" view="directory">
-          All intelligence
-        </Go>
-      )}
+      {service.mode === "live" && <Go area="home">Home</Go>}
       <Tabs
         label="Intelligence areas"
         items={["Behavioral", ...(role === "manager" ? ["People"] : []), "Prospects", "Knowledge"]}

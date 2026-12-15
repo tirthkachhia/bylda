@@ -51,7 +51,7 @@ describe("question definitions", () => {
     expect(TEMPERATURE_QUESTION.criteria).toHaveLength(TEMPERATURE_LEVELS.length);
     expect(TEMPERATURE_MAX).toBe(4);
     expect(TEMPERATURE_QUESTION.criteria[0].summary).toMatch(/^Cold/);
-    expect(TEMPERATURE_QUESTION.criteria[3].summary).toMatch(/^Critical/);
+    expect(TEMPERATURE_QUESTION.criteria[3].summary).toMatch(/^Ready/);
     expect(TEMPERATURE_QUESTION.criteria[4].summary).toMatch(/^Committed/);
   });
 });

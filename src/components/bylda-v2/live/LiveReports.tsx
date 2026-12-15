@@ -66,12 +66,12 @@ export function LiveReports() {
   }
   return (
     <>
-      <h1>Report publications</h1>
+      <h1>Reports</h1>
 
       <div className="b2-toolbar">
         <Field label="Report type">
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="all">All publications</option>
+            <option value="all">All reports</option>
             <option value="personal">Personal</option>
             {c.manager && <option value="team">Team</option>}
           </select>
@@ -82,7 +82,7 @@ export function LiveReports() {
             value={rep}
             onChange={(e) => setRep(e.target.value)}
           >
-            <option value="">All authorized representatives</option>
+            <option value="">All representatives</option>
             {reps.data?.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -90,7 +90,8 @@ export function LiveReports() {
             ))}
           </select>
         )}
-        <Action onClick={() => setSchedules(true)}>Schedules and delivery</Action>
+        <span className="b2-spacer" />
+        <Action onClick={() => setSchedules(true)}>Schedules</Action>
         {c.manager && (
           <Action primary onClick={() => setGenerate(true)}>
             Generate report
@@ -99,19 +100,22 @@ export function LiveReports() {
       </div>
       {kind !== "team" && (
         <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-          <p className="b2-meta">SAVED PUBLICATIONS / AUTHORIZED WORKSPACE</p>
           {!rows.length ? (
-            <Empty title="No saved reports yet" />
+            <Empty title="No saved reports yet">
+              {c.manager
+                ? "Generate a report for a rep or schedule a Monday brief."
+                : "Reports shared with you will appear here."}
+            </Empty>
           ) : (
             <div className="b2-report-archive">
               {rows.map((r) => (
                 <ReportArchiveRow
                   key={r.id}
                   badge={r.publication_cadence === "weekly" ? "WEEK" : "REPORT"}
-                  title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Authorized representative"} · coaching report`}
+                  title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Rep"} · coaching report`}
                   start={r.period_start}
                   end={r.period_end}
-                  audience={`${r.publication_cadence ?? "Dated publication"} · ${r.status}`}
+                  audience={`${r.publication_cadence ?? "Report"} · ${r.status}`}
                   calls={r.call_count}
                   headline={
                     r.report?.headline ??
@@ -120,7 +124,7 @@ export function LiveReports() {
                 >
                   {r.status === "completed" && r.report ? (
                     <Go area="report" id={r.id}>
-                      Read saved publication
+                      Read report
                     </Go>
                   ) : r.status === "failed" ? (
                     <p role="alert">{r.error_message ?? "Report generation failed."}</p>
@@ -141,7 +145,7 @@ export function LiveReports() {
       {c.manager && kind !== "personal" && <LiveTeamReports />}
       <Modal
         title="Generate a report"
-        description="Create a new dated publication from saved evidence. Earlier reports are retained."
+        description="Choose a rep and reporting period. Your earlier reports stay in the archive."
         open={generate}
         onClose={() => {
           if (!busy) setGenerate(false);
@@ -166,7 +170,7 @@ export function LiveReports() {
         </Field>
         <label className="b2-checkbox">
           <input type="checkbox" checked={aligned} onChange={(e) => setAligned(e.target.checked)} />
-          Use fixed UTC source boundaries for aligned publications
+          Choose exact dates (UTC)
         </label>
         {aligned && (
           <>
@@ -182,10 +186,7 @@ export function LiveReports() {
             </Field>
           </>
         )}
-        <Notice>
-          Generation uses the existing UTC window. This is a rolling period, not a
-          last-complete-calendar-week comparison.
-        </Notice>
+        <Notice>The report uses verified findings from calls in the selected period.</Notice>
         {error && <p role="alert">{error}</p>}
         <Action
           disabled={
@@ -193,7 +194,7 @@ export function LiveReports() {
           }
           onClick={() => void create()}
         >
-          {busy ? "Generating…" : "Generate new publication"}
+          {busy ? "Generating…" : "Generate report"}
         </Action>
       </Modal>
       <Modal
@@ -246,7 +247,7 @@ export function LiveReportReader() {
             {format === "reader" && (
               <nav className="b2-report-contents" aria-label="Report contents">
                 <strong>CONTENTS</strong>
-                <a href={`#publication-${q.data.id}`}>Executive intelligence</a>
+                <a href={`#publication-${q.data.id}`}>Summary</a>
                 {(Array.isArray(q.data.report.patterns) ? q.data.report.patterns : []).map(
                   (p, i) => (
                     <a key={i} href={`#publication-${q.data!.id}-pattern-${i}`}>
@@ -254,13 +255,13 @@ export function LiveReportReader() {
                     </a>
                   ),
                 )}
-                <a href={`#publication-${q.data.id}-focus`}>Development focus</a>
+                <a href={`#publication-${q.data.id}-focus`}>Practice this week</a>
               </nav>
             )}
             <StoredPublication row={q.data} org={c.organizationId} format={format} />
             {format === "reader" && (
               <aside className="b2-inspector">
-                <p className="b2-meta">SAVED PUBLICATION</p>
+                <p className="b2-meta">SAVED REPORT</p>
                 <h2>Coverage and sources</h2>
                 <p>
                   {q.data.call_count} calls · {q.data.period_start} – {q.data.period_end}
@@ -269,7 +270,7 @@ export function LiveReportReader() {
                   Every source link opens the retained evidence behind this publication. A newer
                   analysis never replaces its saved narrative.
                 </Notice>
-                <Go area="development">Review development objectives</Go>
+                <Go area="development">Review coaching focus</Go>
               </aside>
             )}
           </div>

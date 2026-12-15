@@ -22,19 +22,19 @@ import { ActionOutcomeError } from "@/lib/bylda-v2/action-error";
 import { LiveMonitors } from "./LiveMonitors";
 
 export function LiveDevelopment() {
-  const { service, location } = useWorkspace(),
+  const { service, location, go } = useWorkspace(),
     c = service.context!;
   const presetBehavior = behaviorKeys.find((key) => location.view === `create:${key}`);
-  const [tab, setTab] = useState(
-      location.view === "methodology"
-        ? "Methodology"
-        : location.view === "monitors"
-          ? "Monitors"
-          : location.view === "assignments"
-            ? "Assignments"
-            : "Measured objectives",
-    ),
-    [creating, setCreating] = useState(location.view === "create" || !!presetBehavior);
+  const tab =
+    location.view === "methodology" && c.manager
+      ? "Methodology"
+      : location.view === "monitors"
+        ? "Monitors"
+        : location.view === "assignments"
+          ? "Assignments"
+          : "Focus areas";
+  const creating = location.view === "create" || !!presetBehavior;
+  const setCreating = (open: boolean) => go("development", open ? "create" : "focus");
   const q = useInfiniteQuery({
     queryKey: ["v2-objectives", c.organizationId],
     initialPageParam: 0,
@@ -43,21 +43,20 @@ export function LiveDevelopment() {
   });
   return (
     <>
-      <h1>Behavioral development</h1>
+      <h1>Coaching</h1>
       <Tabs
         items={
           c.manager
-            ? ["Measured objectives", "Assignments", "Monitors", "Methodology"]
-            : ["Measured objectives", "Assignments", "Monitors"]
+            ? ["Focus areas", "Assignments", "Monitors", "Methodology"]
+            : ["Focus areas", "Assignments", "Monitors"]
         }
         value={tab}
-        onChange={setTab}
+        onChange={(v) => go("development", v === "Focus areas" ? "focus" : v.toLowerCase())}
       />
       {tab === "Assignments" ? (
         <>
           <Notice>
-            Assignments record coaching follow-ups. Completion is not evidence of measured behavior
-            change.
+            Finishing coaching marks the follow-up done. We check behavior on later calls.
           </Notice>
           <CoachingAssignments assignmentId={location.id} />
         </>
@@ -69,27 +68,32 @@ export function LiveDevelopment() {
         <>
           <div className="b2-toolbar">
             <Action primary onClick={() => setCreating(true)}>
-              Plan an objective
+              New focus
             </Action>
             <Action onClick={() => void q.refetch()}>Refresh measurements</Action>
           </div>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!q.data?.pages.flat().length ? (
-              <Empty title="No measured objectives" />
+              <Empty
+                title="No focus areas yet"
+                action={<Go area="home">Choose a focus on Home</Go>}
+              >
+                Pick a behavior on Home or open a call to plan coaching.
+              </Empty>
             ) : (
               q.data.pages.flat().map((o) => <ObjectiveCard key={o.id} objective={o} />)
             )}
             {q.hasNextPage && (
               <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-                Load more objectives
+                Load more focus areas
               </Action>
             )}
           </QueryState>
         </>
       )}
       <Modal
-        title="Plan a measured objective"
-        description="Freeze the source baseline, participants, definition and observation window before assignment."
+        title="Set coaching focus"
+        description="Choose one behavior and when to check it."
         open={creating}
         onClose={() => setCreating(false)}
       >
@@ -214,10 +218,10 @@ function ObjectivePlanner({
       ) : (
         <>
           <fieldset disabled={busy || uncertain}>
-            <Field label="Behavior adjustment">
+            <Field label="Focus name">
               <input maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
             </Field>
-            <Field label="Approved methodology">
+            <Field label="Behavior">
               <select
                 value={definition}
                 onChange={(e) => {
@@ -225,23 +229,23 @@ function ObjectivePlanner({
                   reset();
                 }}
               >
-                <option value="">Choose an approved definition</option>
+                <option value="">Choose a behavior</option>
                 {definitions.data.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.label} · v{d.version}
+                    {d.label}
                   </option>
                 ))}
               </select>
             </Field>
             {chosen && (
               <p>
-                {chosen.definition} · selected-event source: {chosen.source_family} · minimum{" "}
-                {chosen.minimum_events} eligible events across {chosen.minimum_calls} calls.
+                We’ll compare periods with at least {Math.max(15, chosen.minimum_events)} chances
+                across {Math.max(3, chosen.minimum_calls)} calls.
               </p>
             )}
             {c.manager && (
               <fieldset>
-                <legend>Fixed participants</legend>
+                <legend>Who is working on this?</legend>
                 {reps.data?.map((r) => (
                   <label className="b2-checkbox" key={r.id}>
                     <input
@@ -259,7 +263,7 @@ function ObjectivePlanner({
                 ))}
               </fieldset>
             )}
-            <Field label="Planned eligible sample">
+            <Field label="Check after this many chances">
               <input
                 type="number"
                 min={chosen?.minimum_events ?? 5}
@@ -282,26 +286,22 @@ function ObjectivePlanner({
               />
             </Field>
             <Action disabled={!definition || !participants.length} onClick={() => void preview()}>
-              Review server baseline
+              Review baseline
             </Action>
             {baseline && (
               <>
                 <p>
-                  Frozen source sample if confirmed: {baseline.observed} strengths /{" "}
-                  {baseline.eligible} eligible extracted events across {baseline.calls} calls.
+                  Last 60 days · Done in {baseline.observed} of {baseline.eligible} chances across{" "}
+                  {baseline.calls} calls.
                 </p>
-                <Notice>
-                  {baseline.limitation}{" "}
-                  {!baseline.rateAvailable &&
-                    "The baseline does not establish a comparable rate; a completed objective may have no conclusion."}
-                </Notice>
+
                 <label className="b2-checkbox">
                   <input
                     type="checkbox"
                     checked={reviewed}
                     onChange={(e) => setReviewed(e.target.checked)}
                   />
-                  I reviewed the source definition, fixed participants, sample and window.
+                  I checked the behavior, participants and dates.
                 </label>
                 <Action
                   primary
@@ -342,6 +342,7 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [reviewed, setReviewed] = useState(false);
+  const roster = useQuery(repsQuery(c.organizationId));
   const keys = useRef(new Map<string, string>());
   async function change(status: string) {
     const actionId = `${o.id}:${o.version}:${status}`,
@@ -362,44 +363,46 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
   return (
     <article className="b2-section b2-objective-detail">
       <p className="b2-meta">
-        {o.scope === "personal_projection" ? "Your participant evidence" : "Authorized cohort"} ·{" "}
-        {o.status} · v{o.version}
+        {o.scope === "personal_projection"
+          ? "Your focus"
+          : roster.data
+              ?.filter((r) => o.participantIds.includes(r.id))
+              .map((r) => r.name)
+              .join(", ") || "Team focus"}{" "}
+        · {o.status.replaceAll("_", " ")}
       </p>
       <h2>{o.title}</h2>
       <div className="b2-measurements">
         <div>
           <strong>
-            {o.baseline.observed}/{o.baseline.eligible}
+            {o.baseline.observed} of {o.baseline.eligible}
           </strong>
-          <small>frozen baseline · {o.baseline.calls} calls</small>
+          <small>Before coaching · {o.baseline.calls} calls</small>
         </div>
         <div>
           <strong>
-            {o.followUp ? `${o.followUp.observed}/${o.followUp.eligible}` : "Not measured"}
+            {o.followUp ? `${o.followUp.observed} of ${o.followUp.eligible}` : "Not measured"}
           </strong>
-          <small>observed since activation</small>
+          <small>Since coaching began</small>
         </div>
         <div>
           <strong>
             {o.followUp?.eligible ?? 0} of {o.targetEligible}
           </strong>
-          <small>eligible situations collected</small>
+          <small>chances toward the next check</small>
         </div>
       </div>
-      <Section title="Each new situation" meta="recorded source sample">
+      <Section title="Each new situation" meta="later chances">
         <ObservationStrip value={o.followUp} />
-        <p className="b2-meta">
-          Filled = strength observed · open = another eligible result · not a performance score
-        </p>
+        <p className="b2-meta">Filled means done. Open means missed.</p>
       </Section>
-      <p className="b2-meta">Current window ends {o.activeWindowEnd}</p>
-      <Notice>{o.baseline.limitation}</Notice>
+      <p className="b2-meta">Next check by {new Date(o.activeWindowEnd).toLocaleDateString()}</p>
+
       {o.result && (
         <p>
           {o.result.conclusion === "no_conclusion"
-            ? "No conclusion: evidence or context is insufficient for a comparable change."
-            : "A descriptive comparison is available."}{" "}
-          {o.result.limitation}
+            ? "There isn’t enough comparable evidence yet."
+            : "You can compare these periods."}{" "}
         </p>
       )}
       {o.status === "assigned" &&
@@ -418,7 +421,7 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
               checked={reviewed}
               onChange={(e) => setReviewed(e.target.checked)}
             />
-            I reviewed this transition and its evidence.
+            I checked the findings.
           </label>
           {(transitions[o.status] ?? []).map((s) => (
             <Action
@@ -431,17 +434,23 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
               }
               onClick={() => void change(s)}
             >
-              {s === "assigned" ? "Confirm assignment" : `Move to ${s}`}
+              {s === "assigned"
+                ? "Confirm assignment"
+                : s === "completed"
+                  ? "Done"
+                  : s === "observing" && o.status === "review"
+                    ? "Adjust and keep checking"
+                    : `Move to ${s}`}
             </Action>
           ))}
         </>
       )}
       {error && <p role="alert">{error}</p>}
       <details>
-        <summary>Recorded lifecycle</summary>
+        <summary>Focus history</summary>
         {o.history.map((h, i) => (
           <p key={i}>
-            {h.status} · {h.at}
+            {h.status.replaceAll("_", " ")} · {new Date(h.at).toLocaleString()}
           </p>
         ))}
       </details>
@@ -493,27 +502,34 @@ function BehaviorDefinitions() {
   }
   return (
     <>
-      <h2>Versioned behavior methodology</h2>
+      <h2>How behaviors are checked</h2>
       <Notice>
-        The five canonical behaviors use versioned source rules with independent evidence checks.
-        Valid small samples show observed / eligible counts; stronger sample minimums govern
-        recurring-pattern and period-change claims. Review a custom rule against actual calls. Every
-        published revision is retained; existing objectives keep their original definition.
+        We check four behaviors against the transcript. We compare periods only when each has at
+        least 15 chances across 3 or more calls. Existing focus areas keep their original rules.
       </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {q.data?.map((d) => (
-          <article className="b2-card" key={d.id}>
-            <h3>
-              {d.label} · v{d.version}
-            </h3>
-            <p>{d.definition}</p>
-            <p>
-              Source family: {d.source_family} · stages:{" "}
-              {d.source_stages.join(", ") || "all recorded stages"} · {d.minimum_events} events /{" "}
-              {d.minimum_calls} calls minimum.
-            </p>
-          </article>
-        ))}
+        {q.data
+          ?.filter((d) => d.behavior_key !== "premature")
+          .map((d) => (
+            <article className="b2-card" key={d.id}>
+              <h3>
+                {d.source_family === "canonical"
+                  ? behaviorLabels[d.behavior_key as BehaviorKey]
+                  : d.label}
+              </h3>
+              <p>{d.definition}</p>
+              <p>
+                Based on{" "}
+                {d.source_family === "canonical"
+                  ? "the transcript"
+                  : d.source_family.replaceAll("_", " ")}{" "}
+                ·{" "}
+                {d.source_stages.map((name) => name.replaceAll("_", " ")).join(", ") ||
+                  "all recorded stages"}{" "}
+                · {d.minimum_events} events / {d.minimum_calls} calls minimum.
+              </p>
+            </article>
+          ))}
       </QueryState>
       {canApprove && (
         <form
@@ -530,11 +546,13 @@ function BehaviorDefinitions() {
                 setApproved(false);
               }}
             >
-              {Object.entries(behaviorLabels).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
+              {Object.entries(behaviorLabels)
+                .filter(([k]) => k !== "premature")
+                .map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
             </select>
           </Field>
           <Field label="Definition and eligibility rule">
@@ -578,7 +596,9 @@ function BehaviorDefinitions() {
                 "follow_up",
                 "service",
               ].map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>
+                  {s.replaceAll("_", " ")}
+                </option>
               ))}
             </select>
           </Field>

@@ -24,7 +24,7 @@ import { LiveWorkspacePage, LiveNotifications, WorkspaceQueryBoundary } from "./
 import { LiveInvitations } from "./live/LiveInvitations";
 import { WorkspacePicker } from "@/components/app/WorkspacePicker";
 import "@/styles/bylda-v2.css";
-const primaryDestinations: [Destination, string][] = [
+const demoDestinations: [Destination, string][] = [
   ["home", "Home"],
   ["calls", "Calls"],
   ["intelligence", "Intelligence"],
@@ -58,8 +58,17 @@ export function ByldaWorkspace({
     [signingOut, setSigningOut] = useState(false),
     [notifications, setNotifications] = useState(false),
     [toast, setToast] = useState("");
-  const [sourceDays, setSourceDays] = useState(service.mode === "live" ? 60 : 30),
-    [sourceRep, setSourceRep] = useState<string | null>(null);
+  const live = service.mode === "live";
+  const primaryDestinations: [Destination, string][] = live
+    ? [
+        ["home", "Home"],
+        ["calls", "Calls"],
+        ["development", "Coaching"],
+        ["reports", "Reports"],
+      ]
+    : demoDestinations;
+  const sourceDays = location.days ?? (live ? 60 : 30);
+  const sourceRep = location.repId ?? null;
   const askTrigger = useRef<HTMLButtonElement>(null),
     content = useRef<HTMLElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -77,19 +86,46 @@ export function ByldaWorkspace({
   useEffect(() => {
     callView.current = null;
     scrollMemory.current = {};
-    setSourceRep(null);
   }, [service]);
   useEffect(() => {
     if (service.mode === "demo" && effectiveLocation.view?.startsWith("ask-")) setAskOpen(true);
   }, [service.mode, effectiveLocation.view]);
   const go = useCallback(
-    (area: Destination, view?: string, id?: string) => {
+    (
+      area: Destination,
+      view?: string,
+      id?: string,
+      scope?: Pick<LocationState, "repId" | "behavior" | "days">,
+    ) => {
       setAccount(false);
       setNotifications(false);
       scrollMemory.current[effectiveLocation.area] = content.current?.scrollTop ?? 0;
-      onNavigate({ area, view, id });
+      onNavigate({
+        area,
+        view,
+        id,
+        ...(live
+          ? {
+              days: sourceDays,
+              repId: sourceRep ?? undefined,
+              behavior:
+                ["call", "calls"].includes(area) && ["call", "calls"].includes(location.area)
+                  ? location.behavior
+                  : undefined,
+              ...scope,
+            }
+          : {}),
+      });
     },
-    [onNavigate, effectiveLocation.area],
+    [
+      onNavigate,
+      effectiveLocation.area,
+      live,
+      sourceDays,
+      sourceRep,
+      location.area,
+      location.behavior,
+    ],
   );
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -189,35 +225,39 @@ export function ByldaWorkspace({
           ? "calls"
           : area === "report"
             ? "reports"
-            : ["people", "prospects", "knowledge", "development"].includes(area)
-              ? "intelligence"
-              : primaryDestinations.some(([key]) => key === area)
-                ? area
-                : null;
+            : live && ["people", "prospects", "knowledge", "intelligence"].includes(area)
+              ? "home"
+              : !live && ["people", "prospects", "knowledge", "development"].includes(area)
+                ? "intelligence"
+                : primaryDestinations.some(([key]) => key === area)
+                  ? area
+                  : null;
   const title =
-    area === "admin"
-      ? "Settings"
-      : area === "states"
-        ? stateDestination === "home"
-          ? "Team intelligence"
-          : stateDestination === "calls"
-            ? "Calls"
-            : stateDestination === "reports"
-              ? "Reports"
-              : stateDestination === "intelligence"
-                ? "Intelligence"
-                : "Settings"
-        : area === "home"
-          ? role === "manager"
+    live && area === "development"
+      ? "Coaching"
+      : area === "admin"
+        ? "Settings"
+        : area === "states"
+          ? stateDestination === "home"
             ? "Team intelligence"
-            : "My intelligence"
-          : area === "call"
-            ? "Calls"
-            : area === "report"
-              ? "Reports"
-              : ["people", "prospects", "knowledge"].includes(area)
-                ? "Intelligence"
-                : area.charAt(0).toUpperCase() + area.slice(1);
+            : stateDestination === "calls"
+              ? "Calls"
+              : stateDestination === "reports"
+                ? "Reports"
+                : stateDestination === "intelligence"
+                  ? "Intelligence"
+                  : "Settings"
+          : area === "home"
+            ? role === "manager"
+              ? "Team intelligence"
+              : "My intelligence"
+            : area === "call"
+              ? "Calls"
+              : area === "report"
+                ? "Reports"
+                : ["people", "prospects", "knowledge"].includes(area)
+                  ? "Intelligence"
+                  : area.charAt(0).toUpperCase() + area.slice(1);
   const Page =
     {
       home: Home,
@@ -252,8 +292,8 @@ export function ByldaWorkspace({
         sourceFilter: {
           days: sourceDays,
           repId: sourceRep,
-          setDays: setSourceDays,
-          setRepId: setSourceRep,
+          setDays: (days) => onNavigate({ ...location, days }),
+          setRepId: (id) => onNavigate({ ...location, repId: id ?? undefined }),
         },
       }}
     >
@@ -261,14 +301,14 @@ export function ByldaWorkspace({
         key={`${service.mode}:${service.context?.organizationId ?? "demo"}:${service.context?.userId ?? ""}:${service.context?.manager ?? false}:${service.context?.representativeId ?? ""}`}
       >
         <div
-          className={`b2-root bylda-atrium${entry ? " b2-entry-root" : ""}${
+          className={`b2-root bylda-atrium${live ? " b2-live" : ""}${entry ? " b2-entry-root" : ""}${
             area === "access" ? " bylda-atrium-access" : ""
           }`}
           data-mode={service.mode}
           data-ready={!loading}
         >
           <a className="b2-skip" href="#b2-main">
-            Skip to intelligence
+            Skip to content
           </a>
           {service.mode === "demo" && (
             <div className="b2-demo-label">Illustrative demo · no backend writes</div>
@@ -329,7 +369,7 @@ export function ByldaWorkspace({
                 <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
                   {loading ? (
                     <div className="b2-skeleton" aria-busy="true" role="status">
-                      <p>Loading available evidence…</p>
+                      <p>Loading…</p>
                       <span />
                       <span />
                       <span />
@@ -386,17 +426,14 @@ export function ByldaWorkspace({
                       key={key}
                       aria-current={active === key ? "page" : undefined}
                       tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
-                      onClick={() =>
-                        go(
-                          key,
-                          key === "intelligence" && service.mode === "live"
-                            ? "directory"
-                            : undefined,
-                        )
-                      }
+                      onClick={() => go(key, undefined, undefined, { behavior: undefined })}
                     >
                       <span className="b2-dock-icon" aria-hidden="true">
-                        <DockIcon destination={key} />
+                        {key === "development" ? (
+                          <img src="/figma/nav-coaching.svg" width="17" height="17" alt="" />
+                        ) : (
+                          <DockIcon destination={key} />
+                        )}
                       </span>
                       <span>{label}</span>
                     </button>
@@ -440,7 +477,7 @@ export function ByldaWorkspace({
                 </>
               )}
               {role === "manager" && <Go area="admin">Organization settings</Go>}
-              <Go area="development">My objectives</Go>
+              <Go area="development">Coaching</Go>
               <a href="/app/settings" className="b2-link">
                 Account and security ›
               </a>

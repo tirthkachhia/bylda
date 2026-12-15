@@ -20,7 +20,20 @@ vi.mock("@/integrations/supabase/client", () => ({
       const q = {
         select: () => q,
         eq: () => q,
-        order: () => q,
+        order: async () => {
+          if (state.delay) await state.delay;
+          return {
+            data: [
+              { organization_id: "personal", role: "member" },
+              {
+                organization_id: "real-org",
+                role: "manager",
+                organizations: { id: "real-org", name: "Real workspace" },
+              },
+            ],
+            error: null,
+          };
+        },
         limit: () => q,
         maybeSingle: async () => {
           if (state.delay) await state.delay;

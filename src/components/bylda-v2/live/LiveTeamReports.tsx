@@ -83,15 +83,15 @@ export function LiveTeamReports() {
     }
   }
   return (
-    <Section title="Saved team publications">
+    <Section title="Team reports">
       <Notice>
-        Publications pin the latest completed rep report for each member and the exact calendar
-        labels selected at publication. Missing members and differing source windows are retained as
-        limitations. Historic membership is not inferred.
+        Combine saved reports for the same dates. Check for missing reps before sharing.
       </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!q.data?.pages.flat().length ? (
-          <Empty title="No saved team publications" />
+          <Empty title="No team reports yet">
+            Save individual reports first, then combine them below.
+          </Empty>
         ) : (
           q.data.pages.flat().map((r) => (
             <ReportArchiveRow
@@ -99,12 +99,12 @@ export function LiveTeamReports() {
               title={r.title}
               start={r.periodStart}
               end={r.periodEnd}
-              audience={`Team publication · v${r.version}`}
+              audience={`Team report`}
               calls={null}
               headline={r.title}
             >
               <Go area="report" view="team" id={r.id}>
-                Read saved team publication
+                Read report
               </Go>
             </ReportArchiveRow>
           ))
@@ -114,7 +114,7 @@ export function LiveTeamReports() {
         )}
       </QueryState>
       <details>
-        <summary>Compile a new team publication from saved reports</summary>
+        <summary>Combine rep reports</summary>
         <Field label="Authorized team">
           <select
             value={team}
@@ -163,7 +163,7 @@ export function LiveTeamReports() {
           disabled={busy || !reviewed || !team || !start || !end || end <= start}
           onClick={() => void publish()}
         >
-          {busy ? "Compiling…" : "Save immutable team publication"}
+          {busy ? "Compiling…" : "Save team report"}
         </Action>
         {error && <p role="alert">{error}</p>}
       </details>

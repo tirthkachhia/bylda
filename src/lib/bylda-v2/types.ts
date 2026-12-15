@@ -277,11 +277,11 @@ export interface FrontendService {
   ): Promise<{ conversations: Conversation[]; total: number | null; nextOffset: number | null }>;
 }
 export const behaviorLabels: Record<BehaviorKey, string> = {
-  discovery: "Needs discovery",
-  clarification: "Objection clarification",
-  listening: "Active listening",
-  premature: "Premature responses",
-  "next-step": "Next-step confirmation",
+  discovery: "Asks about needs",
+  clarification: "Clarifies before answering",
+  listening: "Checks understanding",
+  premature: "Answers before clarifying (lower is better)",
+  "next-step": "Confirms next step",
 };
 export const behaviorKeys = Object.keys(behaviorLabels) as BehaviorKey[];
 export const behaviorPractice: Record<BehaviorKey, string> = {

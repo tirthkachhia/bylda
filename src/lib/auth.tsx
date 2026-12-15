@@ -48,32 +48,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle(),
       supabase
         .from("organization_members")
-        .select("organization_id, organizations(id, name, owner_id)")
+        .select("organization_id,role, organizations(id, name, owner_id)")
         .eq("user_id", userId)
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle(),
+        .order("created_at", { ascending: true }),
     ]);
 
     // A late response for the previous identity must not restore its workspace.
     if (identity.current !== userId || profileRequest.current !== request) return;
     const prof = profileResult.data;
-    let member = memberResult.data;
+    const memberships = memberResult.data ?? [];
     let preferred: string | null = null;
     try {
       preferred = sessionStorage.getItem(`bylda-workspace:${userId}`);
     } catch {
       /* Storage may be disabled. */
     }
-    if (preferred && preferred !== member?.organization_id) {
-      const saved = await supabase
-        .from("organization_members")
-        .select("organization_id, organizations(id, name, owner_id)")
-        .eq("user_id", userId)
-        .eq("organization_id", preferred)
-        .maybeSingle();
-      if (saved.data) member = saved.data;
-    }
+    const member =
+      memberships.find((m) => m.organization_id === preferred) ??
+      memberships.find((m) => m.role === "manager" || m.role === "admin") ??
+      memberships[0];
     if (identity.current !== userId || profileRequest.current !== request) return;
     setProfile(prof ?? null);
 

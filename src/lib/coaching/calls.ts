@@ -126,6 +126,7 @@ export type CallsScope = {
   search?: string;
   outcome?: string | null;
   oldestFirst?: boolean;
+  review?: { until: string; behavior?: string; result: string; order: string };
 };
 export type CoachingCallsPage = {
   calls: CoachingCall[];
@@ -205,8 +206,7 @@ async function hydrateCalls(
         .filter(Boolean)
         .join(" ") ||
       c.get(row.contact_id)?.company ||
-      (typeof metadata?.recording_name === "string" ? metadata.recording_name : "") ||
-      "Uploaded recording",
+      "",
     company: c.get(row.contact_id)?.company || "No company",
     repName: r.get(row.rep_id)?.name || "Unassigned rep",
     dealName: l.get(row.lead_id)?.name ?? null,
@@ -231,15 +231,33 @@ export async function loadCoachingCallsPage(
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid call page.");
   const search = scope.search?.trim() ?? "";
   if (search.length > 200) throw new Error("Search is limited to 200 characters.");
-  let query = search
+  let query = scope.review
     ? db
         .rpc(
-          "coaching_search_calls",
-          { p_org: scope.organizationId, p_query: search },
+          "coaching_review_calls",
+          {
+            p_org: scope.organizationId,
+            p_since: scope.since,
+            p_until: scope.review.until,
+            p_rep: scope.repId,
+            p_behavior: scope.review.behavior ?? null,
+            p_result: scope.review.result,
+            p_order: scope.review.order,
+            p_search: search,
+            p_outcome: scope.outcome ?? null,
+          },
           { count: "exact" },
         )
         .select(CALL_SELECT)
-    : db.from("calls").select(CALL_SELECT, { count: "exact" });
+    : search
+      ? db
+          .rpc(
+            "coaching_search_calls",
+            { p_org: scope.organizationId, p_query: search },
+            { count: "exact" },
+          )
+          .select(CALL_SELECT)
+      : db.from("calls").select(CALL_SELECT, { count: "exact" });
   query = query.eq("organization_id", scope.organizationId);
   if (signal) query = query.abortSignal(signal);
   if (scope.repId) query = query.eq("rep_id", scope.repId);
@@ -249,10 +267,9 @@ export async function loadCoachingCallsPage(
     const since = new Date(scope.since).toISOString();
     query = query.or(`started_at.gte.${since},and(started_at.is.null,created_at.gte.${since})`);
   }
-  const { data, error, count } = await query
-    .order("created_at", { ascending: scope.oldestFirst === true })
-    .order("id")
-    .range(offset, offset + 50);
+  if (!scope.review)
+    query = query.order("created_at", { ascending: scope.oldestFirst === true }).order("id");
+  const { data, error, count } = await query.range(offset, offset + 50);
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Call data is unavailable.");
   return {
@@ -309,3 +326,53 @@ export const repCallCountsQuery = (organizationId: string, since: string) =>
       }
     },
   });
+
+function displayName(value: unknown) {
+  return typeof value === "string" &&
+    !/^(?:No company|Unknown|Uploaded recording|N\/A|CA[a-f\d]{20,})$|\.(?:wav|mp3|m4a|mp4|txt|ogg|aac|webm|flac)$/i.test(
+      value.trim(),
+    )
+    ? value.trim()
+    : "";
+}
+export function callTitle(call: CoachingCall) {
+  const v = call.insight?.vertical_insights;
+  // Older uploads lack structured buyer fields. Only reuse a name from an
+  // explicit buyer role in the saved summary when it is also in the transcript.
+  const summary = call.insight?.summary ?? "";
+  const named = summary.match(
+    /\b(?:called|spoke (?:to|with)|contacted|reached)\s+([A-Z][\p{L}'’-]+(?: [A-Z][\p{L}'’-]+)?)\s+(?:at|from|of|with)\s+([\p{Lu}\p{Ll}][\p{L}\d&'’-]*(?: (?:[A-Z][\p{L}\d&'’-]*|of|&)){0,5})/u,
+  );
+  const confirmed = (value?: string) =>
+    value && call.transcript?.toLowerCase().includes(value.toLowerCase()) ? displayName(value) : "";
+  const company =
+    displayName(call.company) ||
+    displayName(v?.prospect_company) ||
+    displayName(v?.fields?.company) ||
+    confirmed(named?.[2]);
+  const name =
+    displayName(call.contactName) ||
+    displayName(v?.prospect_name) ||
+    displayName(v?.fields?.contact_name) ||
+    confirmed(named?.[1]);
+  return (
+    [...new Set([company, name].filter(Boolean))].join(" · ") ||
+    displayName(call.dealName) ||
+    "Call · " + formatWhen(call.started_at ?? call.created_at)
+  );
+}
+export function callOutcome(call: CoachingCall) {
+  const end = call.insight?.vertical_insights?.behavior_analysis?.final_state;
+  if (call.disposition) return call.disposition.replaceAll("_", " ");
+  if (
+    end?.evidence?.length &&
+    typeof end.label === "string" &&
+    ["rep_reported", "transcript_observed"].includes(end.verification)
+  ) {
+    return (
+      end.label.replace(/\s*\(turn \d+\)/gi, "").replaceAll("_", " ") +
+      (end.verification === "rep_reported" ? " · rep-reported" : " · on call")
+    );
+  }
+  return "Unconfirmed";
+}

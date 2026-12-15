@@ -222,6 +222,12 @@ export function FingerprintGlyph({
   );
 }
 export function BehaviorIcon({ behavior }: { behavior: string }) {
+  if (["discovery", "clarification", "listening", "next-step"].includes(behavior))
+    return (
+      <span className="b2-behavior-icon" aria-hidden="true">
+        <img src={"/figma/behavior-" + behavior + ".svg"} alt="" />
+      </span>
+    );
   const paths: Record<string, string> = {
     discovery: "M3 5l7 5 7-5M3 10l7 5 7-5M6 15l4 3 4-3",
     clarification: "M2 4l7 6-7 6M9 10h8m-4-4l4 4-4 4",

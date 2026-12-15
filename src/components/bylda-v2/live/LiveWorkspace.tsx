@@ -9,7 +9,7 @@ import { LiveHome } from "./LiveHome";
 import { LiveProspects } from "./LiveIntelligence";
 import { LivePeople } from "./LivePeople";
 import { LiveBehavioral } from "./LiveBehavioral";
-import { LiveIntelligenceDirectory } from "./LiveIntelligenceDirectory";
+
 import { LiveReports, LiveReportReader } from "./LiveReports";
 import { LiveDevelopment } from "./LiveDevelopment";
 import { LiveKnowledgeLibrary } from "./LiveKnowledge";
@@ -34,7 +34,9 @@ export function LiveWorkspacePage() {
     !service.context.userId ||
     (!service.context.manager && !service.context.representativeId)
   )
-    return <Empty title="Authorized workspace membership is required" />;
+    return (
+      <Empty title="You don’t have access to this workspace. Ask your manager for an invite." />
+    );
   switch (location.area) {
     case "home":
       return <LiveHome />;
@@ -43,7 +45,7 @@ export function LiveWorkspacePage() {
     case "call":
       return <LiveCallReview />;
     case "intelligence":
-      return location.view === "directory" ? <LiveIntelligenceDirectory /> : <LiveBehavioral />;
+      return <LiveBehavioral />;
     case "people":
       return <LivePeople />;
     case "prospects":
@@ -186,7 +188,10 @@ function SourceHealth() {
             <article className="b2-card" key={x.integration_key}>
               <h3>{x.integration_key}</h3>
               <p>Status: {x.status ?? "unknown"}</p>
-              <p>Last update: {x.updated_at ?? "unavailable"}</p>
+              <p>
+                Last update:{" "}
+                {x.updated_at ? new Date(x.updated_at).toLocaleString() : "unavailable"}
+              </p>
             </article>
           ))
         )}
@@ -247,7 +252,7 @@ export function LiveNotifications() {
           <article key={x.id}>
             <h3>{x.type.replaceAll("_", " ")}</h3>
             <p>{x.message}</p>
-            <p className="b2-meta">{x.created_at}</p>
+            <p className="b2-meta">{new Date(x.created_at).toLocaleString()}</p>
           </article>
         ))
       )}

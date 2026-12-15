@@ -1,3 +1,4 @@
+import { behaviorLabels } from "./types";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ActionOutcomeError } from "./action-error";
@@ -47,7 +48,14 @@ export const behaviorDefinitionsQuery = (org: string) =>
         .abortSignal(signal);
       if (error) throw error;
       const latest = new Map<string, ApprovedBehavior>();
-      for (const d of data ?? []) if (!latest.has(d.behavior_key)) latest.set(d.behavior_key, d);
+      for (const d of data ?? [])
+        if (d.behavior_key !== "premature" && !latest.has(d.behavior_key))
+          latest.set(
+            d.behavior_key,
+            d.source_family === "canonical"
+              ? { ...d, label: behaviorLabels[d.behavior_key as BehaviorKey] }
+              : d,
+          );
       return [...latest.values()];
     },
   });

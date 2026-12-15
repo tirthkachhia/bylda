@@ -151,10 +151,7 @@ export function Empty({
   return (
     <section className="b2-empty">
       <h2>{title}</h2>
-      <p>
-        {children ??
-          "Connect conversations to see evidence-backed intelligence. Missing measurements are not zero."}
-      </p>
+      <p>{children ?? ""}</p>
       {action}
     </section>
   );

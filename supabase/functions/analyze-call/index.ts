@@ -1,3 +1,4 @@
+import { logAnalysisCost } from "../_shared/coaching/analysis-cost.ts";
 // analyze-call — turns a call transcript into structured conversation
 // intelligence. Given a call_id (with a transcript already stored in
 // call_transcripts by the carrier/transcription integration), it asks the model
@@ -508,11 +509,14 @@ Deno.serve(async (req: Request) => {
       keyMoments,
     };
     const source = sourceTurns(structuredTurns, text);
-    const ask: Parameters<typeof analyzeBehavior>[1] = (options) =>
-      callPAL(
+    const ask: Parameters<typeof analyzeBehavior>[1] = async (options) => {
+      const response = await callPAL(
         { ...options, model: CLAUDE_MODEL, timeoutMs: remainingTime() },
         { ANTHROPIC_API_KEY: Deno.env.get("ANTHROPIC_API_KEY") },
       );
+      logAnalysisCost(callId, "behavior", response);
+      return response;
+    };
     if (nativeLease) {
       contextPackage = parameters.contextPackage;
       promptContext = parameters.priorContext;
@@ -580,6 +584,15 @@ Deno.serve(async (req: Request) => {
       ],
       properties: {
         ...extractionTool.parameters.properties,
+        prospect_company: {
+          type: "string",
+          description:
+            "Buyer organization as stated verbatim in this call. Never use the seller, a competitor or a vendor. Empty if unknown.",
+        },
+        prospect_name: {
+          type: "string",
+          description: "Buyer name as spoken verbatim. Never use the rep name. Empty if ambiguous.",
+        },
         observable_conduct: conductTool,
         key_moments: buildKeyMomentsTool(guidelineCodes),
         coaching: coachingTool,
@@ -616,6 +629,7 @@ Deno.serve(async (req: Request) => {
       },
       { ANTHROPIC_API_KEY: Deno.env.get("ANTHROPIC_API_KEY") },
     );
+    logAnalysisCost(callId, "summary", result);
     extracted = result.toolResult ?? {};
     modelUsed = result.model;
     tokensOut = result.tokensOut;
@@ -626,6 +640,16 @@ Deno.serve(async (req: Request) => {
   }
 
   const normalized = normalizeCallExtraction(vertical, extracted);
+  function supportedName(value: unknown) {
+    if (typeof value !== "string") return null;
+    const label = value.trim();
+    return label.length >= 2 &&
+      label.length <= 96 &&
+      !/[\r\n]/.test(label) &&
+      text.toLowerCase().includes(label.toLowerCase())
+      ? label
+      : null;
+  }
   const adherence = attributePlaybook(
     normalizePlaybookAdherence(extracted.playbook_adherence, rendered.text, guidelines),
     sourceTurns(structuredTurns, text),
@@ -728,6 +752,8 @@ Deno.serve(async (req: Request) => {
         sentiment_score: sentiment,
         sales_profile: vertical.key,
         vertical_insights: {
+          prospect_company: supportedName(extracted.prospect_company),
+          prospect_name: supportedName(extracted.prospect_name),
           analysis_coverage: {
             analyzed_characters: rendered.text.length,
             total_characters: rendered.totalChars,

@@ -105,7 +105,7 @@ describe("quoteAppears", () => {
 describe("normalizePlaybookAdherence", () => {
   const source = renderTranscriptForAnalysis(turns, "").text;
 
-  it("requires verbatim quotes for followed/partial, allows none for missed/not_applicable", () => {
+  it("requires a quote for a missed action and permits not applicable without one", () => {
     const out = normalizePlaybookAdherence(
       [
         {
@@ -139,7 +139,7 @@ describe("normalizePlaybookAdherence", () => {
     );
     expect(out.map((i) => [i.guideline, i.status])).toEqual([
       ["Warm opening", "followed"],
-      ["Ask about budget", "missed"],
+
       ["Close for a demo", "not_applicable"],
     ]);
     expect(out[0].evidence_quote).toBe("Hi Verna, this is Ethan with Acme.");
@@ -149,7 +149,7 @@ describe("normalizePlaybookAdherence", () => {
     const many = Array.from({ length: 40 }, (_, i) => ({
       guideline: `g${i}`,
       status: "missed",
-      evidence_quote: "",
+      evidence_quote: "Hi Verna, this is Ethan with Acme.",
       note: "",
     }));
     expect(normalizePlaybookAdherence(many, source)).toHaveLength(25);
@@ -337,7 +337,13 @@ describe("canonical guideline codes", () => {
         { code: "G1", guideline: "dup", status: "missed", evidence_quote: "", note: "" },
         { code: "G9", guideline: "invented", status: "missed", evidence_quote: "", note: "" },
         { guideline: "no code", status: "missed", evidence_quote: "", note: "" },
-        { code: "G2", guideline: "", status: "missed", evidence_quote: "", note: "Never asked." },
+        {
+          code: "G2",
+          guideline: "",
+          status: "missed",
+          evidence_quote: "Hi Verna, this is Ethan with Acme.",
+          note: "Never asked.",
+        },
       ],
       source,
       guidelines,
@@ -348,7 +354,14 @@ describe("canonical guideline codes", () => {
     ]);
     expect(
       normalizePlaybookAdherence(
-        [{ guideline: "free", status: "missed", evidence_quote: "", note: "" }],
+        [
+          {
+            guideline: "free",
+            status: "missed",
+            evidence_quote: "Hi Verna, this is Ethan with Acme.",
+            note: "",
+          },
+        ],
         source,
       )[0].code,
     ).toBeNull();

@@ -130,20 +130,20 @@ it("opens the redesigned workspace for verified managers", () => {
   expect(host.querySelector("a")?.getAttribute("href")).toBe("/app/v2");
   expect(state.brief).not.toHaveBeenCalled();
 });
-it("requires manager sign-in even when an agent-login account holds a manager role", () => {
+it("lands verified managers on Home regardless of the old login form", () => {
   state.view = "agent";
   act(() => root.render(<ManagerHome />));
-  expect(host.textContent).toContain("Use manager sign in");
+  expect(host.querySelector("a")?.getAttribute("href")).toBe("/app/v2");
   expect(state.brief).not.toHaveBeenCalled();
 });
 it("checks the authenticated account's manager membership before redirecting", async () => {
   state.signIn.mockResolvedValue({ data: { user: { id: "agent" } }, error: null });
   state.configure.mockRejectedValue(new Error("This account has no manager access"));
-  act(() => root.render(<SignIn manager />));
-  expect(host.querySelector("h1")?.textContent).toBe("Manager sign in");
+  act(() => root.render(<SignIn />));
+  expect(host.querySelector("h1")?.textContent).toBe("Sign in");
   fill(host.querySelector('input[type="email"]')!, "agent@example.com");
   fill(host.querySelector('input[type="password"]')!, "password123");
   await submit();
-  expect(state.configure).toHaveBeenCalledWith("agent", true);
+  expect(state.configure).toHaveBeenCalledWith("agent");
   expect(state.toast).toHaveBeenCalledWith("This account has no manager access");
 });

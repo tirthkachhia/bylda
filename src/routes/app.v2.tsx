@@ -3,6 +3,8 @@ import { ConnectedWorkspace } from "@/components/bylda-v2/ConnectedWorkspace";
 import type { LocationState } from "@/components/bylda-v2/context";
 export const Route = createFileRoute("/app/v2")({
   validateSearch: (search: Record<string, unknown>) => ({
+    ...([30, 60, 90].includes(Number(search.days)) ? { days: Number(search.days) } : {}),
+    ...(typeof search.behavior === "string" ? { behavior: search.behavior } : {}),
     area: typeof search.area === "string" ? search.area : "home",
     view: typeof search.view === "string" && search.view.trim() ? search.view : undefined,
     id: typeof search.id === "string" && search.id.trim() ? search.id : undefined,
