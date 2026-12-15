@@ -9,6 +9,7 @@ import type { Landscape } from "./landscape";
 const db = supabase as any;
 export type CanonicalProfile = {
   callId: string;
+  reviewState?: "complete" | "partial" | "processing" | "failed" | "unmeasured";
   runId: string | null;
   rows: Landscape[];
   status: string | null;

@@ -82,9 +82,10 @@ export function LiveCalls() {
     getNextPageParam: (p) => p.nextOffset ?? undefined,
     refetchInterval: (state) =>
       state.state.data?.pages.some((p) =>
-        p.calls.some(
-          (x) => coachingProcessingState(x.coaching_stage, x.coaching_updated_at).processing,
-        ),
+        p.calls.some((x) => {
+          const progress = coachingProcessingState(x.coaching_stage, x.coaching_updated_at);
+          return progress.processing && !progress.unconfirmed;
+        }),
       )
         ? 10000
         : false,
@@ -102,12 +103,8 @@ export function LiveCalls() {
       behavior,
     }),
   );
-  const inProgress =
-    current &&
-    coachingProcessingState(current.coaching_stage, current.coaching_updated_at).processing;
-  const moments = inProgress
-    ? []
-    : prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
+  const inProgress = current && profile(current.id)?.reviewState === "processing";
+  const moments = prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
   const outcomes = [...new Set([outcome, ...rows.map((x) => x.disposition ?? "")].filter(Boolean))];
   useEffect(() => {
     setChecked([]);
@@ -260,10 +257,7 @@ export function LiveCalls() {
                   </thead>
                   <tbody>
                     {rows.map((x) => {
-                      const status = coachingProcessingState(
-                        x.coaching_stage,
-                        x.coaching_updated_at,
-                      );
+                      const reviewState = profile(x.id)?.reviewState;
                       const samples = profile(x.id)?.rows.filter(
                         (r) =>
                           r.behavior !== "premature" &&
@@ -273,22 +267,16 @@ export function LiveCalls() {
                       const lead =
                         samples?.find((r) => r.current.observed < r.current.eligible) ??
                         samples?.[0];
-                      const pending =
-                        status.processing ||
-                        ["queued", "processing"].includes(profile(x.id)?.status ?? "");
-                      const failed =
-                        ["failed", "analysis_failed"].includes(x.coaching_stage ?? "") ||
-                        profile(x.id)?.status === "failed";
-                      const state = failed
-                        ? "Failed"
-                        : pending
-                          ? "Processing"
-                          : lead
-                            ? lead.current.observed < lead.current.eligible
-                              ? "Missed"
-                              : "Done"
-                            : queue === "No chance"
-                              ? "No chance"
+                      const state = lead
+                        ? lead.current.observed < lead.current.eligible
+                          ? "Missed"
+                          : "Done"
+                        : reviewState === "complete"
+                          ? "No chance"
+                          : reviewState === "failed"
+                            ? "Failed"
+                            : reviewState === "processing"
+                              ? "Processing"
                               : "Not enough evidence";
                       return (
                         <tr
@@ -319,7 +307,7 @@ export function LiveCalls() {
                           <td data-label="Length">{formatDuration(x.duration)}</td>
                           <td data-label="Outcome">{callOutcome(x)}</td>
                           <td data-label="Key finding">
-                            {lead && !pending && !failed
+                            {lead
                               ? behaviorLabels[lead.behavior] + " · " + counts(lead.current)
                               : "—"}
                           </td>
@@ -347,6 +335,14 @@ export function LiveCalls() {
                   {formatDuration(current.duration)}
                 </p>
                 <p>{callOutcome(current)}</p>
+                <div className="b2-actions">
+                  <Action primary onClick={() => go("call", undefined, current.id)}>
+                    Open call review
+                  </Action>
+                  <Go area="call" view="transcript" id={current.id}>
+                    Read transcript
+                  </Go>
+                </div>
                 <Section title="Why review this call?">
                   <QueryState
                     pending={sources.isPending}
@@ -375,21 +371,13 @@ export function LiveCalls() {
                       <p>
                         {inProgress
                           ? "Analysis is in progress"
-                          : queue === "No chance"
+                          : profile(current.id)?.reviewState === "complete"
                             ? "This behavior didn’t come up."
                             : "No verified finding available yet."}
                       </p>
                     )}
                   </QueryState>
                 </Section>
-                <div className="b2-actions">
-                  <Action primary onClick={() => go("call", undefined, current.id)}>
-                    Open call review
-                  </Action>
-                  <Go area="call" view="transcript" id={current.id}>
-                    Read transcript
-                  </Go>
-                </div>
               </aside>
             )}
           </div>
@@ -494,9 +482,10 @@ export function LiveCallReview() {
         c.manager ? undefined : (c.representativeId ?? undefined),
       ),
       refetchInterval: (state) =>
-        ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-          state.state.data?.coaching_stage ?? "",
-        )
+        !coachingProcessingState(
+          state.state.data?.coaching_stage,
+          state.state.data?.coaching_updated_at,
+        ).canRetry
           ? 10000
           : false,
     });
@@ -509,7 +498,16 @@ export function LiveCallReview() {
       : "summary";
   const setTab = (next: DetailTab) =>
     go("call", next === "summary" ? undefined : next, location.id);
-  const call = q.data;
+  const currentProfile = useQuery(
+    canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
+  );
+  const reviewState = currentProfile.data?.[0]?.reviewState;
+  const hasReview = reviewState === "complete" || reviewState === "partial";
+  // A separate summary job may have failed. Its status does not describe this review.
+  const call =
+    q.data && (hasReview || currentProfile.isPending || sourceView?.startsWith("canonical:"))
+      ? { ...q.data, coaching_stage: null, coaching_error: null }
+      : q.data;
   const source = /^source:([^:]+):(\d+)$/.exec(sourceView ?? "");
   const canonicalSource = /^canonical:([^:]+):(\d+)$/.exec(sourceView ?? "");
   const canonicalRetained = useQuery(
@@ -563,7 +561,9 @@ export function LiveCallReview() {
                       The requested source turn is unavailable. No replacement turn was selected.
                     </Notice>
                   )}
-                  <p className="b2-meta">This transcript matches the selected exchange.</p>
+                  {canonicalTurn && (
+                    <p className="b2-meta">This transcript matches the selected exchange.</p>
+                  )}
                 </QueryState>
               </Section>
             ) : null}

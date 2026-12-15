@@ -2636,7 +2636,8 @@
   .b2-ask-composer .b2-button {
     padding-inline: 14px;
   }
-  .b2-landscape {
+  /* Only demo Home renders a separate mobile rates list. People reflows the table. */
+  .b2-root:not(.b2-live) .b2-landscape {
     display: none;
   }
   .b2-mobile-rates {
@@ -3171,6 +3172,8 @@
   .b2-library .b2-audit-panel {
     position: sticky;
     top: 0;
+    max-height: max(250px, calc(100dvh - 240px));
+    overflow-y: auto;
   }
   .b2-live .b2-toolbar :is(input, select) {
     max-width: 100%;
@@ -3188,6 +3191,7 @@
   }
   .b2-library .b2-audit-panel {
     position: static;
+    max-height: none;
   }
   .b2-library .b2-audit-panel .b2-section > div:nth-of-type(n + 2) {
     display: none;
