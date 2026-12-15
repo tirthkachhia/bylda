@@ -90,6 +90,18 @@ vi.mock("@tanstack/react-query", async () => {
     const key = opts.queryKey[0];
     let data: unknown = [];
     if (key === "coaching-call") data = call;
+    if (key === "canonical-call-profiles")
+      data = [
+        {
+          callId: call.id,
+          reviewState: call.coaching_stage === "analyzing" ? "processing" : "partial",
+          status: "completed",
+          rows:
+            call.coaching_stage === "analyzing"
+              ? []
+              : [{ behavior: "clarification", current: measurement }],
+        },
+      ];
     if (key === "canonical-explorer")
       data = {
         totalCalls: 20,
@@ -198,7 +210,8 @@ vi.mock("@tanstack/react-query", async () => {
                   ? [
                       {
                         items:
-                          scope?.repId === "rep" || (scope && "callIds" in scope)
+                          call.coaching_stage !== "analyzing" &&
+                          (scope?.repId === "rep" || (scope && "callIds" in scope))
                             ? [
                                 {
                                   id: "canonical-event",
@@ -354,9 +367,26 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.textContent).not.toContain("Fingerprints");
     expect(host.textContent).toContain("Compare (0/2)");
   });
+  it.each(["analysis_failed", "transcribed"])(
+    "keeps verified findings when an older summary is %s",
+    (stage) => {
+      call.coaching_stage = stage;
+      render("calls");
+      expect(host.querySelector("tbody")?.textContent).toContain(
+        "Clarifies before answering · 2 of 4",
+      );
+      expect(host.querySelector("tbody")?.textContent).toContain("Missed");
+      expect(host.querySelector("aside")?.textContent).toContain("Answer came first.");
+      render("call", true, undefined, call.id);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.textContent).not.toContain("Call analysis is being prepared");
+    },
+  );
   it("opens the exact reviewed source in the call inspector", () => {
     render("calls");
-    act(() => host.querySelector<HTMLButtonElement>(".b2-library aside .b2-link")!.click());
+    act(() =>
+      host.querySelector<HTMLButtonElement>(".b2-library aside .b2-section .b2-link")!.click(),
+    );
     expect(state.go).toHaveBeenCalledWith("call", "canonical:canonical-run:7", call.id);
   });
   it("opens the selected representative metric and routes each inspector action", async () => {
