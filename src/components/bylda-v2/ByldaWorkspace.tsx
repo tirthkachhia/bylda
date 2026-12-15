@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Search, Bell } from "lucide-react";
+
 import { DockIcon } from "./DockIcon";
 import { WorkspaceScopeControls } from "./live/WorkspaceScopeControls";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
@@ -63,6 +63,7 @@ export function ByldaWorkspace({
     ? [
         ["home", "Home"],
         ["calls", "Calls"],
+        ["intelligence", "Intelligence"],
         ["development", "Coaching"],
         ["reports", "Reports"],
       ]
@@ -226,7 +227,7 @@ export function ByldaWorkspace({
           : area === "report"
             ? "reports"
             : live && ["people", "prospects", "knowledge", "intelligence"].includes(area)
-              ? "home"
+              ? "intelligence"
               : !live && ["people", "prospects", "knowledge", "development"].includes(area)
                 ? "intelligence"
                 : primaryDestinations.some(([key]) => key === area)
@@ -347,6 +348,20 @@ export function ByldaWorkspace({
                       : (workspaceName ?? "Workspace")}
                   </span>
                   <span className="b2-spacer" />
+                  {live && area === "home" && (
+                    <div className="b2-header-links">
+                      <Go area="development">Coaching</Go>
+                      <Go area="reports">Reports</Go>
+                    </div>
+                  )}
+                  {live && area === "reports" && (
+                    <button
+                      className="b2-link b2-header-links"
+                      onClick={() => go("reports", "settings")}
+                    >
+                      Report settings <span aria-hidden="true">›</span>
+                    </button>
+                  )}
                   {service.mode === "live" &&
                     ["home", "intelligence", "prospects"].includes(area) && (
                       <WorkspaceScopeControls />
@@ -356,7 +371,7 @@ export function ByldaWorkspace({
                     aria-label="Notifications"
                     onClick={() => setNotifications(true)}
                   >
-                    <Bell size={15} strokeWidth={1.3} aria-hidden="true" />
+                    <img src="/figma/master-bell.svg" alt="" />
                   </button>
                   <button
                     className="b2-avatar"
@@ -432,7 +447,7 @@ export function ByldaWorkspace({
                         {key === "development" ? (
                           <img src="/figma/nav-coaching.svg" width="17" height="17" alt="" />
                         ) : (
-                          <DockIcon destination={key} />
+                          <DockIcon destination={key} selected={key === active} />
                         )}
                       </span>
                       <span>{label}</span>
@@ -448,7 +463,7 @@ export function ByldaWorkspace({
                 onClick={() => setAskOpen((v) => !v)}
               >
                 <span className="b2-ask-label">
-                  <Search size={14} strokeWidth={1.3} aria-hidden="true" />
+                  <img src="/figma/master-search.svg" alt="" />
                   Search or Ask Bylda…
                 </span>
                 <kbd>⌘ K</kbd>

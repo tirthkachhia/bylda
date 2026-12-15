@@ -4,8 +4,9 @@ import { useWorkspace } from "../context";
 import { Action, Go, Notice, Section } from "../primitives";
 import { Position, BehaviorIcon } from "../visualizations";
 import { behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
-import { core } from "@/lib/bylda-v2/coaching";
+import { core, guidance, adequate } from "@/lib/bylda-v2/coaching";
 import { landscapeFingerprint, landscapeQuery } from "@/lib/bylda-v2/landscape";
+import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { repsQuery } from "@/lib/queries";
 import { QueryState } from "./QueryState";
 import { HomeBehaviorInspector } from "./HomeBehaviorInspector";
@@ -28,100 +29,153 @@ export function TeamLandscape({ days: period }: { days?: number }) {
     queries: people.map((p) => landscapeQuery(c.organizationId, p.id, days)),
   });
   const team = useQuery(landscapeQuery(c.organizationId, null, days));
+  const summary = useQuery(
+    canonicalExplorerQuery(c.organizationId, { days, repId: sourceFilter?.repId }),
+  );
+  const eligible = (summary.data?.rows ?? []).filter((row) =>
+    core.some((key) => key === row.behavior),
+  );
+  const teamFocus = eligible
+    .filter((row) => adequate(row.current) && row.current.observed < row.current.eligible)
+    .sort(
+      (a, b) => a.current.observed / a.current.eligible - b.current.observed / b.current.eligible,
+    )[0];
+  const focusFor = (repId: string) => {
+    const chances = eligible.flatMap((row) =>
+      row.spread
+        .filter((rep) => rep.rep_id === repId && rep.eligible >= 15 && rep.calls >= 3)
+        .map((rep) => ({ ...rep, behavior: row.behavior })),
+    );
+    const focus = chances
+      .filter((rep) => rep.observed < rep.eligible)
+      .sort((a, b) => a.observed / a.eligible - b.observed / b.eligible)[0];
+    return focus
+      ? behaviorLabels[focus.behavior]
+      : chances.length
+        ? "Keep practicing"
+        : "Gather more calls";
+  };
   const selectedIndex = people.findIndex((person) => person.id === selected?.repId);
   return (
-    <Section
-      title="By rep"
-      meta="Done out of total chances"
-      action={<Go area="intelligence">All behaviors</Go>}
-    >
-      <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
-        <div className="b2-table-scroll b2-landscape">
-          <table>
-            <thead>
-              <tr>
-                <th>Representative</th>
-                {core.map((key) => (
-                  <th key={key}>
-                    <BehaviorIcon behavior={key} />
-                    {behaviorLabels[key]}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((p, i) => (
-                <tr key={p.id}>
-                  <th>
-                    <button
-                      className="b2-text-button"
-                      onClick={() => go("people", "dossier", p.id, { repId: p.id })}
-                    >
-                      {p.name}
-                    </button>
-                  </th>
+    <>
+      <div className="b2-people-brief">
+        <div>
+          <span className="b2-meta">COACHING BRIEF · LAST {days} DAYS</span>
+          <h2>
+            {teamFocus
+              ? behaviorLabels[teamFocus.behavior]
+              : summary.isPending
+                ? "Checking calls…"
+                : "Review the evidence before choosing a focus"}
+          </h2>
+          {teamFocus && <p>{guidance[teamFocus.behavior as keyof typeof guidance].action}</p>}
+        </div>
+        <div>
+          <h3>Check the sample size</h3>
+          <p>Each focus needs 15 chances across 3 calls. Select a count to inspect the exchange.</p>
+        </div>
+      </div>
+      <Section
+        title="By rep"
+        meta="Done out of total chances"
+        action={<Go area="intelligence">All behaviors</Go>}
+      >
+        <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
+          <div className="b2-table-scroll b2-landscape">
+            <table>
+              <thead>
+                <tr>
+                  <th>Representative</th>
+                  <th>Development focus</th>
                   {core.map((key) => (
-                    <td key={key} data-label={behaviorLabels[key]}>
-                      <button
-                        className="b2-cell-button"
-                        aria-label={`${p.name}, ${behaviorLabels[key]}`}
-                        aria-haspopup="dialog"
-                        aria-expanded={selected?.repId === p.id && selected.behavior === key}
-                        disabled={samples[i]?.isPending}
-                        onClick={(event) =>
-                          setSelected({
-                            repId: p.id,
-                            behavior: key,
-                            trigger: event.currentTarget,
-                          })
-                        }
-                      >
-                        <Position
-                          value={landscapeFingerprint(samples[i]?.data)[key]}
-                          color={key}
-                          comparison={(() => {
-                            const current = landscapeFingerprint(team.data)[key];
-                            return current ? current.observed / current.eligible : undefined;
-                          })()}
-                        />
-                      </button>
-                    </td>
+                    <th key={key} data-behavior={key}>
+                      <BehaviorIcon behavior={key} />
+                      {behaviorLabels[key]}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!people.length && <Notice>No representatives are linked to this workspace yet.</Notice>}
-        {samples.some((q) => q.isError) && (
-          <Notice>
-            Some behavior measurements could not load.{" "}
-            <Action
-              onClick={() =>
-                samples.forEach((q) => {
-                  if (q.isError) void q.refetch();
-                })
-              }
-            >
-              Retry measurements
-            </Action>
-          </Notice>
+              </thead>
+              <tbody>
+                {people.map((p, i) => (
+                  <tr key={p.id}>
+                    <th>
+                      <button
+                        className="b2-text-button"
+                        onClick={() => go("people", "dossier", p.id, { repId: p.id })}
+                      >
+                        {p.name}
+                      </button>
+                    </th>
+                    <td data-label="Development focus">
+                      {summary.isPending
+                        ? "Checking…"
+                        : summary.error
+                          ? "Unavailable"
+                          : focusFor(p.id)}
+                    </td>
+                    {core.map((key) => (
+                      <td key={key} data-label={behaviorLabels[key]}>
+                        <button
+                          className="b2-cell-button"
+                          aria-label={`${p.name}, ${behaviorLabels[key]}`}
+                          aria-haspopup="dialog"
+                          aria-expanded={selected?.repId === p.id && selected.behavior === key}
+                          disabled={samples[i]?.isPending}
+                          onClick={(event) =>
+                            setSelected({
+                              repId: p.id,
+                              behavior: key,
+                              trigger: event.currentTarget,
+                            })
+                          }
+                        >
+                          <Position
+                            value={landscapeFingerprint(samples[i]?.data)[key]}
+                            color={key}
+                            comparison={(() => {
+                              const current = landscapeFingerprint(team.data)[key];
+                              return current ? current.observed / current.eligible : undefined;
+                            })()}
+                          />
+                        </button>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!people.length && <Notice>No representatives are linked to this workspace yet.</Notice>}
+          {samples.some((q) => q.isError) && (
+            <Notice>
+              Some behavior measurements could not load.{" "}
+              <Action
+                onClick={() =>
+                  samples.forEach((q) => {
+                    if (q.isError) void q.refetch();
+                  })
+                }
+              >
+                Retry measurements
+              </Action>
+            </Notice>
+          )}
+          {visible < matchingPeople.length && (
+            <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
+          )}
+          <p className="b2-meta">The dot shows the rep’s rate. The tick shows the team’s rate.</p>
+        </QueryState>
+        {selected && selectedIndex >= 0 && (
+          <HomeBehaviorInspector
+            rep={people[selectedIndex]}
+            behavior={selected.behavior}
+            sample={samples[selectedIndex]?.data?.find((row) => row.behavior === selected.behavior)}
+            team={team.data?.find((row) => row.behavior === selected.behavior)}
+            trigger={selected.trigger}
+            onClose={() => setSelected(null)}
+          />
         )}
-        {visible < matchingPeople.length && (
-          <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
-        )}
-        <p className="b2-meta">The dot shows the rep’s rate. The tick shows the team’s rate.</p>
-      </QueryState>
-      {selected && selectedIndex >= 0 && (
-        <HomeBehaviorInspector
-          rep={people[selectedIndex]}
-          behavior={selected.behavior}
-          sample={samples[selectedIndex]?.data?.find((row) => row.behavior === selected.behavior)}
-          team={team.data?.find((row) => row.behavior === selected.behavior)}
-          trigger={selected.trigger}
-          onClose={() => setSelected(null)}
-        />
-      )}
-    </Section>
+      </Section>
+    </>
   );
 }

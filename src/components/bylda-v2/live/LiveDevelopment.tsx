@@ -43,16 +43,26 @@ export function LiveDevelopment() {
   });
   return (
     <>
-      <h1>Coaching</h1>
-      <Tabs
-        items={
-          c.manager
-            ? ["Focus areas", "Assignments", "Monitors", "Methodology"]
-            : ["Focus areas", "Assignments", "Monitors"]
-        }
-        value={tab}
-        onChange={(v) => go("development", v === "Focus areas" ? "focus" : v.toLowerCase())}
-      />
+      <h1 className="sr-only">Coaching</h1>
+      <div className="b2-focus-toolbar">
+        <Tabs
+          items={
+            c.manager
+              ? ["Focus areas", "Assignments", "Monitors", "Methodology"]
+              : ["Focus areas", "Assignments", "Monitors"]
+          }
+          value={tab}
+          onChange={(v) => go("development", v === "Focus areas" ? "focus" : v.toLowerCase())}
+        />
+        {tab === "Focus areas" && (
+          <div className="b2-toolbar">
+            <Action primary onClick={() => setCreating(true)}>
+              New focus
+            </Action>
+            <Action onClick={() => void q.refetch()}>Refresh measurements</Action>
+          </div>
+        )}
+      </div>
       {tab === "Assignments" ? (
         <>
           <Notice>
@@ -66,12 +76,6 @@ export function LiveDevelopment() {
         <BehaviorDefinitions />
       ) : (
         <>
-          <div className="b2-toolbar">
-            <Action primary onClick={() => setCreating(true)}>
-              New focus
-            </Action>
-            <Action onClick={() => void q.refetch()}>Refresh measurements</Action>
-          </div>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!q.data?.pages.flat().length ? (
               <Empty
@@ -81,7 +85,7 @@ export function LiveDevelopment() {
                 Pick a behavior on Home or open a call to plan coaching.
               </Empty>
             ) : (
-              q.data.pages.flat().map((o) => <ObjectiveCard key={o.id} objective={o} />)
+              <ObjectiveList objectives={q.data.pages.flat()} />
             )}
             {q.hasNextPage && (
               <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -325,6 +329,58 @@ function ObjectivePlanner({
   );
 }
 
+function ObjectiveList({ objectives }: { objectives: LiveObjective[] }) {
+  const { service } = useWorkspace();
+  const reps = useQuery(repsQuery(service.context!.organizationId));
+  const [selected, setSelected] = useState<string>();
+  const current = objectives.find((item) => item.id === selected) ?? objectives[0];
+  return (
+    <>
+      <div className="b2-table-scroll b2-objectives">
+        <table aria-label="Coaching focus areas">
+          <thead>
+            <tr>
+              <th>Representative</th>
+              <th>Objective</th>
+              <th>Progress</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {objectives.map((o) => (
+              <tr key={o.id} data-selected={current === o} onClick={() => setSelected(o.id)}>
+                <td>
+                  {o.scope === "personal_projection"
+                    ? "You"
+                    : reps.data
+                        ?.filter((r) => o.participantIds.includes(r.id))
+                        .map((r) => r.name)
+                        .join(", ") || "Team"}
+                </td>
+                <td>
+                  <button onClick={() => setSelected(o.id)} aria-pressed={current === o}>
+                    {o.title}
+                  </button>
+                </td>
+                <td className="b2-count">
+                  {o.followUp?.eligible ?? 0} of {o.targetEligible} chances
+                </td>
+                <td>
+                  {o.status === "observing"
+                    ? "Running"
+                    : o.status === "assigned"
+                      ? "Assigned"
+                      : o.status.charAt(0).toUpperCase() + o.status.slice(1).replaceAll("_", " ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {current && <ObjectiveCard key={current.id} objective={current} />}
+    </>
+  );
+}
 const transitions: Record<string, string[]> = {
   draft: ["assigned"],
   accepted: ["observing"],

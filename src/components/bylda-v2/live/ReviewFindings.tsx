@@ -19,7 +19,7 @@ import { core, coachingFor, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import type { CoachingCall } from "@/lib/coaching/calls";
 
 export function ReviewFindings({ call }: { call: CoachingCall }) {
-  const { service, location } = useWorkspace(),
+  const { service, location, go } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
   const profile = useQuery(canonicalProfilesQuery(c.organizationId, [call.id]));
@@ -37,6 +37,16 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
   const ordered = [...new Set([first, primary, win, ...list])].filter(
     (x): x is CanonicalObservation => !!x,
   );
+  // Positions come from the same verified transcript turns as the cards.
+  // Keep one link per time slot so close or repeated events remain individually reachable in the cards.
+  const timed = ordered.flatMap((item) => {
+    const t = item.evidence.rep[0];
+    return t?.start_s != null && t.start_s >= 0 ? [{ item, at: t.start_s, turn: t.turn_id }] : [];
+  });
+  const end = Math.max(call.duration ?? 0, ...timed.map((t) => t.at));
+  const markers = timed
+    .filter((t, i) => timed.slice(0, i).every((other) => Math.abs(other.at - t.at) > end * 0.19))
+    .sort((a, b) => a.at - b.at);
   const [limit, setLimit] = useState(3),
     [message, setMessage] = useState("");
   const retry = async () => {
@@ -66,6 +76,26 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
           )}
           {message}
         </Notice>
+      )}
+      {markers.length > 1 && end > 0 && (
+        <section className="b2-exchange-strip" aria-label="Key moments">
+          <span className="b2-meta">
+            {call.duration && call.duration >= end ? "Key moments" : "Timed findings"}
+          </span>
+          <div className="b2-exchange-line">
+            {markers.map(({ item, at, turn }) => (
+              <button
+                key={item.id}
+                data-behavior={item.behavior_key}
+                style={{ left: (100 * at) / end + "%" }}
+                onClick={() => go("call", "canonical:" + item.run_id + ":" + turn, call.id)}
+              >
+                <span>{behaviorLabels[item.behavior_key]}</span>
+                <time>{time(at)}</time>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
       {ordered.slice(0, limit).map((item) => (
         <Finding key={item.id} item={item} primary={item === primary} />
@@ -133,8 +163,10 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
       <div className="b2-coach-grid">
         <div>
           <h3>What happened</h3>
-          <p>{info.question}</p>
-          <p>{clean(item.explanation)}</p>
+          <ul className="b2-finding-summary">
+            <li>{item.observed ? info.win : info.question}</li>
+            <li>{clean(item.explanation)}</li>
+          </ul>
           {info.turns.map((t) => (
             <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>
               <Go area="call" id={item.call_id} view={source(t.turn_id)}>
@@ -152,9 +184,8 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
         </div>
         <aside className="b2-audit-panel">
           <h3>Why it may matter</h3>
-          <p>
-            {info.why} {info.alternative}
-          </p>
+          <p>{info.why}</p>
+          {!item.observed && <p className="b2-secondary">{info.alternative}</p>}
           <h3>{primary ? "Try next" : "Practice option"}</h3>
           <p>{info.action}</p>
           <h3>How we’ll check</h3>
