@@ -3881,3 +3881,74 @@
     display: none;
   }
 }
+
+.b2-live .b2-people-brief {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: end;
+  gap: 22px;
+  padding-bottom: 10px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--b2-line);
+}
+.b2-live .b2-people-brief h2 {
+  font-size: 18px;
+  line-height: 25px;
+  margin: 5px 0;
+}
+.b2-live .b2-people-brief h3 {
+  font:
+    500 13px/19px Inter,
+    sans-serif;
+  color: #884c00;
+}
+.b2-people-brief p {
+  font:
+    400 12px/18px Inter,
+    sans-serif;
+  color: var(--b2-secondary);
+}
+.b2-live .b2-landscape thead th[data-behavior] {
+  color: var(--behavior-ink);
+}
+.b2-live .b2-landscape .b2-cell-button {
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.b2-live .b2-landscape .b2-cell-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--b2-selected);
+}
+.b2-home-inspector-counts dd {
+  font:
+    400 32px/38px Inter,
+    sans-serif;
+}
+.b2-modal .b2-compare-measure {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--b2-line);
+  font-size: 12px;
+  text-align: left;
+}
+.b2-modal .b2-compare-measure strong {
+  margin-left: auto;
+  font:
+    500 12px/18px "Geist Mono",
+    monospace;
+}
+.b2-modal .b2-compare-measure:hover {
+  background: var(--b2-selected);
+}
+@media (max-width: 850px) {
+  .b2-live .b2-people-brief {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .b2-live .b2-landscape td[data-label="Development focus"] {
+    grid-column: 1/-1;
+  }
+}

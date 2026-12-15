@@ -28,7 +28,13 @@ export function LiveBehavioral() {
     </>
   );
 }
-export function BehaviorTable({ repId }: { repId?: string | null }) {
+export function BehaviorTable({
+  repId,
+  compact = false,
+}: {
+  repId?: string | null;
+  compact?: boolean;
+}) {
   const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!;
   const q = useQuery(
@@ -44,6 +50,23 @@ export function BehaviorTable({ repId }: { repId?: string | null }) {
   const hasChange = rows.some(comparable);
   const days = sourceFilter?.days ?? 60;
   const example = selected?.examples[0];
+  if (compact)
+    return (
+      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        {rows.map((row) => (
+          <button
+            className="b2-compare-measure"
+            key={row.behavior}
+            disabled={!row.current.eligible}
+            onClick={() => openCalls(row.behavior)}
+          >
+            <BehaviorIcon behavior={row.behavior} />
+            <span>{behaviorLabels[row.behavior]}</span>
+            <strong>{counts(row.current)}</strong>
+          </button>
+        ))}
+      </QueryState>
+    );
   return (
     <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
       <div className="b2-explorer">

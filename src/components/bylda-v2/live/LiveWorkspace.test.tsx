@@ -419,11 +419,17 @@ describe("PR #11 layout with the live backend", () => {
     act(() =>
       actions.find((button) => button.textContent?.startsWith("Open source exchange"))?.click(),
     );
-    expect(state.go).toHaveBeenLastCalledWith("call", "canonical:canonical-run:7", call.id);
+    expect(state.go).toHaveBeenLastCalledWith("call", "canonical:canonical-run:7", call.id, {
+      repId: "rep",
+      behavior: "clarification",
+    });
     act(() => actions.find((button) => button.textContent?.startsWith("Open Sam Live"))?.click());
-    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep");
+    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep", { repId: "rep" });
     act(() => actions.find((button) => button.textContent === "Share with Sam Live")?.click());
-    expect(state.go).toHaveBeenLastCalledWith("call", "share:canonical:canonical-run:7", call.id);
+    expect(state.go).toHaveBeenLastCalledWith("call", "share:canonical:canonical-run:7", call.id, {
+      repId: "rep",
+      behavior: "clarification",
+    });
     act(() => actions.find((button) => button.textContent === "Set coaching focus")?.click());
     expect(state.go).toHaveBeenLastCalledWith("development", "create:clarification", "rep");
     act(() =>

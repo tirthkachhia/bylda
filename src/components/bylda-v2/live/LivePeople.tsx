@@ -123,7 +123,7 @@ export function LivePeople() {
               rep && (
                 <div key={rep.id}>
                   <h2>{rep.name}</h2>
-                  <BehaviorTable repId={rep.id} />
+                  <BehaviorTable compact repId={rep.id} />
                 </div>
               ),
           )}

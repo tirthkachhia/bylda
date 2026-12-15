@@ -11,9 +11,10 @@ import { Content } from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { canonicalObservationsQuery } from "@/lib/bylda-v2/canonical";
 import type { Landscape } from "@/lib/bylda-v2/landscape";
+import { coachingFor } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels, behaviorPractice, type BehaviorKey } from "@/lib/bylda-v2/types";
 import { useWorkspace } from "../context";
-import { Go } from "../primitives";
+
 import { BehaviorIcon } from "../visualizations";
 import { QueryState } from "./QueryState";
 
@@ -48,6 +49,7 @@ export function HomeBehaviorInspector({
     sampleEvents.has(item.id),
   );
   const example = examples.find((item) => !item.observed) ?? examples[0];
+  const coaching = example ? coachingFor(example) : null;
   const label = behaviorLabels[behavior];
   const count = (row?: Landscape) =>
     row?.current.eligible ? `${row.current.observed} of ${row.current.eligible}` : "—";
@@ -106,9 +108,12 @@ export function HomeBehaviorInspector({
                 <div>
                   <h3>Example exchange</h3>
                   <p>{example.opportunity}</p>
-                  <Go area="call" view={view} id={example.call_id}>
-                    Open source exchange
-                  </Go>
+                  <button
+                    className="b2-link"
+                    onClick={() => go("call", view, example.call_id, { repId: rep.id, behavior })}
+                  >
+                    Open source exchange <span aria-hidden="true">›</span>
+                  </button>
                 </div>
               )}
             </QueryState>
@@ -121,17 +126,23 @@ export function HomeBehaviorInspector({
           )}
           <div>
             <h3>Action and measurement</h3>
-            <p>{behaviorPractice[behavior]}</p>
+            <p>{coaching?.action ?? behaviorPractice[behavior]}</p>
+            {coaching && <p>{coaching.check}</p>}
           </div>
-          <Go area="people" view="dossier" id={rep.id}>
-            Open {rep.name}’s dossier
-          </Go>
+          <button
+            className="b2-link"
+            onClick={() => go("people", "dossier", rep.id, { repId: rep.id })}
+          >
+            Open {rep.name}’s dossier <span aria-hidden="true">›</span>
+          </button>
           <div className="b2-actions">
             {example && (
               <button
                 type="button"
                 className="b2-button"
-                onClick={() => go("call", `share:${view}`, example.call_id)}
+                onClick={() =>
+                  go("call", `share:${view}`, example.call_id, { repId: rep.id, behavior })
+                }
               >
                 Share with {rep.name}
               </button>
