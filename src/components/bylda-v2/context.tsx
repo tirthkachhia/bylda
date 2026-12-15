@@ -23,6 +23,8 @@ export type LocationState = {
   node?: string;
   q?: string;
   repId?: string;
+  days?: number;
+  behavior?: string;
 };
 export type CallViewMemory = {
   q: string;
@@ -47,7 +49,12 @@ export type WorkspaceContextValue = {
   role: Role;
   service: FrontendService;
   location: LocationState;
-  go: (area: Destination, view?: string, id?: string) => void;
+  go: (
+    area: Destination,
+    view?: string,
+    id?: string,
+    scope?: Pick<LocationState, "repId" | "behavior" | "days">,
+  ) => void;
   notify: (message: string) => void;
   reload: () => void;
   setData: (data: WorkspaceData) => void;

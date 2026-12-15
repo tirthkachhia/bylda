@@ -1,7 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-
-// Legacy presentation removed from the Figma MVP; retained URLs resolve safely.
-export const Route = createFileRoute("/app/crm/companies")({
+// Older bookmarks outside the supported workspace share a single redirect.
+export const Route = createFileRoute("/app/$")({
   beforeLoad: () => {
     throw redirect({ to: "/app", replace: true });
   },

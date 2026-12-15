@@ -24,7 +24,7 @@ it("renders a five-axis polygon with exact counts and the real comparison sample
   ).toHaveLength(5);
   expect(host.querySelector('[data-comparison="true"]')).not.toBeNull();
   expect(host.querySelector("svg")?.getAttribute("aria-label")).toContain(
-    "Objection clarification: 5/10",
+    "Clarifies before answering: 5/10",
   );
 });
 it("places measured zero at the origin while keeping an unavailable axis open", () => {

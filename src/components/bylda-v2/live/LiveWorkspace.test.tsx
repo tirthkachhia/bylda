@@ -40,7 +40,7 @@ const call: CoachingCall = {
 const measurement = {
   observed: 2,
   eligible: 4,
-  calls: 2,
+  calls: 3,
   rateAvailable: false,
   eventIds: ["canonical-event"],
   contextKeys: [],
@@ -89,6 +89,7 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "coaching-call") data = call;
     if (key === "canonical-explorer")
       data = {
         totalCalls: 20,
@@ -102,7 +103,8 @@ vi.mock("@tanstack/react-query", async () => {
             current: {
               ...measurement,
               observed: behavior === "listening" ? 0 : 5,
-              eligible: behavior === "next-step" ? 0 : 10,
+              sampleAdequate: behavior !== "next-step",
+              eligible: behavior === "next-step" ? 0 : 20,
               rateAvailable: behavior !== "next-step",
             },
             previous: measurement,
@@ -165,7 +167,7 @@ vi.mock("@tanstack/react-query", async () => {
           label: "Clarification",
           definitionId: "definition",
           definitionVersion: 1,
-          current: measurement,
+          current: { ...measurement, rateAvailable: true },
           previous: measurement,
           comparable: false,
           limitation: "Insufficient sample",
@@ -196,10 +198,24 @@ vi.mock("@tanstack/react-query", async () => {
                   ? [
                       {
                         items:
-                          scope?.repId === "rep" && scope.behavior === "clarification"
+                          scope?.repId === "rep" || (scope && "callIds" in scope)
                             ? [
                                 {
                                   id: "canonical-event",
+                                  behavior_key: "clarification",
+                                  explanation: "Answer came first.",
+                                  evidence: {
+                                    context: [],
+                                    rep: [
+                                      {
+                                        turn_id: 7,
+                                        text: "Here is the offer.",
+                                        speaker: "rep",
+                                        start_s: 5,
+                                      },
+                                    ],
+                                    buyer: [],
+                                  },
                                   run_id: "canonical-run",
                                   anchor: 7,
                                   call_id: call.id,
@@ -282,79 +298,80 @@ function render(area: Destination, manager = true, view?: string, id?: string) {
   );
 }
 describe("PR #11 layout with the live backend", () => {
-  it("opens real Intelligence destinations from the directory and respects workspace roles", () => {
-    render("intelligence", true, "directory");
-    const cards = [...host.querySelectorAll<HTMLButtonElement>(".b2-intelligence-destination")];
-    expect(cards).toHaveLength(4);
-    expect(cards[0].textContent).toContain("12 calls with eligible evidence");
-    act(() => cards[0].click());
-    expect(state.go).toHaveBeenLastCalledWith("intelligence", "behavior");
-    act(() => cards[1].click());
-    expect(state.go).toHaveBeenLastCalledWith("people", undefined);
-    render("intelligence", false, "directory");
-    expect(host.querySelectorAll(".b2-intelligence-destination")).toHaveLength(3);
-    expect(host.textContent).not.toContain("People intelligence");
-  });
-  it("shows all five landscape metrics, real spread and a measured zero without inventing period change", () => {
-    render("intelligence");
-    const table = host.querySelector(".b2-behavioral-table")!;
-    expect(table.querySelectorAll("tbody tr")).toHaveLength(5);
-    expect(table.textContent).toContain("Occurrence");
-    expect(table.textContent).toContain("50.0%");
-    expect(table.textContent).toContain("0.0%");
-    expect(table.textContent).toContain("Not measured");
-    expect(table.querySelector('[aria-label="Sam Live: 0/10"]')).not.toBeNull();
-    expect(host.textContent).toContain("Period change is unavailable");
-    expect(table.textContent).not.toContain("+15pp");
-  });
-  it("renders the fingerprint lens as polygon conversation rows with full matching-cohort metrics", () => {
-    render("calls");
-    const lens = Array.from(host.querySelectorAll("button")).find(
-      (button) => button.textContent === "Fingerprints",
-    )!;
-    act(() => lens.click());
-    expect(host.querySelector(".b2-fingerprint-item > svg.b2-fingerprint-glyph")).not.toBeNull();
-    expect(host.querySelector(".b2-fingerprint-description")?.textContent).toContain(
-      "Live company",
-    );
-    expect(host.textContent).toContain("dashed = matching cohort rate");
-    expect(host.querySelector(".b2-calls-exploration > .b2-inspector")).toBeNull();
-  });
-  it("groups patterns by full source counts and opens the precise canonical source", () => {
-    render("calls");
-    act(() =>
-      Array.from(host.querySelectorAll("button"))
-        .find((button) => button.textContent === "Patterns")!
-        .click(),
-    );
-    expect(host.querySelectorAll(".b2-pattern-group")).toHaveLength(5);
-    expect(host.textContent).toContain("5 observations · 3 conversations");
-    expect(host.textContent).toContain("0/10 eligible · 0.0%");
-    act(() => (host.querySelector(".b2-pattern-conversation") as HTMLButtonElement).click());
+  it("shows one review with transcript evidence, a practice line and a check", () => {
+    render("call", true, undefined, call.id);
+    const card = host.querySelector('[data-finding-id="canonical-event"]')!;
+    expect(card.textContent).toContain("Here is the offer.");
+    expect([...card.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+      "What happened",
+      "Why it may matter",
+      "Try next",
+      "How we’ll check",
+    ]);
+    expect(card.textContent).toContain("next 5 objections");
+    expect(host.textContent).not.toContain("Learning moments");
+    act(() => card.querySelector<HTMLButtonElement>(".b2-speech button")!.click());
     expect(state.go).toHaveBeenCalledWith("call", "canonical:canonical-run:7", call.id);
   });
-  it("renders the designed team overview and keeps insufficient rates unavailable", () => {
+  it("opens the behavior list directly and keeps the drilldown scoped", () => {
+    render("intelligence", true, "directory");
+    const rows = host.querySelectorAll(".b2-review-row");
+    expect(rows).toHaveLength(4);
+    expect(rows[0].textContent).toContain("Checks understanding");
+    expect(rows[0].textContent).toContain("0 of 20");
+    expect(host.textContent).not.toContain("Outcome association");
+    act(() => rows[0].querySelector<HTMLButtonElement>("button")!.click());
+    expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
+      behavior: "listening",
+      repId: undefined,
+    });
+  });
+  it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
-    expect(host.querySelector(".b2-home-intro")).not.toBeNull();
-    expect(host.querySelector(".b2-home-main .b2-landscape")).not.toBeNull();
-    expect(host.querySelector(".b2-home-landscape .b2-home-measurements")).not.toBeNull();
-    expect(host.textContent).toContain("Sam Live");
-    expect(host.textContent).not.toContain("2/4");
-    expect(host.textContent).not.toContain("Discovery is improving");
+    expect(host.querySelector("h1")?.textContent).toContain(
+      "Checks understanding — done in 0 of 20 chances",
+    );
+    expect(host.querySelector(".b2-landscape")).toBeNull();
+    expect(host.textContent).not.toContain("What changed");
+    act(() => host.querySelector<HTMLButtonElement>("h1 button")!.click());
+    expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
+  });
+  it("keeps coaching tabs in the URL", () => {
+    render("development");
+    act(() =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent === "Assignments")!.click(),
+    );
+    expect(state.go).toHaveBeenCalledWith("development", "assignments");
+  });
+  it("sorts all calls before pagination and keeps comparison available", () => {
+    render("calls");
+    expect(state.scopes).toContainEqual([
+      "v2-calls",
+      "org",
+      expect.objectContaining({ review: expect.objectContaining({ order: "Worth reviewing" }) }),
+    ]);
+    expect(host.querySelector(".b2-library-table th")?.textContent).toBe("Prospect");
+    expect(host.textContent).not.toContain("Fingerprints");
+    expect(host.textContent).toContain("Compare (0/2)");
+  });
+  it("opens the exact reviewed source in the call inspector", () => {
+    render("calls");
+    act(() => host.querySelector<HTMLButtonElement>(".b2-library aside .b2-link")!.click());
+    expect(state.go).toHaveBeenCalledWith("call", "canonical:canonical-run:7", call.id);
   });
   it("opens the selected representative metric and routes each inspector action", async () => {
-    render("home");
+    render("people");
     const name = [
       ...host.querySelectorAll<HTMLButtonElement>(".b2-landscape tbody th button"),
     ].find((button) => button.textContent === "Sam Live")!;
     act(() => name.click());
-    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep");
+    expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep", { repId: "rep" });
     const metric = host.querySelector<HTMLButtonElement>(
-      '[aria-label="Sam Live, Objection clarification"]',
+      '[aria-label="Sam Live, Clarifies before answering"]',
     )!;
     act(() => metric.click());
     const inspector = document.querySelector(".b2-home-inspector")!;
-    expect(inspector.textContent).toContain("Sam Live · Objection clarification");
+    expect(inspector.textContent).toContain("Sam Live · Clarifies before answering");
     expect(state.scopes).toContainEqual([
       "canonical-observations",
       "org",
@@ -374,7 +391,7 @@ describe("PR #11 layout with the live backend", () => {
     expect(state.go).toHaveBeenLastCalledWith("people", "dossier", "rep");
     act(() => actions.find((button) => button.textContent === "Share with Sam Live")?.click());
     expect(state.go).toHaveBeenLastCalledWith("call", "share:canonical:canonical-run:7", call.id);
-    act(() => actions.find((button) => button.textContent === "Create experiment")?.click());
+    act(() => actions.find((button) => button.textContent === "Set coaching focus")?.click());
     expect(state.go).toHaveBeenLastCalledWith("development", "create:clarification", "rep");
     act(() =>
       actions
@@ -396,14 +413,14 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);
-    expect(host.querySelector(".b2-personal-home")).not.toBeNull();
+    expect(host.textContent).toContain("My progress");
     expect(host.textContent).toContain("Live company");
     expect(host.textContent).not.toContain("Jordan Richards");
   });
   it("keeps call selection, inspector and server outcome filtering", () => {
     render("calls");
-    expect(host.querySelector(".b2-calls-layout .b2-inspector")?.textContent).toContain(
-      "A saved call finding",
+    expect(host.querySelector(".b2-library .b2-audit-panel")?.textContent).toContain(
+      "Answer came first.",
     );
     const select = host.querySelector<HTMLSelectElement>('[aria-label="Outcome"]')!;
     act(() => {
@@ -412,40 +429,29 @@ describe("PR #11 layout with the live backend", () => {
     });
     expect(state.scopes).toContainEqual([
       "v2-calls",
+      "org",
       expect.objectContaining({ outcome: "follow_up", organizationId: "org" }),
     ]);
   });
-  it("renders both speaker lanes and opens the exact retained turn from the inspector", () => {
-    const insight = call.insight!;
+  it("shows rep-reported outcomes and never promotes the recording filename", () => {
+    const original = { ...call };
     try {
+      call.company = "No company";
+      call.contactName = "CA187263.wav";
       call.insight = {
-        ...insight,
+        ...call.insight!,
         vertical_insights: {
           behavior_analysis: {
-            run_id: "retained-run",
-            coverage: { complete: true },
-            events: [
-              {
-                rep_behavior: "Asked a follow-up question",
-                rep_evidence: [
-                  { turn_id: 4, speaker: "rep", text: "What made you hesitate?", start_s: 8 },
-                ],
-                buyer_evidence: [
-                  { turn_id: 5, speaker: "customer", text: "The timeline.", start_s: 10 },
-                ],
-              },
-            ],
+            final_state: { label: "Meeting booked", verification: "rep_reported", evidence: [{}] },
           },
         },
       };
+      call.disposition = null;
       render("calls");
-      expect(host.querySelector(".b2-calls-table th")?.textContent).toBe("Conversation");
-      expect(host.querySelector(".b2-calls-table .b2-event-representative")).not.toBeNull();
-      expect(host.querySelector(".b2-calls-table .b2-event-buyer")).not.toBeNull();
-      act(() => host.querySelector<HTMLButtonElement>(".b2-inspector .b2-event-buyer")!.click());
-      expect(state.go).toHaveBeenCalledWith("call", "source:retained-run:5", call.id);
+      expect(host.textContent).not.toContain(".wav");
+      expect(host.textContent).toContain("Meeting booked · rep-reported");
     } finally {
-      call.insight = insight;
+      Object.assign(call, original);
     }
   });
   it("shows the current processing state instead of presenting a retained insight as current", () => {
@@ -491,14 +497,14 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("compares server-scoped representative measurements without substituting demo rates", () => {
     render("people");
-    expect(host.querySelector("table")?.textContent).toContain("5/10");
-    expect(host.querySelector("table")?.textContent).toContain("0/10");
+    expect(host.querySelector("table")?.textContent).toContain("2/4");
+    expect(host.querySelector("table")?.textContent).toContain("Not measured");
     act(() =>
       [...host.querySelectorAll<HTMLButtonElement>("table button")]
         .find((button) => button.textContent?.startsWith("Sam Live"))
         ?.click(),
     );
-    expect(state.go).toHaveBeenCalledWith("people", "dossier", "rep");
+    expect(state.go).toHaveBeenCalledWith("people", "dossier", "rep", { repId: "rep" });
     const compare = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent === "Compare representatives",
     )!;
@@ -506,7 +512,7 @@ describe("PR #11 layout with the live backend", () => {
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Sam Live");
     expect(dialog.textContent).toContain("Alex Live");
-    expect(dialog.textContent).toContain("Not measured");
+    expect(dialog.textContent).toContain("0 of 20");
     expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 60]);
     const period = host.querySelector<HTMLSelectElement>('[aria-label="Profile source period"]')!;
     act(() => {

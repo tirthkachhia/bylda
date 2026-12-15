@@ -17,7 +17,7 @@ export const MAX_GUIDELINE_CHARS = 200;
 /** Level keys in score order. The score is a probability-weighted index into this list. */
 export const TEMPERATURE_LEVELS = ["cold", "warm", "hot", "critical", "committed"] as const;
 /** Display names, same order. */
-export const TEMPERATURE_LABELS = ["Cold", "Warm", "Hot", "Critical", "Committed"] as const;
+export const TEMPERATURE_LABELS = ["Cold", "Warm", "Hot", "Ready", "Committed"] as const;
 /** Highest temperature score (index of the last level). Code that normalizes by the scale uses this. */
 export const TEMPERATURE_MAX = TEMPERATURE_LEVELS.length - 1;
 export const REP_MOVE_LEVELS = [
@@ -64,7 +64,7 @@ export const TEMPERATURE_QUESTION = {
       ],
     },
     {
-      summary: "Critical: the customer asks to move forward now",
+      summary: "Ready: the customer asks to move forward now",
       signals: [
         "Requests a demo, trial, proposal, quote, or application",
         "Proposes or accepts a specific date or time",

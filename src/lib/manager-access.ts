@@ -20,7 +20,7 @@ export function chooseLoginWorkspace(
   );
 }
 
-export async function configureLoginWorkspace(userId: string, manager: boolean) {
+export async function configureLoginWorkspace(userId: string, manager?: boolean) {
   const { data, error } = await supabase
     .from("organization_members")
     .select("organization_id,role")
@@ -40,10 +40,11 @@ export async function configureLoginWorkspace(userId: string, manager: boolean) 
   } catch {
     /* Optional preference. */
   }
+  const managed = data?.find((m) => m.role === "manager" || m.role === "admin");
   const workspace = chooseLoginWorkspace(
     data ?? [],
-    manager,
-    preferred,
+    manager ?? !!managed,
+    manager === undefined && managed ? managed.organization_id : preferred,
     (reps ?? []).map((r: { organization_id: string }) => r.organization_id),
   );
   if (manager && !workspace)

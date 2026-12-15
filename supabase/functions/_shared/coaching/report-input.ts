@@ -27,6 +27,7 @@ export type ReportMoment = {
   exchange_index: number;
   type: "temperature_drop" | "risk_flag" | "weak_move" | "behavior_observation";
   behavior_family?: string;
+  canonical_source?: { run_id: string; turn_id: number; event_id: string };
   behavior_source?: CitedMoment["behavior_source"];
   observation_context?: CitedMoment["observation_context"];
   valence?: "strength" | "concern" | "mixed" | "unobservable";
@@ -58,6 +59,7 @@ export type CitedMoment = {
   exchange_index: number;
   at: string;
   start_s?: number | null;
+  canonical_source?: { run_id: string; turn_id: number; event_id: string };
   behavior_source?: { run_id: string; turn_id: number; event_id: string };
   observation_context?: {
     context: string;

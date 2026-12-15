@@ -124,28 +124,14 @@ describe("snapshot call review", () => {
     }
     act(() => root.render(<Review />));
     expect(host.textContent).not.toContain("Bylda summary");
+    expect(host.textContent).toContain("Canonical behavior metrics");
+    expect(host.textContent).not.toContain("Ask this question again");
+    const tabs = [...host.querySelectorAll<HTMLButtonElement>("nav button")];
+    expect(tabs.map((t) => t.textContent)).toEqual(["Review", "Transcript"]);
+    act(() => tabs[1].click());
+    expect(host.querySelector('[data-source-turn="1"]')).not.toBeNull();
     expect(host.textContent).not.toContain("Canonical behavior metrics");
-    expect(host.querySelector(".b2-call-observations li")?.textContent).toContain(
-      "Asked about priorities",
-    );
-    expect(host.querySelector(".b2-call-next-action")?.textContent).toContain(
-      "Ask this question again",
-    );
-    act(() =>
-      host
-        .querySelector<HTMLButtonElement>('[aria-label="Open transcript at Time unknown"]')
-        ?.click(),
-    );
-    expect(host.querySelector('[data-source-turn="1"]')?.getAttribute("aria-current")).toBe("true");
-    expect(host.querySelector(".b2-call-next-action")).toBeNull();
-    act(() =>
-      [...host.querySelectorAll<HTMLButtonElement>("nav button")]
-        .find((item) => item.textContent === "Behaviors")
-        ?.click(),
-    );
-    expect(host.querySelector(".b2-call-behavior-table")?.textContent).toContain(
-      "Named safe rollout",
-    );
+    act(() => tabs[0].click());
     expect(host.textContent).toContain("Canonical behavior metrics");
   });
   it("permits a saved-transcript retry for unconfirmed old processing while blocking a fresh job", async () => {

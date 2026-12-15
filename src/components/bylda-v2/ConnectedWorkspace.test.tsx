@@ -62,7 +62,7 @@ it("keeps workspace content unavailable until membership resolves", () => {
   expect(host.querySelector("[data-redesign]")).toBeNull();
   state.access.pending = false;
   act(() => root.render(<ConnectedWorkspace location={{ area: "home" }} />));
-  expect(host.textContent).toContain("not linked to an authorized representative");
+  expect(host.textContent).toContain("Ask your manager for an invite");
 });
 it("retains account recovery screens for signed-in users without a rep assignment", () => {
   act(() =>

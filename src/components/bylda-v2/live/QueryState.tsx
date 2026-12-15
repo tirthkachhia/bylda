@@ -11,7 +11,7 @@ export function QueryState({
   retry: () => unknown;
   children: ReactNode;
 }) {
-  if (pending) return <p role="status">Loading authorized workspace data…</p>;
+  if (pending) return <p role="status">Loading…</p>;
   if (error)
     return (
       <Empty

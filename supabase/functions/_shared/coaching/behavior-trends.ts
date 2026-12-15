@@ -57,8 +57,8 @@ export function behaviorTrend(samples: BehaviorSample[], now: number): BehaviorT
     .map(([scope, g]) => ({ scope, current: count(g.current), previous: count(g.previous) }))
     .filter(
       (g) =>
-        g.current.judged >= 5 &&
-        g.previous.judged >= 5 &&
+        g.current.judged >= 15 &&
+        g.previous.judged >= 15 &&
         g.current.calls >= 3 &&
         g.previous.calls >= 3,
     )

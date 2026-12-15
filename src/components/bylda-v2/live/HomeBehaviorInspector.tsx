@@ -50,7 +50,7 @@ export function HomeBehaviorInspector({
   const example = examples.find((item) => !item.observed) ?? examples[0];
   const label = behaviorLabels[behavior];
   const count = (row?: Landscape) =>
-    row?.current.eligible ? `${row.current.observed}/${row.current.eligible}` : "—";
+    row?.current.eligible ? `${row.current.observed} of ${row.current.eligible}` : "—";
   const view = example ? `canonical:${example.run_id}:${example.anchor}` : "";
   return (
     <Dialog
@@ -94,9 +94,9 @@ export function HomeBehaviorInspector({
             <h3>What happened</h3>
             <p>
               {sample?.current.eligible
-                ? `${sample.current.observed} observed in ${sample.current.eligible} eligible opportunities across ${sample.current.calls} calls.`
+                ? `${sample.current.observed} done in ${sample.current.eligible} chances across ${sample.current.calls} calls.`
                 : sample
-                  ? "No eligible opportunities in this period."
+                  ? "No chances recorded in this period."
                   : "No measurement is available."}
             </p>
           </div>
@@ -116,7 +116,7 @@ export function HomeBehaviorInspector({
           {sample?.limitation && (
             <div>
               <h3>Limitations</h3>
-              <p>{sample.limitation}</p>
+              <p>A few chances may not reflect how this rep usually sells.</p>
             </div>
           )}
           <div>
@@ -141,7 +141,7 @@ export function HomeBehaviorInspector({
               className="b2-button b2-primary"
               onClick={() => go("development", `create:${behavior}`, rep.id)}
             >
-              Create experiment
+              Set coaching focus
             </button>
           </div>
         </Content>

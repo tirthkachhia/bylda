@@ -85,7 +85,7 @@ describe("callVerdict", () => {
         { peakAt: "15:20", dropAt: "15:30" },
       ),
     ).toBe(
-      "Worth reviewing. The customer reached Critical at 15:20 and the call ended Hot. 5 statements a reviewer would flag. Best moment to coach: 15:30.",
+      "Worth reviewing. The customer reached Ready at 15:20 and the call ended Hot. 5 statements a reviewer would flag. Best moment to coach: 15:30.",
     );
     expect(
       callVerdict({

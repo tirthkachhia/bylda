@@ -16,8 +16,9 @@ describe("live UI integration", () => {
       expect(links).toContain(path);
     expect(links).not.toContain("/app/memory");
     expect(links).not.toContain("/app/bylda/reports");
+    expect(existsSync(resolve("src/routes/app.memory.tsx"))).toBe(false);
     for (const route of [
-      "app.memory.tsx",
+      "app.$.tsx",
       "app.bylda.reports.tsx",
       "app.contacts.tsx",
       "app.crm.setup.tsx",

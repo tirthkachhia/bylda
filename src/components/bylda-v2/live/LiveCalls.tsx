@@ -1,258 +1,140 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
-import { EvidenceTimeline, FingerprintView, FingerprintGlyph } from "../visualizations";
-import { behaviorLabels, type EvidenceReference } from "@/lib/bylda-v2/types";
-import type { BehaviorAnalysis } from "@/lib/coaching/types";
-import { landscapeFingerprint } from "@/lib/bylda-v2/landscape";
+import { core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
+import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
   canonicalProfilesQuery,
   canonicalRunQuery,
-  canonicalExplorerQuery,
+  canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
-import { CanonicalCallAnalysis } from "./CanonicalPatterns";
-import { CanonicalPatterns } from "./PatternGroups";
+import { ReviewFindings } from "./ReviewFindings";
 import {
-  type CoachingCall,
+  callTitle,
+  callOutcome,
   loadCoachingCallsPage,
   coachingCallQuery,
   formatDuration,
   formatWhen,
 } from "@/lib/coaching/calls";
+import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
 import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
-import { behaviorRunSourceQuery, behaviorEventsQuery } from "@/lib/coaching/behavior";
+import { behaviorRunSourceQuery } from "@/lib/coaching/behavior";
 import { resolveBehaviorSource, type CallSourceTarget } from "@/lib/coaching/source-navigation";
-import {
-  disputesQuery,
-  openDispute,
-  resolveDispute,
-  type BehaviorDispute,
-} from "@/lib/coaching/disputes";
 
-const callTitle = (x: { company: string; contactName: string }) =>
-  x.company !== "No company" ? x.company : x.contactName;
-function callEvents(call: CoachingCall) {
-  const analysis = call.insight?.vertical_insights?.behavior_analysis as
-    | BehaviorAnalysis
-    | undefined;
-  return analysis?.coverage?.complete && Array.isArray(analysis.events) ? analysis.events : [];
-}
-function callSequence(call: CoachingCall): EvidenceReference[] {
-  const turns = callEvents(call).flatMap((event) => [
-    ...(event.rep_evidence ?? []).slice(0, 1),
-    ...(event.buyer_evidence ?? []).slice(0, 1),
-  ]);
-  return [...new Map(turns.map((turn) => [turn.turn_id, turn])).values()]
-    .sort((a, b) => a.turn_id - b.turn_id)
-    .flatMap((turn) =>
-      turn.start_s != null &&
-      Number.isFinite(turn.start_s) &&
-      turn.start_s >= 0 &&
-      (turn.speaker === "rep" || turn.speaker === "customer")
-        ? [
-            {
-              id: String(turn.turn_id),
-              conversationId: call.id,
-              start: turn.start_s,
-              end: Math.max(turn.start_s, turn.end_s ?? turn.start_s),
-              speaker: turn.speaker === "rep" ? ("representative" as const) : ("buyer" as const),
-              summary: turn.text,
-              kind: "verbatim" as const,
-              available: true,
-            },
-          ]
-        : [],
-    );
-}
-
-function findingPreview(call: CoachingCall) {
-  const progress = coachingProcessingState(call.coaching_stage, call.coaching_updated_at);
-  const lead =
-    progress.processing || ["failed", "analysis_failed"].includes(call.coaching_stage ?? "")
-      ? callFinding(call)
-      : callEvents(call)[0]?.rep_behavior || callFinding(call);
-  return lead.length > 120 ? `${lead.slice(0, 117).replace(/\s+\S*$/, "")}…` : lead;
-}
-const callFinding = (
-  x: Pick<CoachingCall, "coaching_stage" | "coaching_updated_at" | "insight">,
-) => {
-  const progress = coachingProcessingState(x.coaching_stage, x.coaching_updated_at);
-  if (["failed", "analysis_failed"].includes(x.coaching_stage ?? ""))
-    return "Analysis failed. Open the conversation to inspect sources or retry.";
-  if (progress.processing)
-    return progress.unconfirmed
-      ? "Earlier analysis has no recent progress confirmation. Open the saved source to retry."
-      : "Analysis is in progress. Retained sources remain available for review.";
-  return x.insight?.summary ?? "No current analysis is available for this conversation.";
-};
 export function LiveCalls() {
-  const { service, go, location, callView, sourceFilter } = useWorkspace(),
+  const { service, go, location, sourceFilter, callView } = useWorkspace(),
     c = service.context!;
-  const [sourceUntil, setSourceUntil] = useState(() => new Date().toISOString());
-  const fingerprintTrigger = useRef<HTMLButtonElement | null>(null);
-  const [search, setSearch] = useState(location.q ?? callView.current?.q ?? ""),
+  const [until, setUntil] = useState(() => new Date().toISOString());
+  const behavior = core.find((k) => k === location.behavior);
+  const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
+  const remembered =
+    callView.current?.rep === rep && callView.current.lens === (behavior ?? "")
+      ? callView.current
+      : null;
+  const [search, setSearch] = useState(location.q ?? remembered?.q ?? ""),
     [query, setQuery] = useState(search),
-    [rep, setRep] = useState(location.repId ?? callView.current?.rep ?? ""),
-    [outcome, setOutcome] = useState(callView.current?.outcome ?? ""),
-    [oldest, setOldest] = useState(callView.current?.sort === "oldest"),
-    [density, setDensity] = useState(callView.current?.density ?? "Compact"),
-    [selected, setSelected] = useState(callView.current?.selected ?? ""),
-    [checked, setChecked] = useState<string[]>(callView.current?.checked ?? []),
-    [lens, setLens] = useState(
-      ["Table", "Fingerprints", "Patterns"].includes(location.view ?? "")
-        ? location.view!
-        : (callView.current?.lens ?? "Table"),
-    ),
-    [queue, setQueue] = useState(callView.current?.queue ?? "All calls"),
-    [filters, setFilters] = useState(callView.current?.filters ?? false),
-    [importing, setImporting] = useState(location.view === "import"),
-    [compare, setCompare] = useState(false);
-  const [selecting, setSelecting] = useState(false);
+    [outcome, setOutcome] = useState(remembered?.outcome ?? ""),
+    [order, setOrder] = useState(remembered?.sort ?? "Worth reviewing"),
+    [queue, setQueue] = useState(remembered?.queue ?? "All calls"),
+    [selected, setSelected] = useState(remembered?.selected ?? ""),
+    [checked, setChecked] = useState<string[]>(remembered?.checked ?? []),
+    [compare, setCompare] = useState(false),
+    [importing, setImporting] = useState(location.view === "import");
   useEffect(() => {
-    if (location.q !== undefined) {
-      setSearch(location.q);
-      setQuery(location.q);
-    }
-    if (location.repId !== undefined) setRep(location.repId);
-  }, [location.q, location.repId]);
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
   }, [search]);
   useEffect(() => {
     callView.current = {
-      q: search,
       rep,
+      q: search,
       outcome,
+      sort: order,
       queue,
-      sort: oldest ? "oldest" : "newest",
-      density,
       selected,
       checked,
-      filters,
-      lens,
+      lens: behavior ?? "",
+      density: "Compact",
+      filters: false,
     };
-  }, [search, rep, outcome, queue, oldest, density, selected, checked, filters, lens, callView]);
+  }, [rep, search, outcome, order, queue, selected, checked, behavior, callView]);
   const scope = {
     organizationId: c.organizationId,
-    repId: c.manager ? rep || null : c.representativeId,
-    since: new Date(Date.parse(sourceUntil) - (sourceFilter?.days ?? 60) * 86400000).toISOString(),
+    repId: rep || null,
+    since: new Date(Date.parse(until) - (sourceFilter?.days ?? 60) * 86400000).toISOString(),
     search: query,
     outcome: outcome || null,
-    oldestFirst: oldest,
+    review: { until, behavior, result: queue, order },
   };
-  const requestedRepUnavailable =
-    !c.manager && Boolean(location.repId && location.repId !== c.representativeId);
+  const unavailable = !c.manager && !!location.repId && location.repId !== rep;
   const q = useInfiniteQuery({
-    queryKey: ["v2-calls", scope],
-    enabled: !requestedRepUnavailable,
+    queryKey: ["v2-calls", c.organizationId, scope],
+    enabled: !unavailable,
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => loadCoachingCallsPage(scope, pageParam, signal),
-    getNextPageParam: (page) => page.nextOffset ?? undefined,
+    getNextPageParam: (p) => p.nextOffset ?? undefined,
     refetchInterval: (state) =>
       state.state.data?.pages.some((p) =>
-        p.calls.some((x) =>
-          ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-            x.coaching_stage ?? "",
-          ),
+        p.calls.some(
+          (x) => coachingProcessingState(x.coaching_stage, x.coaching_updated_at).processing,
         ),
       )
         ? 10000
         : false,
   });
   const reps = useQuery(repsQuery(c.organizationId));
-  const calls = [
-    ...new Map((q.data?.pages.flatMap((p) => p.calls) ?? []).map((x) => [x.id, x])).values(),
-  ];
-  const rows = calls.filter((x) =>
-    queue === "Failed"
-      ? ["failed", "analysis_failed"].includes(x.coaching_stage ?? "")
-      : queue === "Processing"
-        ? ["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(
-            x.coaching_stage ?? "",
-          )
-        : true,
+  const rows = q.data?.pages.flatMap((p) => p.calls) ?? [];
+  const current = rows.find((x) => x.id === selected) ?? rows[0];
+  const profiles = useQuery(
+    canonicalProfilesQuery(c.organizationId, [...rows.map((x) => x.id), ...checked]),
   );
-  const current = selected ? rows.find((x) => x.id === selected) : rows[0];
-  const comparisonA = useQuery(
-    coachingCallQuery(
-      c.organizationId,
-      compare ? (checked[0] ?? null) : null,
-      c.manager ? undefined : (c.representativeId ?? undefined),
-    ),
+  const profile = (id: string) => profiles.data?.find((x) => x.callId === id);
+  const sources = useInfiniteQuery(
+    canonicalObservationsQuery(c.organizationId, {
+      callIds: current ? [current.id] : [],
+      behavior,
+    }),
   );
-  const comparisonB = useQuery(
-    coachingCallQuery(
-      c.organizationId,
-      compare ? (checked[1] ?? null) : null,
-      c.manager ? undefined : (c.representativeId ?? undefined),
-    ),
-  );
-  const comparedCalls = [comparisonA.data, comparisonB.data].filter((x): x is CoachingCall => !!x);
-  const canonical = useQuery({
-    ...canonicalProfilesQuery(c.organizationId, [
-      ...rows.map((call) => call.id),
-      ...(compare ? checked : []),
-    ]),
-    enabled: (rows.length > 0 && lens === "Fingerprints") || (compare && checked.length === 2),
-  });
-  const explorerScope = {
-    until: sourceUntil,
-    days: sourceFilter?.days ?? 60,
-    repId: scope.repId,
-    search: query,
-    outcome: outcome || null,
-    ...(queue !== "All calls" ? { callIds: rows.map((x) => x.id) } : {}),
-  };
-  const cohort = useQuery({
-    ...canonicalExplorerQuery(c.organizationId, explorerScope),
-    enabled: lens !== "Patterns" && !requestedRepUnavailable,
-  });
-  const focus = cohort.data?.rows.find((row) => row.recurring);
-  const showSelection = selecting || checked.length > 0;
-  const processing = calls.filter(
-    (call) => coachingProcessingState(call.coaching_stage, call.coaching_updated_at).processing,
-  ).length;
-  const comparisonFingerprint = landscapeFingerprint(cohort.data?.rows);
-  const outcomes = [
-    ...new Set([outcome, ...calls.map((x) => x.disposition)].filter((x): x is string => !!x)),
-  ];
-  const clear = () => {
-    setSearch("");
-    setQuery("");
-    setRep("");
-    setOutcome("");
-    setQueue("All calls");
-  };
-  if (requestedRepUnavailable)
-    return (
-      <Empty title="Representative unavailable" action={<Go area="calls">View your calls</Go>} />
-    );
+  const inProgress =
+    current &&
+    coachingProcessingState(current.coaching_stage, current.coaching_updated_at).processing;
+  const moments = inProgress
+    ? []
+    : prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
+  const outcomes = [...new Set([outcome, ...rows.map((x) => x.disposition ?? "")].filter(Boolean))];
+  useEffect(() => {
+    setChecked([]);
+  }, [query, outcome, behavior, rep, queue, sourceFilter?.days]);
+  const compared = rows.filter((x) => checked.includes(x.id));
+  if (unavailable) return <Empty title="Representative unavailable" />;
+  const total = q.data?.pages[0]?.total;
   return (
     <>
       <div className="b2-toolbar b2-calls-toolbar">
-        <Tabs items={["Table", "Fingerprints", "Patterns"]} value={lens} onChange={setLens} />
-        {sourceFilter && (
-          <select
-            aria-label="Call source period"
-            value={sourceFilter.days}
-            onChange={(event) => sourceFilter.setDays(Number(event.target.value))}
-          >
-            {[30, 60, 90].map((days) => (
-              <option key={days} value={days}>
-                Last {days} days
-              </option>
-            ))}
-          </select>
-        )}
+        <select
+          aria-label="Call source period"
+          value={sourceFilter?.days ?? 60}
+          onChange={(e) => sourceFilter?.setDays(Number(e.target.value))}
+        >
+          {[30, 60, 90].map((d) => (
+            <option key={d} value={d}>
+              Last {d} days
+            </option>
+          ))}
+        </select>
         {c.manager && (
-          <select aria-label="Representative" value={rep} onChange={(e) => setRep(e.target.value)}>
+          <select
+            aria-label="Representative"
+            value={rep}
+            onChange={(e) => sourceFilter?.setRepId(e.target.value || null)}
+          >
             <option value="">All representatives</option>
             {reps.data?.map((r) => (
               <option key={r.id} value={r.id}>
@@ -261,409 +143,291 @@ export function LiveCalls() {
             ))}
           </select>
         )}
+        <select
+          aria-label="Behavior"
+          value={behavior ?? ""}
+          onChange={(e) =>
+            go("calls", undefined, undefined, { behavior: e.target.value || undefined })
+          }
+        >
+          <option value="">All behaviors</option>
+          {core.map((k) => (
+            <option key={k} value={k}>
+              {behaviorLabels[k]}
+            </option>
+          ))}
+        </select>
         <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
           <option value="">Any outcome</option>
           {outcomes.map((o) => (
-            <option key={o}>{o}</option>
+            <option key={o} value={o}>
+              {o.replaceAll("_", " ")}
+            </option>
           ))}
         </select>
-        <Action onClick={() => setFilters((v) => !v)}>
-          <img src="/figma/calls-filter.svg" alt="" width={12} height={12} />
-          More filters
-        </Action>
+        <select aria-label="Call order" value={order} onChange={(e) => setOrder(e.target.value)}>
+          {["Worth reviewing", "Newest", "Oldest"].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
         <span className="b2-spacer" />
-        {processing > 0 && (
-          <Action
-            onClick={() => {
-              setLens("Table");
-              setQueue("Processing");
-            }}
-          >
-            <img src="/figma/calls-clock.svg" alt="" width={12} height={12} />
-            {processing} processing
-          </Action>
-        )}
+        <Action disabled={compared.length !== 2} onClick={() => setCompare(true)}>
+          Compare ({compared.length}/2)
+        </Action>
         <Action onClick={() => setImporting(true)}>
           <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
           Import
         </Action>
       </div>
-      <div className="b2-toolbar b2-call-search-row">
+      <div className="b2-toolbar">
+        <Tabs
+          items={[
+            "All calls",
+            "Missed",
+            "Done",
+            "No chance",
+            "Not enough evidence",
+            "Processing",
+            "Failed",
+          ]}
+          value={queue}
+          onChange={setQueue}
+        />
         <input
-          className="b2-search"
           type="search"
-          aria-label="Search all authorized conversations"
-          placeholder="Search conversations…"
+          className="b2-search"
+          aria-label="Search calls"
+          placeholder="Search calls…"
           maxLength={200}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Action
-          onClick={() => {
-            setSourceUntil(new Date().toISOString());
-            void q.refetch();
-          }}
-        >
-          Refresh
-        </Action>
+        <Action onClick={() => setUntil(new Date().toISOString())}>Refresh</Action>
       </div>
-      {filters && (
-        <div className="b2-toolbar b2-filter-panel">
-          <Field label="Call order">
-            <select
-              value={oldest ? "oldest" : "newest"}
-              onChange={(e) => setOldest(e.target.value === "oldest")}
-            >
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-            </select>
-          </Field>
-          <Field label="Density">
-            <select value={density} onChange={(e) => setDensity(e.target.value)}>
-              {["Compact", "Comfortable", "Technical"].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </Field>
-          <Action onClick={clear}>Clear filters</Action>
-        </div>
-      )}
-      {lens === "Table" && focus && (
-        <section className="b2-call-review-focus">
-          <div>
-            <p className="b2-meta">REVIEW FOCUS</p>
-            <h2>{behaviorLabels[focus.behavior]}</h2>
-            <p className="b2-secondary">
-              {focus.current.observed} observations across {focus.observedCalls} conversations
-            </p>
-          </div>
-          <Action onClick={() => setLens("Patterns")}>Investigate patterns →</Action>
-        </section>
-      )}
-      <div className={`b2-calls-layout ${lens !== "Table" ? "b2-calls-exploration" : ""}`}>
-        <div>
-          {lens === "Table" && (
-            <div className="b2-toolbar b2-call-collection">
-              <Tabs
-                items={["All calls", "Processing", "Failed"]}
-                value={queue}
-                onChange={setQueue}
-                label="Call collection"
-              />
+      <QueryState
+        pending={q.isPending}
+        error={q.error || profiles.error}
+        retry={() => {
+          void q.refetch();
+          void profiles.refetch();
+        }}
+      >
+        <p className="b2-meta">
+          {total ?? rows.length} {total === 1 ? "call" : "calls"}
+          {behavior
+            ? " · " +
+              behaviorLabels[behavior] +
+              " · Each call appears once, even when it has multiple chances."
+            : ""}
+        </p>
+        {!rows.length ? (
+          <Empty
+            title="No calls match these filters"
+            action={
               <Action
                 onClick={() => {
-                  setSelecting(!showSelection);
-                  if (showSelection) setChecked([]);
+                  setQueue("All calls");
+                  setOutcome("");
+                  setSearch("");
+                  go("calls", undefined, undefined, { behavior: undefined, repId: undefined });
                 }}
               >
-                {showSelection ? "Done selecting" : "Select"}
+                Clear filters
               </Action>
-            </div>
-          )}
-          <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-            <p className="b2-meta">
-              {rows.length} loaded conversations · {q.data?.pages[0].total ?? "Unknown"} matching
-              calls in the library
-              {queue !== "All calls" ? " · status filter applies to loaded calls" : ""}
-            </p>
-            {!!checked.length && (
-              <div className="b2-toolbar">
-                <span>{checked.length} selected</span>
-                <Action disabled={checked.length !== 2} onClick={() => setCompare(true)}>
-                  Compare two calls
-                </Action>
-                <Action onClick={() => setChecked([])}>Clear selection</Action>
-              </div>
-            )}
-            {!rows.length ? (
-              <Empty
-                title="No matching conversations"
-                action={<Action onClick={clear}>Clear filters</Action>}
-              />
-            ) : lens === "Table" ? (
+            }
+          >
+            Try a different period or import a call.
+          </Empty>
+        ) : (
+          <div className="b2-library">
+            <div>
               <div className="b2-table-scroll">
-                <table
-                  className={`b2-calls-table b2-live-calls-table b2-density-${density.toLowerCase()}`}
-                >
+                <table className="b2-library-table">
                   <thead>
                     <tr>
-                      {showSelection && (
-                        <th>
-                          <input
-                            type="checkbox"
-                            aria-label="Select all visible conversations"
-                            checked={rows.every((x) => checked.includes(x.id))}
-                            onChange={(e) =>
-                              setChecked(e.target.checked ? rows.map((x) => x.id) : [])
-                            }
-                          />
-                        </th>
-                      )}
-                      <th>Conversation</th>
-                      <th>Finding</th>
-                      <th className="b2-hide-small">Sequence · R / B</th>
-                      <th>Representative</th>
-                      <th>Outcome</th>
-                      {density === "Technical" && <th>Source ID / status</th>}
+                      {[
+                        "Prospect",
+                        "Rep",
+                        "Date",
+                        "Length",
+                        "Outcome",
+                        "Key finding",
+                        "Review state",
+                      ].map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((x) => (
-                      <tr key={x.id} aria-selected={current?.id === x.id}>
-                        {showSelection && (
-                          <td>
+                    {rows.map((x) => {
+                      const status = coachingProcessingState(
+                        x.coaching_stage,
+                        x.coaching_updated_at,
+                      );
+                      const samples = profile(x.id)?.rows.filter(
+                        (r) =>
+                          r.behavior !== "premature" &&
+                          (!behavior || behavior === r.behavior) &&
+                          r.current.eligible,
+                      );
+                      const lead =
+                        samples?.find((r) => r.current.observed < r.current.eligible) ??
+                        samples?.[0];
+                      const pending =
+                        status.processing ||
+                        ["queued", "processing"].includes(profile(x.id)?.status ?? "");
+                      const failed =
+                        ["failed", "analysis_failed"].includes(x.coaching_stage ?? "") ||
+                        profile(x.id)?.status === "failed";
+                      const state = failed
+                        ? "Failed"
+                        : pending
+                          ? "Processing"
+                          : lead
+                            ? lead.current.observed < lead.current.eligible
+                              ? "Missed"
+                              : "Done"
+                            : queue === "No chance"
+                              ? "No chance"
+                              : "Not enough evidence";
+                      return (
+                        <tr
+                          key={x.id}
+                          data-selected={x.id === current?.id}
+                          onClick={() => setSelected(x.id)}
+                        >
+                          <td data-label="Prospect">
                             <input
                               type="checkbox"
-                              aria-label={`Select ${callTitle(x)}`}
+                              aria-label={"Compare " + callTitle(x)}
                               checked={checked.includes(x.id)}
+                              disabled={!checked.includes(x.id) && checked.length >= 2}
                               onChange={(e) =>
-                                setChecked((v) =>
-                                  e.target.checked ? [...v, x.id] : v.filter((id) => id !== x.id),
+                                setChecked(
+                                  e.target.checked
+                                    ? [...checked, x.id]
+                                    : checked.filter((id) => id !== x.id),
                                 )
                               }
                             />
+                            <button className="b2-text-button" onClick={() => setSelected(x.id)}>
+                              {callTitle(x)}
+                            </button>
                           </td>
-                        )}
-                        <td>
-                          <button className="b2-text-button" onClick={() => setSelected(x.id)}>
-                            {callTitle(x)}
-                          </button>
-                        </td>
-                        <td>
-                          <span className="b2-call-finding-preview">{findingPreview(x)}</span>
-                        </td>
-                        <td className="b2-hide-small">
-                          <EvidenceTimeline
-                            evidence={callSequence(x)}
-                            onSelect={() => setSelected(x.id)}
-                          />
-                        </td>
-                        <td>{x.repName ?? "Unassigned"}</td>
-                        <td>{x.disposition ?? "—"}</td>
-                        {density === "Technical" && (
-                          <td className="b2-meta">
-                            {x.id} / {x.coaching_stage ?? "unknown"}
+                          <td data-label="Rep">{x.repName}</td>
+                          <td data-label="Date">{formatWhen(x.started_at ?? x.created_at)}</td>
+                          <td data-label="Length">{formatDuration(x.duration)}</td>
+                          <td data-label="Outcome">{callOutcome(x)}</td>
+                          <td data-label="Key finding">
+                            {lead && !pending && !failed
+                              ? behaviorLabels[lead.behavior] + " · " + counts(lead.current)
+                              : "—"}
                           </td>
-                        )}
-                      </tr>
-                    ))}
+                          <td data-label="Review state">
+                            <Go area="call" id={x.id}>
+                              {state}
+                            </Go>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-            ) : lens === "Fingerprints" ? (
-              <>
-                <p className="b2-meta b2-chart-caption">
-                  Shape = discovery, clarification, listening, premature, next step · dashed =
-                  matching cohort rate · open axis = not measured · frequency, not a score
-                </p>
-                <QueryState
-                  pending={canonical.isPending}
-                  error={canonical.error}
-                  retry={canonical.refetch}
-                >
-                  <div className="b2-fingerprint-list">
-                    {rows.map((x) => (
-                      <button
-                        key={x.id}
-                        className="b2-fingerprint-item"
-                        aria-pressed={selected === x.id}
-                        onClick={(event) => {
-                          fingerprintTrigger.current = event.currentTarget;
-                          setSelected(x.id);
-                        }}
-                      >
-                        <FingerprintGlyph
-                          values={landscapeFingerprint(
-                            canonical.data?.find((profile) => profile.callId === x.id)?.rows,
-                          )}
-                          comparison={cohort.data ? comparisonFingerprint : undefined}
-                        />
-                        <span className="b2-fingerprint-description">
-                          <strong>{callTitle(x)}</strong>
-                          <small className="b2-meta">
-                            {x.repName} · {formatWhen(x.started_at ?? x.created_at)} ·{" "}
-                            {formatDuration(x.duration)}
-                          </small>
-                          <span className="b2-fingerprint-finding">
-                            {cohort.data?.rows
-                              .flatMap((row) => row.examples)
-                              .find((example) => example.id === x.id)?.opportunity ??
-                              (canonical.data?.find((profile) => profile.callId === x.id)
-                                ?.status === "completed"
-                                ? "Inspect the verified behavior counts"
-                                : "Canonical source analysis unavailable")}
-                          </span>
-                          <small className="b2-meta">
-                            {x.disposition ?? "Outcome unavailable"}
-                          </small>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </QueryState>
-              </>
-            ) : (
-              <CanonicalPatterns {...explorerScope} />
-            )}
-            {q.hasNextPage && (
-              <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-                {q.isFetchingNextPage ? "Loading…" : "Load more conversations"}
-              </Action>
-            )}
-          </QueryState>
-        </div>
-        {(lens === "Table" || !!selected) && (
-          <aside
-            className="b2-inspector"
-            aria-label="Selected conversation"
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && lens !== "Table") {
-                event.stopPropagation();
-                setSelected("");
-                fingerprintTrigger.current?.focus();
-              }
-            }}
-          >
-            {lens !== "Table" && (
-              <Action
-                onClick={() => {
-                  setSelected("");
-                  fingerprintTrigger.current?.focus();
-                }}
-              >
-                Close inspector
-              </Action>
-            )}
-            <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
-            {current ? (
-              <>
+              {q.hasNextPage && (
+                <Action onClick={() => void q.fetchNextPage()}>Load more calls</Action>
+              )}
+              {!!checked.length && <Action onClick={() => setChecked([])}>Clear selection</Action>}
+            </div>
+            {current && (
+              <aside className="b2-audit-panel">
                 <h1>{callTitle(current)}</h1>
-                {lens !== "Table" && (
-                  <FingerprintView
-                    variant="polygon"
-                    values={landscapeFingerprint(
-                      canonical.data?.find((profile) => profile.callId === current.id)?.rows,
-                    )}
-                    comparison={cohort.data ? comparisonFingerprint : undefined}
-                  />
-                )}
                 <p className="b2-meta">
                   {current.repName} · {formatWhen(current.started_at ?? current.created_at)} ·{" "}
-                  {formatDuration(current.duration)} ·{" "}
-                  {current.disposition ?? "Outcome unavailable"}
+                  {formatDuration(current.duration)}
                 </p>
+                <p>{callOutcome(current)}</p>
                 <Section title="Why review this call?">
-                  <p>{findingPreview(current)}</p>
-                </Section>
-                {lens === "Table" && callSequence(current).length > 0 && (
-                  <Section title="Key moments · evidence zoom">
-                    <EvidenceTimeline
-                      evidence={callSequence(current)}
-                      onSelect={(seconds) => {
-                        const evidence = callSequence(current).find(
-                          (turn) => turn.start === seconds,
-                        );
-                        const runId = current.insight?.vertical_insights?.behavior_analysis?.run_id;
-                        go(
-                          "call",
-                          evidence && runId ? `source:${runId}:${evidence.id}` : "analysis",
-                          current.id,
-                        );
-                      }}
-                    />
-                  </Section>
-                )}
-                <Section title="Source status">
-                  {lens !== "Table" && (
-                    <p>
-                      Canonical fingerprint metrics:{" "}
-                      {canonical.data?.find((profile) => profile.callId === current.id)?.status ??
-                        "not analyzed"}
-                      .
-                    </p>
-                  )}
-                  <p>
-                    Broader conversation assessment: {current.coaching_stage ?? "state unavailable"}
-                    .
-                  </p>
-                  {current.coaching_error && (
-                    <Notice tone="warning">
-                      Processing failed. Open the conversation to inspect available sources and
-                      retry.
-                    </Notice>
-                  )}
-                  <p>
-                    {current.transcript ? "Transcript available" : "Transcript unavailable"} ·{" "}
-                    {current.audio_path || current.recording_url
-                      ? "Recording source present"
-                      : "Recording unavailable"}
-                  </p>
+                  <QueryState
+                    pending={sources.isPending}
+                    error={sources.error}
+                    retry={sources.refetch}
+                  >
+                    {moments.slice(0, 3).map((item) => (
+                      <div key={item.id}>
+                        <Go
+                          area="call"
+                          view={
+                            "canonical:" +
+                            item.run_id +
+                            ":" +
+                            (item.evidence.rep[0]?.turn_id ?? item.anchor)
+                          }
+                          id={item.call_id}
+                        >
+                          {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
+                          {behaviorLabels[item.behavior_key]} · {item.observed ? "Done" : "Missed"}
+                        </Go>
+                        <p>{clean(item.explanation)}</p>
+                      </div>
+                    ))}
+                    {!moments.length && (
+                      <p>
+                        {inProgress
+                          ? "Analysis is in progress"
+                          : queue === "No chance"
+                            ? "This behavior didn’t come up."
+                            : "No verified finding available yet."}
+                      </p>
+                    )}
+                  </QueryState>
                 </Section>
                 <div className="b2-actions">
                   <Action primary onClick={() => go("call", undefined, current.id)}>
                     Open call review
                   </Action>
-                  <Action onClick={() => go("call", "transcript", current.id)}>
+                  <Go area="call" view="transcript" id={current.id}>
                     Read transcript
-                  </Action>
+                  </Go>
                 </div>
-              </>
-            ) : (
-              <Notice>Select a conversation to inspect its evidence.</Notice>
+              </aside>
             )}
-          </aside>
+          </div>
         )}
-      </div>
+      </QueryState>
       <Modal
         title="Import conversations"
-        description="Upload recordings or TXT transcripts through the existing secure importer."
+        description="Upload recordings or TXT transcripts."
         open={importing}
         onClose={() => setImporting(false)}
       >
-        <LiveImport onImported={() => setSourceUntil(new Date().toISOString())} />
+        <LiveImport onImported={() => setUntil(new Date().toISOString())} />
       </Modal>
       <Modal
-        title="Compare conversations"
-        description="Compare the saved summaries and original sources. No performance score is inferred."
+        title="Compare calls"
+        description="Done out of total chances on each call."
         open={compare}
         onClose={() => setCompare(false)}
       >
-        <QueryState
-          pending={comparisonA.isPending || comparisonB.isPending || canonical.isPending}
-          error={comparisonA.error || comparisonB.error || canonical.error}
-          retry={() => {
-            void comparisonA.refetch();
-            void comparisonB.refetch();
-            void canonical.refetch();
-          }}
-        >
-          {comparedCalls.length !== 2 ? (
-            <Notice>
-              One of the selected conversations is no longer available in your workspace.
-            </Notice>
-          ) : (
-            <div className="b2-two-columns">
-              {comparedCalls.map((x) => (
-                <Section key={x.id} title={callTitle(x)}>
-                  <FingerprintView
-                    variant="polygon"
-                    values={landscapeFingerprint(
-                      canonical.data?.find((profile) => profile.callId === x.id)?.rows,
-                    )}
-                    compact
-                  />
-                  <p>{callFinding(x)}</p>
-                  <p>
-                    {x.repName} · {x.disposition ?? "Outcome unavailable"}
+        <div className="b2-two-columns">
+          {compared.map((x) => (
+            <Section key={x.id} title={callTitle(x)}>
+              <p>
+                {x.repName} · {callOutcome(x)}
+              </p>
+              {profile(x.id)
+                ?.rows.filter((r) => r.behavior !== "premature")
+                .map((r) => (
+                  <p key={r.behavior}>
+                    {behaviorLabels[r.behavior]} · {counts(r.current)}
                   </p>
-                  <Go area="call" id={x.id}>
-                    Inspect source
-                  </Go>
-                </Section>
-              ))}
-            </div>
-          )}
-        </QueryState>
+                ))}
+              <Go area="call" id={x.id}>
+                Review call
+              </Go>
+            </Section>
+          ))}
+        </div>
       </Modal>
     </>
   );
@@ -720,7 +484,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
 }
 
 export function LiveCallReview() {
-  const { service, location } = useWorkspace(),
+  const { service, location, go } = useWorkspace(),
     c = service.context!;
   const qc = useQueryClient(),
     q = useQuery({
@@ -738,17 +502,13 @@ export function LiveCallReview() {
     });
   const shareRequested = location.view?.startsWith("share:canonical:") ?? false;
   const sourceView = shareRequested ? location.view?.slice("share:".length) : location.view;
-  const [tab, setTab] = useState<DetailTab>(
-    /^(source|canonical):/.test(sourceView ?? "")
-      ? "transcript"
-      : location.view === "transcript" ||
-          location.view === "analysis" ||
-          location.view === "methodology" ||
-          location.view === "scores" ||
-          location.view === "notes"
-        ? location.view
-        : "summary",
-  );
+  const tab: DetailTab = /^(source|canonical):/.test(sourceView ?? "")
+    ? "transcript"
+    : sourceView === "transcript" || sourceView === "methodology" || sourceView === "notes"
+      ? sourceView
+      : "summary";
+  const setTab = (next: DetailTab) =>
+    go("call", next === "summary" ? undefined : next, location.id);
   const call = q.data;
   const source = /^source:([^:]+):(\d+)$/.exec(sourceView ?? "");
   const canonicalSource = /^canonical:([^:]+):(\d+)$/.exec(sourceView ?? "");
@@ -783,10 +543,7 @@ export function LiveCallReview() {
         ) : (
           <>
             {canonicalSource ? (
-              <Section
-                title="Retained canonical source"
-                meta={canonicalRetained.data?.rule_version ?? "Exact source archive"}
-              >
+              <Section title="Selected exchange">
                 <QueryState
                   pending={canonicalRetained.isPending}
                   error={canonicalRetained.error}
@@ -794,16 +551,19 @@ export function LiveCallReview() {
                 >
                   {canonicalTurn ? (
                     <blockquote>
-                      {canonicalTurn.speaker}: {canonicalTurn.text}
+                      {canonicalTurn.speaker === "rep"
+                        ? "Rep"
+                        : canonicalTurn.speaker === "customer"
+                          ? "Buyer"
+                          : "Speaker"}
+                      : {canonicalTurn.text}
                     </blockquote>
                   ) : (
                     <Notice tone="warning">
                       The requested source turn is unavailable. No replacement turn was selected.
                     </Notice>
                   )}
-                  <p className="b2-meta">
-                    The transcript below uses this retained source snapshot.
-                  </p>
+                  <p className="b2-meta">This transcript matches the selected exchange.</p>
                 </QueryState>
               </Section>
             ) : null}
@@ -816,7 +576,7 @@ export function LiveCallReview() {
                 canonicalSource
                   ? {
                       ...call,
-                      insight: null,
+
                       transcript: canonicalSnapshot?.transcript_text ?? null,
                       segments: [],
                       audio_path:
@@ -827,9 +587,7 @@ export function LiveCallReview() {
               }
               tab={tab}
               onTab={setTab}
-              behaviorSupplement={
-                canonicalSource ? undefined : <CanonicalCallAnalysis callId={call.id} />
-              }
+              behaviorSupplement={<ReviewFindings call={call} />}
               canAssign={c.manager}
               onReanalyze={
                 c.manager
@@ -895,122 +653,9 @@ export function LiveCallReview() {
                 <Action onClick={() => void retained.refetch()}>Retry source</Action>
               </Notice>
             )}
-            {runId && tab === "analysis" && <DisputeReview callId={call.id} runId={runId} />}
           </>
         )}
       </QueryState>
-    </>
-  );
-}
-
-function DisputeReview({ callId, runId }: { callId: string; runId: string }) {
-  const { service } = useWorkspace(),
-    c = service.context!,
-    qc = useQueryClient();
-  const events = useQuery(behaviorEventsQuery(runId, c.organizationId)),
-    disputes = useQuery(disputesQuery(c.organizationId, callId));
-  const [event, setEvent] = useState(""),
-    [reason, setReason] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  const mutate = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      setReason("");
-      await qc.invalidateQueries({ queryKey: ["coaching-disputes"] });
-      await qc.invalidateQueries({ queryKey: ["workspace-intelligence"] });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Review could not save.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <section className="b2-card">
-      <h2>Interpretation review</h2>
-      <p>
-        Flag a reading without changing its original evidence. Open, under-review and corrected
-        readings are excluded from new measurements; saved reports keep their original snapshot.
-      </p>
-      <QueryState
-        pending={events.isPending || disputes.isPending}
-        error={events.error ?? disputes.error}
-        retry={() => Promise.all([events.refetch(), disputes.refetch()])}
-      >
-        <Field label="Observed reading">
-          <select value={event} onChange={(e) => setEvent(e.target.value)}>
-            <option value="">Choose a reading</option>
-            {events.data?.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.assessment.rep_behavior || e.assessment.interpretation || e.family}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Reason">
-          <textarea maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-        {event && (
-          <Go area="knowledge" view="create" id={event}>
-            Save this source as a knowledge candidate
-          </Go>
-        )}
-        <Action
-          disabled={!event || !reason.trim() || busy}
-          onClick={() => void mutate(() => openDispute(event, reason))}
-        >
-          Submit interpretation for review
-        </Action>
-        {disputes.data?.map((d) => (
-          <article key={d.id}>
-            <h3>{d.status.replace("_", " ")}</h3>
-            <p>{d.reason}</p>
-            {d.resolution && <p>{d.resolution}</p>}
-            {c.manager && ["open", "under_review"].includes(d.status) && (
-              <ReviewDecision
-                dispute={d}
-                disabled={busy}
-                save={(s, r) => mutate(() => resolveDispute(d, s, r))}
-              />
-            )}
-          </article>
-        ))}
-      </QueryState>
-      {error && <p role="alert">{error}</p>}
-    </section>
-  );
-}
-function ReviewDecision({
-  dispute,
-  disabled,
-  save,
-}: {
-  dispute: BehaviorDispute;
-  disabled: boolean;
-  save: (s: BehaviorDispute["status"], r: string) => Promise<void>;
-}) {
-  const [note, setNote] = useState("");
-  return (
-    <>
-      <Field label="Review explanation">
-        <textarea value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      {dispute.status === "open" ? (
-        <Action disabled={disabled || !note.trim()} onClick={() => void save("under_review", note)}>
-          Begin review
-        </Action>
-      ) : (
-        <>
-          <Action disabled={disabled || !note.trim()} onClick={() => void save("upheld", note)}>
-            Uphold original reading
-          </Action>
-          <Action disabled={disabled || !note.trim()} onClick={() => void save("corrected", note)}>
-            Mark reading corrected
-          </Action>
-        </>
-      )}
     </>
   );
 }

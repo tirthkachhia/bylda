@@ -21,22 +21,26 @@ const sample = (
 });
 describe("comparable reviewed behavior trends", () => {
   it("compares counts across non-overlapping periods, without turning unknowns into failures", () => {
-    const rows = Array.from({ length: 5 }, (_, i) => [
+    const rows = Array.from({ length: 15 }, (_, i) => [
       sample(i, false, "strength"),
       sample(i, true, "concern"),
     ]).flat();
     const trend = behaviorTrend(
-      [...rows, sample(8, false, "unobservable"), sample(9, false, "concern", { eligible: false })],
+      [
+        ...rows,
+        sample(18, false, "unobservable"),
+        sample(19, false, "concern", { eligible: false }),
+      ],
       now,
     );
     expect(trend).toMatchObject({
       state: "improving",
-      current: { successful: 5, judged: 5, calls: 5 },
-      previous: { successful: 0, judged: 5, calls: 5 },
+      current: { successful: 15, judged: 15, calls: 15 },
+      previous: { successful: 0, judged: 15, calls: 15 },
     });
   });
   it("withholds comparisons across versions or without reviewed and known opportunities", () => {
-    const rows = Array.from({ length: 7 }, (_, i) => [
+    const rows = Array.from({ length: 17 }, (_, i) => [
       sample(i, false, "strength", { scope: "v2" }),
       sample(i, true, "concern", { scope: "v1" }),
     ]).flat();
@@ -55,7 +59,7 @@ describe("comparable reviewed behavior trends", () => {
     ).toBe("insufficient_evidence");
   });
   it("does not treat many moments from one call as replicated evidence", () => {
-    const rows = Array.from({ length: 10 }, (_, i) => [
+    const rows = Array.from({ length: 20 }, (_, i) => [
       sample(i, false, "strength", { call_id: "one" }),
       sample(i, true, "concern", { call_id: "two" }),
     ]).flat();

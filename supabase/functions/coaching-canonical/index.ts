@@ -1,3 +1,4 @@
+import { logAnalysisCost } from "../_shared/coaching/analysis-cost.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { callPAL } from "../_shared/pal/index.ts";
 import { CLAUDE_MODEL } from "../_shared/config.ts";
@@ -132,6 +133,7 @@ Deno.serve(async (req: Request) => {
       },
       { ANTHROPIC_API_KEY: apiKey },
     );
+    logAnalysisCost(call.id, "extract", extracted);
     const normalized = normalizeCanonical(extracted.toolResult, chunk.source, chunk.owned);
     let verified = normalized.observations;
     const models = [extracted.model];
@@ -153,6 +155,7 @@ Deno.serve(async (req: Request) => {
         },
         { ANTHROPIC_API_KEY: apiKey },
       );
+      logAnalysisCost(call.id, "verify", review);
       models.push(review.model);
       verified = reviewCanonical(verified, review.toolResult, chunk.source);
     }

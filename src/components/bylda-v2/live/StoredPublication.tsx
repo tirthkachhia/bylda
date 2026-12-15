@@ -10,6 +10,11 @@ function validCitation(c: ReportCitation) {
     Number.isInteger(c.exchange_index) &&
     typeof c.rep_text === "string" &&
     (c.customer_text == null || typeof c.customer_text === "string") &&
+    (!c.canonical_source ||
+      (typeof c.canonical_source.run_id === "string" &&
+        typeof c.canonical_source.event_id === "string" &&
+        Number.isInteger(c.canonical_source.turn_id) &&
+        c.canonical_source.turn_id >= 0)) &&
     (!c.behavior_source ||
       (typeof c.behavior_source.run_id === "string" &&
         typeof c.behavior_source.event_id === "string" &&
@@ -57,12 +62,22 @@ export function StoredPublication({
   const unique = [
     ...new Map(
       citations.map((x) => [
-        `${x.call_id}:${x.behavior_source?.run_id ?? row.id}:${x.behavior_source?.turn_id ?? x.exchange_index}`,
+        `${x.call_id}:${x.canonical_source?.event_id ?? x.behavior_source?.run_id ?? row.id}:${x.behavior_source?.turn_id ?? x.exchange_index}`,
         x,
       ]),
     ).values(),
   ];
   function source(citation: ReportCitation) {
+    const canonical = citation.canonical_source;
+    if (canonical)
+      return (
+        "/app/v2?" +
+        new URLSearchParams({
+          area: "call",
+          id: citation.call_id,
+          view: "canonical:" + canonical.run_id + ":" + canonical.turn_id,
+        })
+      );
     const target = {
       organizationId: org,
       repId: row.rep_id,
@@ -90,15 +105,23 @@ export function StoredPublication({
     >
       <header className="b2-publication-header">
         <strong>Bylda</strong>
-        <span>Saved coaching publication</span>
+        <span>Coaching report</span>
       </header>
       <p>
         {row.period_start} – {row.period_end} · {row.call_count} calls · saved{" "}
-        {row.completed_at ?? row.created_at}
+        {new Date(row.completed_at ?? row.created_at).toLocaleDateString()}
       </p>
       {row.window_start && row.window_end && (
         <p>
-          Source window: {row.window_start} – {row.window_end} · {row.time_zone ?? "UTC"}
+          Source window:{" "}
+          {new Date(row.window_start).toLocaleDateString(undefined, {
+            timeZone: row.time_zone ?? "UTC",
+          })}{" "}
+          –{" "}
+          {new Date(row.window_end).toLocaleDateString(undefined, {
+            timeZone: row.time_zone ?? "UTC",
+          })}{" "}
+          · {row.time_zone ?? "UTC"}
         </p>
       )}
       <div className="b2-publication-title">
@@ -108,6 +131,7 @@ export function StoredPublication({
           {row.period_start} – {row.period_end} · saved publication
         </p>
       </div>
+      {report.recheck && <p>{report.recheck}</p>}
       {report.patterns.map((p, i) => (
         <section className="b2-report-chapter" key={i} id={`publication-${row.id}-pattern-${i}`}>
           <h2>{p.title}</h2>
@@ -116,7 +140,7 @@ export function StoredPublication({
           {p.cited.map((x, n) => (
             <p key={n}>
               <a className="b2-link" href={source(x)}>
-                Inspect retained source {n + 1}
+                Play clip {n + 1} · {x.at}
               </a>
             </p>
           ))}
@@ -129,7 +153,7 @@ export function StoredPublication({
         </section>
       )}
       <section className="b2-report-chapter" id={`publication-${row.id}-focus`}>
-        <h2>Development focus</h2>
+        <h2>Practice this week</h2>
         <p>{report.drill.focus}</p>
         <p>{report.drill.line_to_practice}</p>
       </section>
@@ -141,22 +165,14 @@ export function StoredPublication({
               <p>{x.rep_text}</p>
               {x.customer_text && <p>Buyer: {x.customer_text}</p>}
               <a className="b2-link" href={source(x)}>
-                Inspect exact evidence
+                Open exchange
               </a>
             </blockquote>
           ))}
         </section>
       )}
       <footer>
-        <p>
-          Observational evidence does not establish causation or a verified commercial outcome.
-          Source timing and speaker identity may be model estimated. Canonical behavior rates are
-          unavailable without an approved eligibility mapping.
-        </p>
-        <p className="b2-meta">
-          Publication {row.id} · v{row.publication_version ?? 1} · same stored snapshot in reader,
-          email preview and print. Email preview does not send a message.
-        </p>
+        <p>These counts describe the calls reviewed. Speaker labels and times are estimates.</p>
       </footer>
     </article>
   );

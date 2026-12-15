@@ -33,7 +33,7 @@ export function ConnectedWorkspace({
       </div>
     );
   if (!children && !access.manager && !access.rep)
-    return <p>Your account is not linked to an authorized representative.</p>;
+    return <p>You don’t have access to this workspace. Ask your manager for an invite.</p>;
   return (
     <ByldaWorkspace
       key={`${currentOrgId}:${user?.id}:${access.manager}:${access.rep?.id}`}
@@ -55,7 +55,7 @@ export function ConnectedWorkspace({
       onNavigate={(next) =>
         void navigate({
           to: "/app/v2",
-          search: { area: next.area, view: next.view, id: next.id },
+          search: { ...next, view: next.view, id: next.id },
         })
       }
     >

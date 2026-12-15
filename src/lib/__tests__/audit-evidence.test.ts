@@ -51,7 +51,9 @@ describe("audit evidence regressions", () => {
     expect(source.every((turn) => turn.start_s === null && turn.end_s === null)).toBe(true);
   });
   it("rejects a claimed commitment against explicit buyer refusal", () => {
-    expect(normalizeBehavior(proposal, source).events).toHaveLength(0);
+    const [event] = normalizeBehavior(proposal, source).events;
+    expect(event).toMatchObject({ result: "mixed", resolution: "unresolved" });
+    expect(event.coaching_action).toContain("end the pitch");
   });
   it("withholds contradicted and unreviewed prose even when source IDs exist", () => {
     const analysis = normalizeBehavior(proposal, source);
@@ -97,7 +99,7 @@ describe("audit evidence regressions", () => {
   });
   const now = Date.parse("2026-11-13T12:00:00Z");
   const samples = (current: number, previous: number): BehaviorSample[] =>
-    Array.from({ length: 5 }, (_, i) => [
+    Array.from({ length: 15 }, (_, i) => [
       {
         id: `c${i}`,
         call_id: `c${i}`,
@@ -120,13 +122,13 @@ describe("audit evidence regressions", () => {
       },
     ]).flat();
   it("classifies exact 20-point boundaries in both directions consistently", () => {
-    expect(behaviorTrend(samples(3, 2), now).state).toBe("improving");
-    expect(behaviorTrend(samples(2, 3), now).state).toBe("degrading");
+    expect(behaviorTrend(samples(9, 6), now).state).toBe("improving");
+    expect(behaviorTrend(samples(6, 9), now).state).toBe("degrading");
   });
   it("withholds comparisons when the rep cohort changes", () => {
     expect(
       behaviorTrend(
-        samples(5, 0).map((sample) => ({
+        samples(15, 0).map((sample) => ({
           ...sample,
           cohort: sample.id.startsWith("c") ? "new-rep" : "old-rep",
         })),

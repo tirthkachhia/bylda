@@ -131,8 +131,8 @@ export function buildPlaybookAdherenceTool(codes: string[] = []) {
   return {
     type: "array",
     description: coded
-      ? "One entry per guideline code in GUIDELINES, every code judged, in code order. status: followed (clear evidence the rep did it), adapted (the objective fulfilled using different wording, order or approach), not_observable (missing evidence prevents judgment), partial (attempted but incomplete), missed (expected at this point in the call and not done), not_applicable (the call never reached a point where it applied). followed/partial require a short verbatim transcript quote (under 25 words); missed/not_applicable leave evidence_quote empty. note: one short sentence for partial or missed; empty for followed and not_applicable. Keep this list terse."
-      : "One entry per playbook guideline you can judge from this call. status: followed (clear evidence the rep did it), adapted (the objective fulfilled using different wording, order or approach), not_observable (missing evidence prevents judgment), partial (attempted but incomplete), missed (expected at this point in the call and not done), not_applicable (the call never reached a point where it applied). followed/partial require a verbatim transcript quote; missed/not_applicable may leave evidence_quote empty. note explains the judgment in one or two sentences.",
+      ? "One entry per guideline code in GUIDELINES, every code judged, in code order. status: followed (clear evidence the rep did it), adapted (the objective fulfilled using different wording, order or approach), not_observable (missing evidence prevents judgment), partial (attempted but incomplete), missed (expected at this point in the call and not done), not_applicable (the call never reached a point where it applied). followed/partial require a short verbatim transcript quote (under 25 words); missed requires a unique verbatim quote from the turn where the action was expected. Leave evidence_quote empty only for not_observable or not_applicable. note: one short sentence for partial or missed; empty for followed and not_applicable. Keep this list terse."
+      : "One entry per playbook guideline you can judge from this call. status: followed (clear evidence the rep did it), adapted (the objective fulfilled using different wording, order or approach), not_observable (missing evidence prevents judgment), partial (attempted but incomplete), missed (expected at this point in the call and not done), not_applicable (the call never reached a point where it applied). followed/partial require a verbatim transcript quote; missed requires a unique verbatim quote from the turn where the action was expected. Leave evidence_quote empty only for not_observable or not_applicable. note explains the judgment in one or two sentences.",
     items: {
       type: "object",
       properties: {
@@ -156,7 +156,7 @@ export const playbookAdherenceTool = buildPlaybookAdherenceTool();
 export const coachingTool = {
   type: "object",
   description:
-    "Coaching for the rep, grounded in verbatim quotes. strengths: useful selling to repeat, including effective adaptations. improvements: specific observed actions to change, with buyer-response evidence. Script deviations alone are not weaknesses. Do not invent product, eligibility, approval, or legal promises. A reported outcome is not externally verified. next_call_focus: the single most valuable thing to do differently on the next call.",
+    "Coaching for the rep, grounded in verbatim quotes. strengths: useful selling to repeat, including effective adaptations. improvements: specific observed actions to change, with buyer-response evidence. Script deviations alone are not weaknesses. Do not invent product, eligibility, approval, or legal promises. A reported outcome is not externally verified. Respect refusals and never recommend persistence after a decline. next_call_focus: the single most valuable thing to do differently on the next call.",
   properties: {
     strengths: {
       type: "array",
@@ -415,7 +415,8 @@ export function normalizePlaybookAdherence(
     if (!guideline || !ADHERENCE_STATUSES.includes(status as AdherenceStatus)) continue;
     if (known) seenCodes.add(known.code);
     const quoteOk = quoteAppears(item.evidence_quote, transcriptText);
-    const needsQuote = status === "followed" || status === "adapted" || status === "partial";
+    const needsQuote =
+      status === "missed" || status === "followed" || status === "adapted" || status === "partial";
     if (needsQuote && !quoteOk) continue;
     out.push({
       code: known?.code ?? null,

@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDuration, formatWhen, segmentLines, type CoachingCall } from "@/lib/coaching/calls";
+import {
+  callOutcome,
+  callTitle,
+  formatDuration,
+  formatWhen,
+  segmentLines,
+  type CoachingCall,
+} from "@/lib/coaching/calls";
 import {
   secondsFromCitation,
   timeLabel,
@@ -133,7 +140,9 @@ export function CallDetail({
           undefined,
         );
   const visible = lines.filter((line) =>
-    `${line.speaker} ${line.text}`.toLowerCase().includes(transcriptSearch.toLowerCase()),
+    `${line.speaker === "rep" ? "Rep" : line.speaker === "customer" ? "Buyer" : line.speaker} ${line.text}`
+      .toLowerCase()
+      .includes(transcriptSearch.toLowerCase()),
   );
   useEffect(() => {
     if (tab !== "summary" && tab !== "transcript") return;
@@ -212,7 +221,7 @@ export function CallDetail({
       </header>
       {sourceState === "ready" && (
         <p className="border-b border-by-border-engraved px-4 py-2 text-[10px] text-by-text-tertiary">
-          Retained analysis snapshot · speaker and timing estimates
+          Speaker names and times are estimates.
         </p>
       )}
       <div className="max-h-[760px] overflow-y-auto">
@@ -241,7 +250,11 @@ export function CallDetail({
                 {line.time}
               </button>
               <p className="mt-1 break-words text-[10px] font-medium uppercase text-by-text-secondary">
-                {line.speaker}
+                {line.speaker === "rep"
+                  ? "Rep"
+                  : line.speaker === "customer"
+                    ? "Buyer"
+                    : line.speaker}
               </p>
             </div>
             <p className="whitespace-pre-wrap break-words leading-6">{line.text}</p>
@@ -263,7 +276,10 @@ export function CallDetail({
   );
   const execution = analysis?.execution;
   const legacyItems = Array.isArray(vertical.playbook_adherence) ? vertical.playbook_adherence : [];
-  const items = execution?.items ?? legacyItems;
+  const items = (execution?.items ?? legacyItems).filter(
+    (item: { status: string; source_evidence?: unknown[] }) =>
+      item.status !== "missed" || item.source_evidence?.length,
+  );
   return (
     <div
       ref={root}
@@ -278,13 +294,15 @@ export function CallDetail({
       <header>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="break-words text-xl">{call.dealName ?? call.contactName}</h1>
+            <h1 className="break-words text-xl">
+              {workspace ? callTitle(call) : (call.dealName ?? call.contactName)}
+            </h1>
             <p className="mt-2 text-xs leading-6 text-by-text-secondary">
               {call.repName ?? "Unassigned rep"} · {formatWhen(call.started_at ?? call.created_at)}{" "}
               · {formatDuration(call.duration)} · {call.direction}
             </p>
             <p className="text-xs leading-6 text-by-text-secondary">
-              {call.company}
+              {workspace ? callOutcome(call) : call.company}
               {call.dealStage ? ` · CRM stage: ${call.dealStage}` : ""}
               {typeof call.dealValue === "number"
                 ? ` · CRM value: ${call.dealValue.toLocaleString()}`
@@ -323,7 +341,12 @@ export function CallDetail({
             <button type="button" className="figma-button" onClick={() => onTab("notes")}>
               Add note
             </button>
-            {canAssign && call.rep_id && (
+            {workspace && (
+              <button className="figma-button" onClick={() => onTab("methodology")}>
+                Playbook
+              </button>
+            )}
+            {canAssign && call.rep_id && !workspace && (
               <button
                 type="button"
                 className="figma-button"
@@ -511,24 +534,26 @@ export function CallDetail({
       >
         {(
           [
-            ["summary", "Overview"],
+            ["summary", workspace ? "Review" : "Overview"],
             ["transcript", "Transcript"],
             ["analysis", workspace ? "Behaviors" : "Analysis"],
             ["methodology", "Methodology"],
             ["scores", "Learning moments"],
             ["notes", "Notes"],
           ] as const
-        ).map(([key, label]) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={tab === key}
-            onClick={() => onTab(key)}
-            className="shrink-0 rounded-full px-3 py-2 text-[13px]"
-          >
-            {label}
-          </button>
-        ))}
+        )
+          .filter(([key]) => !workspace || key === "summary" || key === "transcript")
+          .map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={tab === key}
+              onClick={() => onTab(key)}
+              className="shrink-0 rounded-full px-3 py-2 text-[13px]"
+            >
+              {label}
+            </button>
+          ))}
       </nav>
       <CallRecording
         key={call.id}
@@ -538,18 +563,20 @@ export function CallDetail({
         seekRequest={request}
         onPositionChange={setPlaybackPosition}
       />
-      <FigmaCallTimeline
-        analysis={analysis ?? null}
-        duration={call.duration}
-        turns={sourceTurns ?? []}
-        structuredTurns={sourceStructuredTurns}
-        position={playbackPosition ?? localSeek}
-        activeMoment={moment}
-        onSelect={(e, key) => {
-          if (key) setMoment(key);
-          selectEvidence(e, workspace && tab === "analysis" ? "analysis" : "summary");
-        }}
-      />
+      {!workspace && (
+        <FigmaCallTimeline
+          analysis={analysis ?? null}
+          duration={call.duration}
+          turns={sourceTurns ?? []}
+          structuredTurns={sourceStructuredTurns}
+          position={playbackPosition ?? localSeek}
+          activeMoment={moment}
+          onSelect={(e, key) => {
+            if (key) setMoment(key);
+            selectEvidence(e, workspace && tab === "analysis" ? "analysis" : "summary");
+          }}
+        />
+      )}
       {tab === "notes" ? (
         <CallNotes key={call.id} callId={call.id} />
       ) : tab === "scores" ? (
@@ -620,6 +647,8 @@ export function CallDetail({
         </section>
       ) : tab === "transcript" ? (
         transcript
+      ) : workspace && behaviorSupplement ? (
+        behaviorSupplement
       ) : (
         <div className={`grid gap-4 ${!workspace && tab === "summary" ? "xl:grid-cols-2" : ""}`}>
           {!workspace && tab === "summary" && transcript}

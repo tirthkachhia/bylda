@@ -55,7 +55,7 @@ describe("stored publication presentations", () => {
         "original-run",
         "turnId=8",
         "source-call",
-        "v2",
+        "Coaching report",
         "America/New_York",
       ])
         expect(html).toContain(value);
