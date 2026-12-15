@@ -7,7 +7,7 @@ import { BehaviorIcon } from "../visualizations";
 import { Go, Section, Action } from "../primitives";
 import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
-import { counts, ranked, comparable, guidance } from "@/lib/bylda-v2/coaching";
+import { core, counts, ranked, comparable, guidance } from "@/lib/bylda-v2/coaching";
 import { QueryState } from "./QueryState";
 
 export function LiveBehavioral() {
@@ -53,18 +53,21 @@ export function BehaviorTable({
   if (compact)
     return (
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {rows.map((row) => (
-          <button
-            className="b2-compare-measure"
-            key={row.behavior}
-            disabled={!row.current.eligible}
-            onClick={() => openCalls(row.behavior)}
-          >
-            <BehaviorIcon behavior={row.behavior} />
-            <span>{behaviorLabels[row.behavior]}</span>
-            <strong>{counts(row.current)}</strong>
-          </button>
-        ))}
+        {core.map((behavior) => {
+          const current = rows.find((row) => row.behavior === behavior)?.current;
+          return (
+            <button
+              className="b2-compare-measure"
+              key={behavior}
+              disabled={!current?.eligible}
+              onClick={() => openCalls(behavior)}
+            >
+              <BehaviorIcon behavior={behavior} />
+              <span>{behaviorLabels[behavior]}</span>
+              <strong>{current ? counts(current) : "Not measured"}</strong>
+            </button>
+          );
+        })}
       </QueryState>
     );
   return (

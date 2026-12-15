@@ -3927,6 +3927,21 @@
     400 32px/38px Inter,
     sans-serif;
 }
+/* Reserve the heading and all four metrics while each rep loads independently. */
+.b2-rep-comparison {
+  grid-auto-rows: minmax(36px, auto);
+  row-gap: 0;
+}
+.b2-rep-comparison > div {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.b2-rep-comparison h2 {
+  align-self: center;
+}
 .b2-modal .b2-compare-measure {
   width: 100%;
   display: flex;

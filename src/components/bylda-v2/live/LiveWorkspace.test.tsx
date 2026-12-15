@@ -569,6 +569,20 @@ describe("PR #11 layout with the live backend", () => {
     expect(dialog.textContent).toContain("Sam Live");
     expect(dialog.textContent).toContain("Alex Live");
     expect(dialog.textContent).toContain("0 of 20");
+    const columns = dialog.querySelectorAll(".b2-rep-comparison > div");
+    expect(columns).toHaveLength(2);
+    for (const column of columns) {
+      const measures = [...column.querySelectorAll<HTMLButtonElement>(".b2-compare-measure")];
+      expect(
+        measures.map((measure) => measure.querySelector("span:last-of-type")?.textContent),
+      ).toEqual([
+        "Asks about needs",
+        "Clarifies before answering",
+        "Checks understanding",
+        "Confirms next step",
+      ]);
+      expect(measures[3].disabled).toBe(true);
+    }
     expect(state.scopes).toContainEqual(["v2-landscape", "org", "rep-2", 60]);
     const period = host.querySelector<HTMLSelectElement>('[aria-label="Profile source period"]')!;
     act(() => {
