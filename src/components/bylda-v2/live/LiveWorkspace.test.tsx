@@ -342,6 +342,17 @@ describe("PR #11 layout with the live backend", () => {
       repId: undefined,
     });
   });
+  it("preserves the team filter when opening one rep’s call", () => {
+    render("home");
+    act(() => host.querySelector<HTMLButtonElement>(".ph-call button")!.click());
+    expect(state.go).toHaveBeenLastCalledWith("call", undefined, call.id, {
+      behavior: "listening",
+    });
+    act(() => host.querySelector<HTMLButtonElement>(".ph-play")!.click());
+    expect(state.go).toHaveBeenLastCalledWith("call", "canonical:canonical-run:7", call.id, {
+      behavior: "clarification",
+    });
+  });
   it("starts a coaching plan for the highlighted rep and behavior", () => {
     render("home");
     const plan = [...host.querySelectorAll("button")].find((b) =>

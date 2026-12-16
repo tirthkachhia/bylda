@@ -137,7 +137,6 @@ export function LiveHome() {
                           if (!example?.item) return openCalls();
                           go("call", undefined, example.call.id, {
                             behavior,
-                            repId: example.call.rep_id ?? undefined,
                           });
                         }}
                       >
@@ -264,7 +263,6 @@ export function LiveHome() {
                       onClick={() =>
                         go("call", undefined, call.id, {
                           behavior,
-                          repId: call.rep_id ?? undefined,
                         })
                       }
                     >
@@ -290,7 +288,7 @@ export function LiveHome() {
                             "call",
                             "canonical:" + item.run_id + ":" + item.evidence.rep[0].turn_id,
                             call.id,
-                            { behavior: item.behavior_key, repId: call.rep_id ?? undefined },
+                            { behavior: item.behavior_key },
                           )
                         }
                       >
