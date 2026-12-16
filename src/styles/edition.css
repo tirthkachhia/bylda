@@ -4,7 +4,9 @@
   .b2-modal {
     --paper: #f8f7f2;
     --ink: #20211c;
-    --ember: #f04013;
+    --accent: #8d2436;
+    --accent-deep: #691a2b;
+    --accent-on-dark: #ee98a7;
     --dim: #676860;
     --line: #d7d6cd;
     --b2-shell: var(--paper);
@@ -13,9 +15,9 @@
     --b2-secondary: var(--dim);
     --b2-text: var(--ink);
     --b2-action: var(--ink);
-    --b2-blue: #ae340e;
+    --b2-blue: var(--accent-deep);
     --b2-selected: #eeeae0;
-    --b2-focus: var(--ember);
+    --b2-focus: var(--accent);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -88,7 +90,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--ember);
+    background: var(--accent);
     position: absolute;
     left: -11px;
     opacity: 0;
@@ -119,7 +121,7 @@
   .ed-voice {
     gap: 2px;
     justify-content: center;
-    color: var(--ember);
+    color: var(--accent);
   }
   .ed-voice i {
     width: 2.6px;
@@ -172,7 +174,7 @@
   }
   .ed-tools strong:before {
     content: "";
-    background: var(--ember);
+    background: var(--accent);
     height: 13px;
     width: 6px;
     transform: skew(-12deg);
@@ -257,11 +259,11 @@
     color: var(--paper);
   }
   .ed-actions button:first-child:hover {
-    background: #ae340e;
+    background: var(--accent-deep);
   }
   .ed-actions button + button:hover,
   .ed-columns .b2-link:hover {
-    color: #a93510;
+    color: var(--accent-deep);
   }
   .ed-actions button svg {
     transition: transform 0.3s;
@@ -328,7 +330,7 @@
     transform: skewX(-12deg);
   }
   .ed-feature .ph-source span:first-child:before {
-    background: var(--ember);
+    background: var(--accent);
   }
   .ed-feature .ph-source span:last-child {
     color: var(--dim);
@@ -418,7 +420,7 @@
     font-size: 14px;
   }
   .ed-columns .ph-call button:hover q {
-    color: #a7330e;
+    color: var(--accent-deep);
   }
   .ed-columns .ph-play {
     background: transparent;
@@ -428,10 +430,10 @@
     gap: 8px;
   }
   .ed-columns .ph-play svg {
-    color: var(--ember);
+    color: var(--accent);
   }
   .ed-columns .ph-play:hover {
-    background: #f1e7dc;
+    background: #f1e5e7;
   }
   .b2-live .ed-columns .ed-stat {
     display: grid;
@@ -468,10 +470,10 @@
     background: currentColor;
   }
   .ed-stat[aria-pressed="true"] .ed-ticks {
-    color: var(--ember);
+    color: var(--accent);
   }
   .ed-stat[aria-pressed="true"] strong {
-    color: #c2370f;
+    color: var(--accent-deep);
   }
   .ed-columns footer {
     margin-top: 13px;
@@ -523,7 +525,9 @@
     --b2-border: var(--line);
     --b2-text: var(--paper);
     --b2-secondary: var(--dim);
-    --b2-blue: #ff855e;
+    --accent: #b64a60;
+    --b2-blue: var(--accent-on-dark);
+    --b2-focus: var(--accent-on-dark);
     animation: ed-in 0.4s both;
   }
   .ed-room::backdrop {
@@ -660,7 +664,7 @@
     border: none;
     color: var(--paper);
     outline: none;
-    caret-color: var(--ember);
+    caret-color: var(--accent-on-dark);
     padding: 0;
     box-shadow: none;
   }
@@ -671,7 +675,7 @@
     width: 43px;
     height: 43px;
     border-radius: 50%;
-    background: var(--ember);
+    background: var(--accent);
     color: white;
     display: grid;
     place-items: center;
@@ -696,7 +700,7 @@
     color: #cbccc3;
   }
   .ed-prompts button svg {
-    color: #ff7041;
+    color: var(--accent-on-dark);
     flex: none;
   }
   .ed-prompts button:hover,
@@ -768,7 +772,7 @@
   }
   .ed-answer aside .ed-caption > span {
     margin-right: auto;
-    color: #ff8154;
+    color: var(--accent-on-dark);
   }
   .ed-room .ed-step button:hover {
     background: var(--paper);
@@ -797,7 +801,7 @@
   }
   .ed-room .b2-evidence-reference span:last-child,
   .ed-room .b2-evidence-reference svg {
-    color: #ff8154;
+    color: var(--accent-on-dark);
   }
   .ed-room .b2-evidence-reference:hover span:last-child {
     text-decoration: underline;
@@ -879,7 +883,7 @@
     display: none;
   }
   .ed-nav button[aria-current] {
-    color: #bc350b;
+    color: var(--accent-deep);
   }
   .ed-nav svg {
     display: block;
@@ -1058,7 +1062,7 @@
     left: 50%;
     width: 100vw;
     height: 115%;
-    color: #ff702e;
+    color: var(--accent);
     opacity: 0.4;
     transform: translate(-50%, -50%);
     pointer-events: none;
@@ -1073,7 +1077,7 @@
     opacity: 0.63;
   }
   .ed-revisit {
-    color: #ffc1a7;
+    color: var(--accent-on-dark);
     font-size: 13px;
     font-weight: 500;
     margin-right: 20px;
@@ -1091,7 +1095,7 @@
   }
   .b2-live .b2-shell .b2-primary:hover:enabled,
   .b2-modal .b2-primary:hover:enabled {
-    background: #ac340e;
+    background: var(--accent-deep);
   }
   .b2-root.b2-live [data-behavior] {
     --behavior-ink: var(--ink);
@@ -1115,7 +1119,7 @@
     letter-spacing: -0.02em;
   }
   .b2-live .b2-surface .b2-tabs button[aria-selected="true"] {
-    border-color: var(--ember);
+    border-color: var(--accent);
     color: var(--ink);
   }
   .b2-live .b2-surface .b2-tabs button:hover {
@@ -1153,8 +1157,8 @@
     background: #e3ded2;
   }
   .b2-live .b2-surface .b2-call-review .page30-transcript-line[aria-current="true"] {
-    background: #ffe3cf !important;
-    box-shadow: inset 3px 0 var(--ember);
+    background: #f6e0e5 !important;
+    box-shadow: inset 3px 0 var(--accent);
   }
   .b2-live .b2-surface .b2-call-review,
   .b2-live .b2-surface .b2-library > div > .b2-table-scroll,
@@ -1193,7 +1197,7 @@
   .b2-live .b2-surface .b2-call-preview blockquote,
   .b2-modal .b2-call-preview blockquote {
     background: none;
-    border-left: 3px solid var(--ember);
+    border-left: 3px solid var(--accent);
     font: italic 400 24px/1.22 var(--serif);
     letter-spacing: -0.035em;
     color: var(--ink);
@@ -1216,7 +1220,7 @@
   }
   .b2-live .ph-start li span {
     background: none;
-    color: var(--ember);
+    color: var(--accent);
     font: italic 40px/1 var(--serif);
   }
   .b2-live .ph-start li span:before {
@@ -1248,7 +1252,7 @@
   }
   .b2-live .ph-paper span:nth-of-type(3) i {
     --end: 42%;
-    --ink: var(--ember);
+    --ink: var(--accent);
   }
   .b2-live .b2-surface .ed-tools .b2-header-links {
     display: flex;

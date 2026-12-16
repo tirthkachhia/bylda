@@ -11,7 +11,7 @@ export function Signature() {
         <path d="M122 4h7v30.5h-7V31q-2.6 4-7.4 4c-14 0-14-23 0-23q4.8 0 7.4 4Zm-11 19.5a5.6 5.9 0 1 0 11.2 0 5.6 5.9 0 1 0-11.2 0" />
         <path d="M131 19.3q.9-7.4 11-7.4c7.4 0 10.7 3.2 10.7 9.6v13h-6.8V32q-2.5 3.2-7.8 3.2c-9.6 0-10.5-12-.9-13.6l8.4-1.3q0-3.6-4-3.6-3.2 0-3.9 2.6Zm14.7 5-5.8 1c-4 .7-3.8 5 .4 5 3.3 0 5.4-2.3 5.4-6Z" />
       </g>
-      <g fill="var(--ember,#f1431e)" transform="translate(2 0) skewX(-12)">
+      <g fill="var(--accent,#8d2436)" transform="translate(2 0) skewX(-12)">
         <path d="M5 19 12 13V37L5 31Z" />
         <path d="M14.5 11 21.5 5V37H14.5Z" />
         <path d="M24 5 31 10V32L24 37Z" />
@@ -31,7 +31,7 @@ export function Voice() {
 }
 
 const palettes = [
-  ["#aa2304", "#f83906", "#ff631b", "#ff9662", "#ff4508", "#ad1a02"],
+  ["#4a0e1a", "#781b2d", "#a3374a", "#c45d72", "#8d2436", "#501220"],
   ["#101110", "#20211f", "#44443e", "#86847a", "#363632", "#090908"],
 ];
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -81,14 +81,14 @@ export function Imprint({
           </linearGradient>
         ))}
         <linearGradient id={id + "face"} x1="0" y1=".8" x2="1" y2=".22">
-          <stop stopColor="#080301" stopOpacity=".53" />
-          <stop offset=".5" stopColor="#2a0900" stopOpacity=".08" />
-          <stop offset=".84" stopColor="#fe8863" stopOpacity="0" />
+          <stop stopColor="#100709" stopOpacity=".53" />
+          <stop offset=".5" stopColor="#260b13" stopOpacity=".08" />
+          <stop offset=".84" stopColor="#ff98ac" stopOpacity="0" />
           <stop offset="1" stopColor="white" stopOpacity=".32" />
         </linearGradient>
         <radialGradient id={id + "shade"}>
-          <stop stopColor={orb ? "#f34a24" : "#703415"} stopOpacity=".32" />
-          <stop offset="1" stopColor={orb ? "#f34a24" : "#703415"} stopOpacity="0" />
+          <stop stopColor={orb ? "#b64a60" : "#591d2c"} stopOpacity=".32" />
+          <stop offset="1" stopColor={orb ? "#b64a60" : "#591d2c"} stopOpacity="0" />
         </radialGradient>
       </defs>
       <ellipse
@@ -126,12 +126,12 @@ export function Imprint({
                 } as CSSProperties
               }
             >
-              <ellipse rx={rx} ry={height} cx={-2.4} fill={ink ? "#0b0c0b" : "#982309"} />
+              <ellipse rx={rx} ry={height} cx={-2.4} fill={ink ? "#0b0c0b" : "#591321"} />
               <ellipse
                 rx={rx}
                 ry={height}
                 fill={`url(#${id}${ink ? 1 : 0})`}
-                stroke={ink ? "#807e72" : "#ff815a"}
+                stroke={ink ? "#807e72" : "#bf6375"}
                 strokeWidth=".85"
               />
               <ellipse rx={rx - 0.8} ry={height - 0.8} fill={`url(#${id}face)`} />
