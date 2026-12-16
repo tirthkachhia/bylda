@@ -371,6 +371,22 @@ describe("PR #11 layout with the live backend", () => {
     act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
   });
+  it("switches the brief, graphic, and call filter together", () => {
+    render("home");
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next behavior"]')!.click());
+    expect(host.querySelector("h1")?.textContent).toContain(
+      "15 missed chances to clarify objections",
+    );
+    expect(host.querySelector(".ed-imprint")?.getAttribute("aria-label")).toContain(
+      "15 missed and 5 completed",
+    );
+    act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
+    expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
+      behavior: "clarification",
+    });
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous behavior"]')!.click());
+    expect(host.querySelector("h1")?.textContent).toContain("check understanding");
+  });
   it("keeps coaching tabs in the URL", () => {
     render("development");
     act(() =>

@@ -1,13 +1,12 @@
 import {
   ArrowRight,
-  Play,
-  Sparkles,
-  Target,
+  ArrowLeft,
+  Plus,
   ArrowUpRight,
   ArrowDownRight,
   AudioLines,
 } from "lucide-react";
-import { Signal } from "../Phantom";
+import { Imprint } from "../Edition";
 import { Rate, Initials } from "../insights";
 import { callName } from "@/lib/bylda-v2/call-display";
 import { useState } from "react";
@@ -40,9 +39,19 @@ export function LiveHome() {
   const since = new Date(Date.parse(until) - days * 86400000).toISOString();
   const q = useQuery(canonicalExplorerQuery(c.organizationId, { repId, days, until }));
   const rows = ranked(q.data?.rows);
-  const focus = rows.find(
+  const [choice, choose] = useState<string>();
+  const choices = rows.filter(
     (row) => adequate(row.current) && row.current.observed < row.current.eligible,
   );
+  const focus = choices.find((row) => row.behavior === choice) ?? choices[0];
+  function selectBehavior(value: string) {
+    choose(value);
+    document.getElementById("b2-main")?.scrollTo({ top: 0 });
+  }
+  const step = (d: number) =>
+    selectBehavior(
+      choices[(choices.indexOf(focus) + choices.length + d) % choices.length].behavior,
+    );
   const behavior = focus?.behavior;
   const calls = useQuery({
     queryKey: ["v2-home-calls", c.organizationId, repId, days, behavior, until],
@@ -113,227 +122,252 @@ export function LiveHome() {
   return (
     <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
       <div className="b2-coach-home" data-manager={c.manager}>
-        <div className="ph-top">
-          <div className={c.manager ? "ph-hero" : "ph-card"}>
-            {c.manager ? (
-              <>
-                <Signal />
-                <div className="ph-kicker">
-                  <Sparkles size={16} /> Coaching priority
-                </div>
-                {ready && behavior && lead ? (
-                  <>
-                    <h1>
-                      <em>
-                        {missed} missed {missed === 1 ? "chance" : "chances"}
-                      </em>{" "}
-                      to {actions[behavior as keyof typeof actions]}
-                    </h1>
-                    <p>{lead.action}</p>
-                    <div className="b2-actions">
-                      <button
-                        className="b2-button b2-primary"
-                        onClick={() => {
-                          if (!example?.item) return openCalls();
-                          go("call", undefined, example.call.id, {
-                            behavior,
-                          });
-                        }}
-                      >
-                        <Play size={14} fill="currentColor" />
-                        {example ? "Review example" : "Review calls"}
-                      </button>
-                      <button className="b2-button" onClick={plan}>
-                        Plan coaching <ArrowRight size={16} />
-                      </button>
-                    </div>
-                  </>
-                ) : (
+        {c.manager ? (
+          <>
+            {ready && behavior && lead ? (
+              <div className="ed-feature">
+                <div className="ed-lead" aria-live="polite" key={behavior}>
                   <h1>
-                    {!q.data?.totalCalls
-                      ? "Import your first call to start coaching."
-                      : rows.some((r) => adequate(r.current))
-                        ? "No gaps in the behaviors with enough evidence."
-                        : "More calls are needed to choose a coaching focus."}
+                    {missed} missed {missed === 1 ? "chance" : "chances"}{" "}
+                    <em>to {actions[behavior as keyof typeof actions]}.</em>
                   </h1>
-                )}
-                {ready ? (
-                  <button className="ph-source" onClick={openCalls}>
-                    <AudioLines size={15} />
-                    {counts(ready)} done across {ready.calls} {ready.calls === 1 ? "call" : "calls"}{" "}
-                    <ArrowRight size={14} />
-                  </button>
-                ) : (
-                  <Go area="calls" view="import">
-                    Import calls
-                  </Go>
-                )}
-              </>
-            ) : (
-              <>
-                <h1>{win ? coachingFor(win).win : "Your latest call"}</h1>
-                {review[0] && (
-                  <Go area="call" id={review[0].id}>
-                    {callName(review[0])}
-                  </Go>
-                )}
-                {[win, miss].map(
-                  (m) =>
-                    m && (
-                      <section key={m.id}>
-                        <h2>{m.observed ? "Keep doing" : "Change on your next call"}</h2>
-                        <Go
-                          area="call"
-                          id={m.call_id}
-                          view={"canonical:" + m.run_id + ":" + m.anchor}
-                        >
-                          {timeLabel(m.evidence.rep[0]?.start_s ?? null)} ·{" "}
-                          {behaviorLabels[m.behavior_key]}
-                        </Go>
-                        <blockquote>{m.evidence.rep[0]?.text}</blockquote>
-                        {!m.observed && <p>{coachingFor(m).action}</p>}
-                      </section>
-                    ),
-                )}
-                {!moments.length && !calls.isPending && (
-                  <Notice>
-                    {review.length
-                      ? "There’s no verified finding on this call yet."
-                      : "No calls in this period."}
-                  </Notice>
-                )}
-              </>
-            )}
-          </div>
-          <aside className="ph-card ph-team">
-            <h2>
-              {c.manager ? "Team behaviors" : "My focus"}{" "}
-              <span className="b2-meta">
-                {q.data?.totalCalls} {q.data?.totalCalls === 1 ? "call" : "calls"}
-              </span>
-            </h2>
-            {!c.manager && (
-              <>
-                <p>{active?.title ?? "No active focus yet."}</p>
-                {active && (
-                  <p>
-                    {active.followUp ? counts(active.followUp) : "Waiting for new chances"} · Check
-                    after {active.targetEligible} chances
-                  </p>
-                )}
-                <Go area="development">Open coaching</Go>
-                <h2>My progress</h2>
-              </>
-            )}
-            {rows.map((r) => (
-              <button
-                className="ph-stat"
-                key={r.behavior}
-                disabled={!r.current.eligible}
-                onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
-              >
-                <span>{behaviorLabels[r.behavior]}</span>
-                <small>
-                  {r.current.eligible > 0 && `${r.current.observed}/${r.current.eligible}`}
-                </small>
-                <Rate value={r.current} />
-              </button>
-            ))}
-            <div className="b2-actions">
-              <Go area="intelligence">All behaviors</Go>
-              {c.manager && <Go area="people">By rep</Go>}
-            </div>
-          </aside>
-        </div>
-        {c.manager && (
-          <div className="ph-bottom">
-            <Section title="Calls worth reviewing" action={<Go area="calls">All calls</Go>}>
-              <QueryState
-                pending={calls.isPending}
-                error={calls.error || sources.error}
-                retry={() => {
-                  void calls.refetch();
-                  void sources.refetch();
-                }}
-              >
-                {clips.map(({ call, item }) => (
-                  <div key={call.id} className="ph-call">
-                    <Initials name={call.repName ?? "Unassigned"} />
+                  <p>{lead.action}</p>
+                  <div className="ed-actions">
                     <button
-                      onClick={() =>
-                        go("call", undefined, call.id, {
-                          behavior,
-                        })
-                      }
+                      onClick={() => {
+                        if (!example?.item) return openCalls();
+                        go("call", undefined, example.call.id, { behavior });
+                      }}
                     >
-                      <strong>{callName(call)}</strong>
-                      <small>
-                        {call.repName ?? "Unassigned"} ·{" "}
-                        {formatWhen(call.started_at ?? call.created_at)}
-                      </small>
+                      {example ? "Review example" : "Review calls"} <ArrowUpRight size={17} />
                     </button>
-                    {item && (
-                      <span className="ph-badge" data-state={item.observed ? "Done" : "Missed"}>
-                        {item.observed ? "Done" : "Missed"}
-                      </span>
-                    )}
-                    {item?.evidence.rep[0]?.start_s != null ? (
-                      <button
-                        className="ph-play"
-                        aria-label={
-                          "Inspect exchange at " + timeLabel(item.evidence.rep[0].start_s)
-                        }
-                        onClick={() =>
-                          go(
-                            "call",
-                            "canonical:" + item.run_id + ":" + item.evidence.rep[0].turn_id,
-                            call.id,
-                            { behavior: item.behavior_key },
-                          )
-                        }
-                      >
-                        <Play size={12} fill="currentColor" />
-                        {timeLabel(item.evidence.rep[0].start_s)}
-                      </button>
-                    ) : (
-                      <Go area="call" id={call.id}>
-                        Review
-                      </Go>
-                    )}
+                    <button onClick={plan}>
+                      Plan coaching <Plus size={16} />
+                    </button>
                   </div>
-                ))}
-                {!review.length && (
-                  <Go area="calls" view="import">
-                    Import calls
-                  </Go>
-                )}
-              </QueryState>
-            </Section>
-            {behavior && lead && ready && (
-              <aside className="ph-card ph-plan">
-                <h2>
-                  <Target size={19} /> Coaching plan
-                </h2>
-                <h3>{behaviorLabels[behavior]}</h3>
-                <p>{lead.check}</p>
-                <small>Compare periods with at least 15 opportunities across 3 calls each.</small>
-                {candidate && (
-                  <button className="ph-person" onClick={plan}>
-                    <Initials name={candidate.name} />
-                    <span>
-                      <strong>{candidate.name}</strong>
-                      <small>
-                        {candidate.eligible - candidate.observed} missed of {candidate.eligible}{" "}
-                        chances
-                      </small>
-                    </span>
-                    <span>
-                      Set focus <ArrowRight size={15} />
-                    </span>
-                  </button>
-                )}
-              </aside>
+                </div>
+                <figure>
+                  <Imprint key={behavior} missed={missed} total={ready.eligible} />
+                  <figcaption>
+                    <button className="ph-source" onClick={openCalls}>
+                      <span>{missed} missed</span>
+                      <span>{ready.observed} done</span>
+                      <span>Across {ready.calls} calls</span>
+                    </button>
+                    {choices.length > 1 && (
+                      <div className="ed-step">
+                        <button aria-label="Previous behavior" onClick={() => step(-1)}>
+                          <ArrowLeft size={16} />
+                        </button>
+                        <button aria-label="Next behavior" onClick={() => step(1)}>
+                          <ArrowRight size={16} />
+                        </button>
+                      </div>
+                    )}
+                  </figcaption>
+                </figure>
+              </div>
+            ) : (
+              <div className="ed-empty">
+                <h1>
+                  {!q.data?.totalCalls
+                    ? "Import your first call to start coaching."
+                    : rows.some((r) => adequate(r.current))
+                      ? "No gaps in the behaviors with enough evidence."
+                      : "More calls are needed to choose a coaching focus."}
+                </h1>
+                <Go area="calls" view="import">
+                  Import calls
+                </Go>
+              </div>
             )}
+            <div className="ed-columns">
+              <section>
+                <header>
+                  <h2>Calls to review</h2>
+                  <Go area="calls">
+                    All calls <ArrowUpRight size={14} />
+                  </Go>
+                </header>
+                <QueryState
+                  pending={calls.isPending}
+                  error={calls.error || sources.error}
+                  retry={() => {
+                    void calls.refetch();
+                    void sources.refetch();
+                  }}
+                >
+                  {clips.map(({ call, item }, i) => (
+                    <div key={call.id} className="ph-call">
+                      <span className="ed-idx">0{i + 1}</span>
+                      <button onClick={() => go("call", undefined, call.id, { behavior })}>
+                        <strong>{callName(call)}</strong>{" "}
+                        <small>
+                          {call.repName ?? "Unassigned"} ·{" "}
+                          {formatWhen(call.started_at ?? call.created_at)}
+                        </small>
+                        {item?.evidence.buyer[0]?.text && <q>{item.evidence.buyer[0].text}</q>}
+                      </button>
+                      {item?.evidence.rep[0]?.start_s != null ? (
+                        <button
+                          className="ph-play"
+                          aria-label={
+                            "Inspect exchange at " + timeLabel(item.evidence.rep[0].start_s)
+                          }
+                          onClick={() =>
+                            go(
+                              "call",
+                              "canonical:" + item.run_id + ":" + item.evidence.rep[0].turn_id,
+                              call.id,
+                              { behavior: item.behavior_key },
+                            )
+                          }
+                        >
+                          <AudioLines size={18} />
+                          {timeLabel(item.evidence.rep[0].start_s)}
+                        </button>
+                      ) : (
+                        <Go area="call" id={call.id}>
+                          Review
+                        </Go>
+                      )}
+                    </div>
+                  ))}
+                  {!review.length && (
+                    <Go area="calls" view="import">
+                      Import calls
+                    </Go>
+                  )}
+                </QueryState>
+              </section>
+              <section>
+                <header>
+                  <h2>{repId ? "Rep" : "Team"} behaviors</h2>
+                  <Go area="intelligence">
+                    All behaviors <ArrowUpRight size={14} />
+                  </Go>
+                </header>
+                {rows.map((r) => {
+                  const { eligible, observed } = r.current;
+                  const ratio = eligible ? observed / eligible : 0;
+                  return (
+                    <button
+                      className="ed-stat"
+                      key={r.behavior}
+                      disabled={!eligible}
+                      aria-pressed={behavior === r.behavior}
+                      onClick={() => {
+                        if (choices.includes(r)) {
+                          selectBehavior(r.behavior);
+                        } else go("calls", undefined, undefined, { behavior: r.behavior });
+                      }}
+                    >
+                      <span>{behaviorLabels[r.behavior]}</span>
+                      <span className="ed-ticks" aria-hidden>
+                        {Array.from({ length: 30 }, (_, i) => (
+                          <i key={i} data-on={i < Math.round(ratio * 30)} />
+                        ))}
+                      </span>
+                      <strong title={counts(r.current)}>
+                        {eligible ? Math.round(100 * ratio) + "%" : "—"}
+                      </strong>
+                    </button>
+                  );
+                })}
+                <footer>
+                  <small>{q.data?.totalCalls} calls in this period</small>
+                  <Go area="people">
+                    By rep <ArrowUpRight size={14} />
+                  </Go>
+                </footer>
+              </section>
+            </div>
+            {candidate && lead && (
+              <button className="ed-plan" onClick={plan}>
+                <Initials name={candidate.name} />
+                <div>
+                  <strong>Practice with {candidate.name}</strong>
+                  <small>
+                    {candidate.eligible - candidate.observed} missed of {candidate.eligible} chances
+                  </small>
+                </div>
+                <p>{lead.check}</p>
+                <span>
+                  Set focus <ArrowRight size={16} />
+                </span>
+              </button>
+            )}
+          </>
+        ) : (
+          <div className="ph-top">
+            <div className="ph-card">
+              <h1>{win ? coachingFor(win).win : "Your latest call"}</h1>
+              {review[0] && (
+                <Go area="call" id={review[0].id}>
+                  {callName(review[0])}
+                </Go>
+              )}
+              {[win, miss].map(
+                (m) =>
+                  m && (
+                    <section key={m.id}>
+                      <h2>{m.observed ? "Keep doing" : "Change on your next call"}</h2>
+                      <Go
+                        area="call"
+                        id={m.call_id}
+                        view={"canonical:" + m.run_id + ":" + m.anchor}
+                      >
+                        {timeLabel(m.evidence.rep[0]?.start_s ?? null)} ·{" "}
+                        {behaviorLabels[m.behavior_key]}
+                      </Go>
+                      <blockquote>{m.evidence.rep[0]?.text}</blockquote>
+                      {!m.observed && <p>{coachingFor(m).action}</p>}
+                    </section>
+                  ),
+              )}
+              {!moments.length && !calls.isPending && (
+                <Notice>
+                  {review.length
+                    ? "There’s no verified finding on this call yet."
+                    : "No calls in this period."}
+                </Notice>
+              )}
+            </div>
+            <aside className="ph-card ph-team">
+              <h2>
+                My focus{" "}
+                <span className="b2-meta">
+                  {q.data?.totalCalls} {q.data?.totalCalls === 1 ? "call" : "calls"}
+                </span>
+              </h2>
+
+              <p>{active?.title ?? "No active focus yet."}</p>
+              {active && (
+                <p>
+                  {active.followUp ? counts(active.followUp) : "Waiting for new chances"} · Check
+                  after {active.targetEligible} chances
+                </p>
+              )}
+              <Go area="development">Open coaching</Go>
+              <h2>My progress</h2>
+              {rows.map((r) => (
+                <button
+                  className="ph-stat"
+                  key={r.behavior}
+                  disabled={!r.current.eligible}
+                  onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
+                >
+                  <span>{behaviorLabels[r.behavior]}</span>
+                  <small>
+                    {r.current.eligible > 0 && `${r.current.observed}/${r.current.eligible}`}
+                  </small>
+                  <Rate value={r.current} />
+                </button>
+              ))}
+              <div className="b2-actions">
+                <Go area="intelligence">All behaviors</Go>
+              </div>
+            </aside>
           </div>
         )}
         {changes.length > 0 && (
