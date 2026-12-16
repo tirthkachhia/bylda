@@ -1,8 +1,20 @@
+import {
+  ArrowRight,
+  Play,
+  Sparkles,
+  Target,
+  ArrowUpRight,
+  ArrowDownRight,
+  AudioLines,
+} from "lucide-react";
+import { Signal } from "../Phantom";
+import { Rate, Initials } from "../insights";
+import { callName } from "@/lib/bylda-v2/call-display";
 import { useState } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Go, Action, Section, Notice } from "../primitives";
-import { BehaviorIcon } from "../visualizations";
+import { Go, Section, Notice } from "../primitives";
+
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import { canonicalExplorerQuery, canonicalObservationsQuery } from "@/lib/bylda-v2/canonical";
 import { loadObjectives } from "@/lib/bylda-v2/development-service";
@@ -15,7 +27,7 @@ import {
   coachingFor,
   guidance,
 } from "@/lib/bylda-v2/coaching";
-import { loadCoachingCallsPage, callTitle, formatWhen } from "@/lib/coaching/calls";
+import { loadCoachingCallsPage, formatWhen } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
 
@@ -85,36 +97,56 @@ export function LiveHome() {
   const lead = focus && guidance[focus.behavior as keyof typeof guidance];
   const clips = review.map((call) => ({ call, item: moments.find((m) => m.call_id === call.id) }));
   const candidate = focus?.spread
-    .filter((r) => r.observed < r.eligible)
+    .filter((r) => (!repId || r.rep_id === repId) && r.observed < r.eligible)
     .sort((a, b) => b.eligible - b.observed - (a.eligible - a.observed))[0];
   const ready = focus?.current;
+  const missed = ready ? ready.eligible - ready.observed : 0;
+  const actions = {
+    clarification: "clarify objections",
+    discovery: "explore buyer needs",
+    listening: "check understanding",
+    "next-step": "agree on next steps",
+  };
+  const example = clips.find((x) => x.item && !x.item.observed && x.item.behavior_key === behavior);
+  const plan = () => go("development", "create:" + behavior, repId ?? candidate?.rep_id);
+  const openCalls = () => go("calls", undefined, undefined, { behavior });
   return (
     <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
       <div className="b2-coach-home" data-manager={c.manager}>
-        <div className="b2-coach-grid">
-          <div>
+        <div className="ph-top">
+          <div className={c.manager ? "ph-hero" : "ph-card"}>
             {c.manager ? (
               <>
-                <h2 className="sr-only">Coach this first</h2>
+                <Signal />
+                <div className="ph-kicker">
+                  <Sparkles size={16} /> Coaching priority
+                </div>
                 {ready && behavior && lead ? (
                   <>
                     <h1>
-                      <button
-                        className="b2-lead-link"
-                        onClick={() => go("calls", undefined, undefined, { behavior })}
-                      >
-                        {behaviorLabels[behavior]} — done in {counts(ready)} chances.
-                      </button>
+                      <em>
+                        {missed} missed {missed === 1 ? "chance" : "chances"}
+                      </em>{" "}
+                      to {actions[behavior as keyof typeof actions]}
                     </h1>
                     <p>{lead.action}</p>
                     <div className="b2-actions">
                       <button
-                        className="b2-link"
-                        onClick={() => go("calls", undefined, undefined, { behavior })}
+                        className="b2-button b2-primary"
+                        onClick={() => {
+                          if (!example?.item) return openCalls();
+                          go("call", undefined, example.call.id, {
+                            behavior,
+                            repId: example.call.rep_id ?? undefined,
+                          });
+                        }}
                       >
-                        Review {ready.calls} {ready.calls === 1 ? "call" : "calls"} ›
+                        <Play size={14} fill="currentColor" />
+                        {example ? "Review example" : "Review calls"}
                       </button>
-                      <Go area="reports">Open reports</Go>
+                      <button className="b2-button" onClick={plan}>
+                        Plan coaching <ArrowRight size={16} />
+                      </button>
                     </div>
                   </>
                 ) : (
@@ -126,17 +158,24 @@ export function LiveHome() {
                         : "More calls are needed to choose a coaching focus."}
                   </h1>
                 )}
-                <p className="b2-meta">
-                  Based on {q.data?.totalCalls} {q.data?.totalCalls === 1 ? "call" : "calls"} in the
-                  last {days} days. A focus needs 15 chances across 3 calls.
-                </p>
+                {ready ? (
+                  <button className="ph-source" onClick={openCalls}>
+                    <AudioLines size={15} />
+                    {counts(ready)} done across {ready.calls} {ready.calls === 1 ? "call" : "calls"}{" "}
+                    <ArrowRight size={14} />
+                  </button>
+                ) : (
+                  <Go area="calls" view="import">
+                    Import calls
+                  </Go>
+                )}
               </>
             ) : (
               <>
                 <h1>{win ? coachingFor(win).win : "Your latest call"}</h1>
                 {review[0] && (
                   <Go area="call" id={review[0].id}>
-                    {callTitle(review[0])}
+                    {callName(review[0])}
                   </Go>
                 )}
                 {[win, miss].map(
@@ -167,10 +206,12 @@ export function LiveHome() {
               </>
             )}
           </div>
-          <aside className="b2-audit-panel">
+          <aside className="ph-card ph-team">
             <h2>
               {c.manager ? "Team behaviors" : "My focus"}{" "}
-              <span className="b2-meta"> · last {days} days</span>
+              <span className="b2-meta">
+                {q.data?.totalCalls} {q.data?.totalCalls === 1 ? "call" : "calls"}
+              </span>
             </h2>
             {!c.manager && (
               <>
@@ -187,20 +228,16 @@ export function LiveHome() {
             )}
             {rows.map((r) => (
               <button
-                className="b2-audit-row"
+                className="ph-stat"
                 key={r.behavior}
                 disabled={!r.current.eligible}
                 onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
               >
-                <BehaviorIcon behavior={r.behavior} />
                 <span>{behaviorLabels[r.behavior]}</span>
-                <span className="b2-meta">
-                  {r.current.calls} {r.current.calls === 1 ? "call" : "calls"}
-                </span>
-                <strong>
-                  {counts(r.current)}
-                  {r.current.eligible ? " done" : ""}
-                </strong>
+                <small>
+                  {r.current.eligible > 0 && `${r.current.observed}/${r.current.eligible}`}
+                </small>
+                <Rate value={r.current} />
               </button>
             ))}
             <div className="b2-actions">
@@ -209,17 +246,8 @@ export function LiveHome() {
             </div>
           </aside>
         </div>
-        {changes.length > 0 && (
-          <Section title="What changed" meta={"Previous → last " + days + " days"}>
-            {changes.map((r) => (
-              <p key={r.behavior}>
-                {behaviorLabels[r.behavior]} · {counts(r.previous)} → {counts(r.current)}
-              </p>
-            ))}
-          </Section>
-        )}
         {c.manager && (
-          <div className="b2-home-review">
+          <div className="ph-bottom">
             <Section title="Calls worth reviewing" action={<Go area="calls">All calls</Go>}>
               <QueryState
                 pending={calls.isPending}
@@ -230,19 +258,33 @@ export function LiveHome() {
                 }}
               >
                 {clips.map(({ call, item }) => (
-                  <div key={call.id} className="b2-review-row">
-                    {item && <BehaviorIcon behavior={item.behavior_key} />}
-                    <div>
-                      <h3>{callTitle(call)}</h3>
-                      <span className="b2-meta">
-                        {call.repName}
-                        {!callTitle(call).startsWith("Call · ") &&
-                          " · " + formatWhen(call.started_at ?? call.created_at)}
+                  <div key={call.id} className="ph-call">
+                    <Initials name={call.repName ?? "Unassigned"} />
+                    <button
+                      onClick={() =>
+                        go("call", undefined, call.id, {
+                          behavior,
+                          repId: call.rep_id ?? undefined,
+                        })
+                      }
+                    >
+                      <strong>{callName(call)}</strong>
+                      <small>
+                        {call.repName ?? "Unassigned"} ·{" "}
+                        {formatWhen(call.started_at ?? call.created_at)}
+                      </small>
+                    </button>
+                    {item && (
+                      <span className="ph-badge" data-state={item.observed ? "Done" : "Missed"}>
+                        {item.observed ? "Done" : "Missed"}
                       </span>
-                    </div>
-                    {item?.evidence.rep[0]?.start_s != null && (
+                    )}
+                    {item?.evidence.rep[0]?.start_s != null ? (
                       <button
-                        className="b2-link"
+                        className="ph-play"
+                        aria-label={
+                          "Inspect exchange at " + timeLabel(item.evidence.rep[0].start_s)
+                        }
                         onClick={() =>
                           go(
                             "call",
@@ -252,26 +294,14 @@ export function LiveHome() {
                           )
                         }
                       >
+                        <Play size={12} fill="currentColor" />
                         {timeLabel(item.evidence.rep[0].start_s)}
                       </button>
+                    ) : (
+                      <Go area="call" id={call.id}>
+                        Review
+                      </Go>
                     )}
-                    <span>
-                      {item
-                        ? behaviorLabels[item.behavior_key] +
-                          " · " +
-                          (item.observed ? "Done" : "Missed")
-                        : ""}
-                    </span>
-                    <Action
-                      onClick={() =>
-                        go("call", undefined, call.id, {
-                          behavior,
-                          repId: call.rep_id ?? undefined,
-                        })
-                      }
-                    >
-                      Review call
-                    </Action>
                   </div>
                 ))}
                 {!review.length && (
@@ -282,30 +312,65 @@ export function LiveHome() {
               </QueryState>
             </Section>
             {behavior && lead && ready && (
-              <aside>
-                <Section title="Development priority">
-                  <h3>{behaviorLabels[behavior]}</h3>
-                  <p>{lead.question}</p>
-                  <div className="b2-actions">
-                    <Action onClick={() => go("calls", undefined, undefined, { behavior })}>
-                      Inspect evidence
-                    </Action>
-                    {candidate && (
-                      <button
-                        className="b2-link"
-                        onClick={() => go("development", "create:" + behavior, candidate.rep_id)}
-                      >
-                        Assign to {candidate.name}
-                      </button>
-                    )}
-                  </div>
-                </Section>
-                <Section title="How we’ll check">
-                  <p>{lead.check}</p>
-                </Section>
+              <aside className="ph-card ph-plan">
+                <h2>
+                  <Target size={19} /> Coaching plan
+                </h2>
+                <h3>{behaviorLabels[behavior]}</h3>
+                <p>{lead.check}</p>
+                <small>Compare periods with at least 15 opportunities across 3 calls each.</small>
+                {candidate && (
+                  <button className="ph-person" onClick={plan}>
+                    <Initials name={candidate.name} />
+                    <span>
+                      <strong>{candidate.name}</strong>
+                      <small>
+                        {candidate.eligible - candidate.observed} missed of {candidate.eligible}{" "}
+                        chances
+                      </small>
+                    </span>
+                    <span>
+                      Set focus <ArrowRight size={15} />
+                    </span>
+                  </button>
+                )}
               </aside>
             )}
           </div>
+        )}
+        {changes.length > 0 && (
+          <Section title="What changed" meta={"Compared with the previous " + days + " days"}>
+            <div className="ph-changes">
+              {changes.map((r) => {
+                const diff =
+                  100 *
+                  (r.current.observed / r.current.eligible -
+                    r.previous.observed / r.previous.eligible);
+                const Icon = diff > 0 ? ArrowUpRight : ArrowDownRight;
+                return (
+                  <button
+                    key={r.behavior}
+                    onClick={() => go("calls", undefined, undefined, { behavior: r.behavior })}
+                  >
+                    <span>{behaviorLabels[r.behavior]}</span>
+                    <strong data-up={diff > 0}>
+                      <Icon size={18} aria-hidden />
+                      <span className="sr-only">{diff > 0 ? "Up" : "Down"}</span>
+                      {Math.abs(diff) < 0.1
+                        ? "<0.1"
+                        : Math.abs(diff).toLocaleString(undefined, {
+                            maximumFractionDigits: 1,
+                          })}{" "}
+                      pts
+                    </strong>
+                    <small>
+                      {counts(r.previous)} → {counts(r.current)}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
         )}
       </div>
     </QueryState>

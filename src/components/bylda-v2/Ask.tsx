@@ -13,6 +13,48 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   const [scope, setScope] = useState(() =>
     contextScope(role, personalId, location.area, location.id),
   );
+  const subject = scope.split(" · ")[0].split(":")[0];
+  const scopeLabel =
+    (
+      {
+        personal: "My conversations",
+        call: "This call",
+        report: "This report",
+        reports: "Reports",
+        calls: "Calls",
+        workspace: "Team workspace",
+      } as Record<string, string>
+    )[subject] ?? "Workspace";
+  const prompts =
+    subject === "call"
+      ? [
+          "Where could the rep have clarified a concern?",
+          "Show the buyer’s exact words",
+          "What should the rep try next?",
+        ]
+      : subject === "report" || subject === "reports"
+        ? [
+            "What changed in the latest report?",
+            "Which calls support the findings?",
+            "What should I cover in the next one-on-one?",
+          ]
+        : location.area === "development"
+          ? [
+              "Which coaching plans need follow-up?",
+              "How has performance changed?",
+              "Show examples to practice",
+            ]
+          : role === "manager" && subject !== "personal"
+            ? [
+                "Who needs coaching first?",
+                "Show missed opportunities to clarify concerns",
+                "Which behaviors are improving?",
+              ]
+            : [
+                "What should I practice next?",
+                "Show clarification evidence",
+                "Review a coaching objective",
+              ];
   const storageKey = `bylda-v2:demo:chat:${role}:${personalId}`;
   const [messages, setMessages] = useState<AskMessage[]>([]),
     [draft, setDraft] = useState(""),
@@ -166,8 +208,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       <header>
         <h2>Ask Bylda</h2>
         <Action onClick={onClose}>Close</Action>
-        <span className="b2-meta">{scope}</span>
-        <Action onClick={() => setScopeOpen((v) => !v)}>Change scope</Action>
+        <span className="b2-meta">{service.mode === "live" ? scopeLabel : scope}</span>
+        <Action onClick={() => setScopeOpen((v) => !v)}>Change source</Action>
       </header>
       {scopeOpen && (
         <div className="b2-ask-scope">
@@ -203,12 +245,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         {!messages.length && (
           <div className="b2-ask-welcome">
             <h2>What would you like to understand?</h2>
-            <p>Ask about a behavior, inspect evidence, or review a development objective.</p>
-            {[
-              "What should I practice next?",
-              "Show clarification evidence",
-              "Review a coaching objective",
-            ].map((t) => (
+            <p>Ask about a call, compare behaviors or prepare for coaching.</p>
+            {prompts.map((t) => (
               <button
                 className="b2-list-row"
                 key={t}
@@ -346,7 +384,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
           ref={composer}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Ask a follow-up…"
+          placeholder={messages.length ? "Ask a follow-up…" : "Ask Bylda…"}
           aria-label="Message to Ask Bylda"
           maxLength={2000}
         />

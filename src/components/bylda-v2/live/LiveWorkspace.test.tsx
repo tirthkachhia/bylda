@@ -316,10 +316,10 @@ describe("PR #11 layout with the live backend", () => {
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;
     expect(card.textContent).toContain("Here is the offer.");
     expect([...card.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
-      "What happened",
+      "Call evidence",
       "Why it may matter",
       "Try next",
-      "How we’ll check",
+      "Practice check",
     ]);
     expect(card.textContent).toContain("next 5 objections");
     expect(host.textContent).not.toContain("Learning moments");
@@ -342,14 +342,22 @@ describe("PR #11 layout with the live backend", () => {
       repId: undefined,
     });
   });
+  it("starts a coaching plan for the highlighted rep and behavior", () => {
+    render("home");
+    const plan = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Plan coaching"),
+    );
+    act(() => plan!.click());
+    expect(state.go).toHaveBeenCalledWith("development", "create:listening", "rep");
+  });
   it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
     expect(host.querySelector("h1")?.textContent).toContain(
-      "Checks understanding — done in 0 of 20 chances",
+      "20 missed chances to check understanding",
     );
     expect(host.querySelector(".b2-landscape")).toBeNull();
     expect(host.textContent).not.toContain("What changed");
-    act(() => host.querySelector<HTMLButtonElement>("h1 button")!.click());
+    act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
   });
   it("keeps coaching tabs in the URL", () => {
@@ -443,6 +451,7 @@ describe("PR #11 layout with the live backend", () => {
   it("preselects the approved behavior and representative in a Home experiment", () => {
     render("development", true, "create:clarification", "rep-2");
     const planner = document.querySelector('[role="dialog"]')!;
+    expect(planner.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("15");
     expect(planner.querySelector("select")?.value).toBe("approved-clarification");
     expect(
       [...planner.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
