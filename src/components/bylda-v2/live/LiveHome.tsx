@@ -128,8 +128,13 @@ export function LiveHome() {
               <div className="ed-feature">
                 <div className="ed-lead" aria-live="polite" key={behavior}>
                   <h1>
-                    {missed} missed {missed === 1 ? "chance" : "chances"}{" "}
-                    <em>to {actions[behavior as keyof typeof actions]}.</em>
+                    <span className="ed-missed-count">{missed}</span>{" "}
+                    <span className="ed-finding">
+                      <span className="ed-missed-label">
+                        missed {missed === 1 ? "chance" : "chances"}
+                      </span>{" "}
+                      <span>to {actions[behavior as keyof typeof actions]}.</span>
+                    </span>
                   </h1>
                   <p>{lead.action}</p>
                   <div className="ed-actions">

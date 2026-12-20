@@ -323,6 +323,9 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         aria-label="Ask Bylda conversation"
         data-reading={reading}
         onCancel={onClose}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
       >
         <header>
           <button onClick={onClose} aria-label="Return to workspace">
@@ -452,9 +455,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                 <Contours />
                 <Imprint orb total={0} missed={0} busy={!!draft} />
               </div>
-              <h2>
-                Ask <em>Bylda</em>
-              </h2>
+              <h2>Ask Bylda</h2>
             </div>
           )}
           <div className="ed-input">

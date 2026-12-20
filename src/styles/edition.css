@@ -1,4 +1,3 @@
-@import "@fontsource/newsreader/latin-400-italic.css";
 @media screen {
   .b2-root.b2-live,
   .b2-modal {
@@ -21,7 +20,6 @@
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-    --serif: "Newsreader", Georgia, serif;
   }
   .b2-root.b2-live {
     padding: 0;
@@ -224,11 +222,38 @@
     color: var(--ink);
     margin: 0;
   }
-  .ed-feature h1 em {
-    display: block;
-    font: italic 400 1.08em/1 var(--serif);
-    margin-top: 0.1em;
-    letter-spacing: -0.061em;
+  .b2-live .ed-feature h1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px clamp(16px, 2vw, 30px);
+    font-size: clamp(28px, 3.4vw, 58px);
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+  .ed-missed-count {
+    color: var(--accent);
+    font-size: clamp(78px, 10vw, 164px);
+    line-height: 0.88;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.085em;
+    overflow-wrap: anywhere;
+  }
+  .ed-finding {
+    display: grid;
+    gap: 8px;
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+    padding-inline-start: clamp(12px, 1.55vw, 24px);
+    border-inline-start: 1px solid var(--line);
+    text-wrap: balance;
+  }
+  .ed-missed-label {
+    color: var(--accent-deep);
+    font: 600 12px/1.3 var(--mono);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
   }
   .b2-live .ed-lead p {
     font-size: clamp(15px, 1.24vw, 20px);
@@ -508,16 +533,21 @@
 @media screen {
   .b2-live dialog.ed-room {
     position: fixed;
-    inset: 0;
-    width: 100%;
+    inset: 84px var(--edge) auto auto;
+    width: min(752px, calc(100% - var(--edge) - 16px));
     max-width: none;
-    height: 100dvh;
+    height: min(636px, calc(100dvh - 104px));
     max-height: none;
     overflow: hidden;
     padding: 0;
     margin: 0;
-    border: none;
+    border: 1px solid #42433d;
+    border-radius: 16px;
     background: #181916;
+    box-shadow:
+      0 22px 64px #18191640,
+      0 4px 16px #18191626;
+    --ask-inset: clamp(14px, 3vw, 28px);
     color: var(--paper);
     color-scheme: dark;
     --line: #42433d;
@@ -531,7 +561,7 @@
     animation: ed-in 0.4s both;
   }
   .ed-room::backdrop {
-    background: #181916;
+    background: #18191626;
   }
   .ed-room[open] {
     display: flex;
@@ -551,8 +581,8 @@
     flex: none;
     justify-content: space-between;
     border-bottom: 1px solid var(--line);
-    height: 74px;
-    padding: 0 var(--edge);
+    height: 60px;
+    padding: 0 var(--ask-inset);
   }
   .ed-room .ed-sign {
     width: 102px;
@@ -593,14 +623,17 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 20px var(--edge) 7vh;
+    min-height: 0;
+    padding: 16px var(--ask-inset) 22px;
+    overscroll-behavior: contain;
   }
   .ed-intro {
-    margin: auto 0 32px;
+    flex: none;
+    margin: auto 0 14px;
     text-align: center;
   }
   .ed-orb {
-    width: clamp(145px, 34vh, 360px);
+    width: clamp(90px, 24dvh, 200px);
     margin: auto;
     display: block;
     overflow: visible;
@@ -626,23 +659,20 @@
   @keyframes ed-in {
     from {
       opacity: 0;
-      transform: scale(1.035);
+      transform: translateY(-6px) scale(0.985);
     }
   }
   .b2-live .ed-intro h2 {
     font:
-      450 clamp(46px, 6vw, 90px)/1.12 Geist,
+      550 clamp(32px, 5vw, 56px)/1.12 Geist,
       sans-serif;
     letter-spacing: -0.075em;
     color: inherit;
     margin-top: 6px;
   }
-  .ed-intro em {
-    font: italic 1.09em/1 var(--serif);
-    letter-spacing: -0.06em;
-  }
   .ed-input {
-    width: min(100%, 830px);
+    flex: none;
+    width: 100%;
     margin-bottom: auto;
   }
   .ed-input form {
@@ -655,7 +685,7 @@
   }
   .b2-root.b2-live .ed-room .ed-input form input {
     font:
-      400 clamp(18px, 1.65vw, 26px)/1.4 Geist,
+      400 clamp(16px, 1.75vw, 20px)/1.4 Geist,
       sans-serif;
     letter-spacing: -0.03em;
     background: transparent;
@@ -688,7 +718,7 @@
     opacity: 0.7;
   }
   .ed-prompts {
-    margin-top: 22px;
+    margin-top: 14px;
     justify-content: space-between;
     gap: 14px;
   }
@@ -709,21 +739,23 @@
   }
   .ed-room[data-reading="true"] .ed-input {
     margin: 0;
-    width: min(100%, 1240px);
-    position: sticky;
-    bottom: 0;
-    background: #181916;
-    padding-block: 18px 4vh;
+    padding-block-start: 8px;
   }
   .ed-room[data-reading="true"] .ed-room-body {
-    padding-bottom: 0;
+    overflow: hidden;
+    padding-block: 0 14px;
   }
   .ed-answer {
-    width: min(100%, 1240px);
-    margin: auto;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     display: grid;
+    align-content: start;
     grid-template-columns: 1.1fr 1fr;
-    padding: 5vh 0;
+    gap: 22px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px 4px 18px 0;
     animation: ed-rise 0.5s both;
     overflow-wrap: anywhere;
   }
@@ -731,11 +763,8 @@
   .ed-answer aside {
     min-width: 0;
   }
-  .ed-answer > section {
-    padding-right: 5vw;
-  }
   .ed-answer > aside {
-    padding-left: 5vw;
+    padding-left: 20px;
     border-left: 1px solid var(--line);
     display: flex;
     flex-direction: column;
@@ -758,16 +787,16 @@
   .ed-answer h2,
   .ed-answer q {
     font:
-      500 clamp(28px, 3.2vw, 50px)/1.12 Geist,
+      500 clamp(24px, 2.4vw, 34px)/1.12 Geist,
       sans-serif;
     letter-spacing: -0.055em;
     color: inherit;
-    margin: 26px 0;
+    margin: 18px 0;
   }
   .ed-answer p {
     white-space: pre-line;
     color: #d2d2c9;
-    font-size: clamp(16px, 1.32vw, 21px);
+    font-size: 16px;
     line-height: 1.58;
   }
   .ed-answer aside .ed-caption > span {
@@ -790,9 +819,13 @@
   }
   .ed-answer q {
     display: block;
-    font: italic 400 clamp(30px, 3.6vw, 58px)/1.09 var(--serif);
-    letter-spacing: -0.045em;
-    max-width: 22ch;
+    font:
+      460 clamp(20px, 2.3vw, 29px)/1.2 Geist,
+      sans-serif;
+    letter-spacing: -0.035em;
+    max-width: 26ch;
+    border-inline-start: 2px solid var(--accent);
+    padding-inline-start: 16px;
   }
   .ed-room .b2-evidence-reference span:first-child {
     font: 14px var(--mono);
@@ -913,10 +946,17 @@
   .ed-plan span:last-child {
     margin-left: auto;
   }
+  .b2-live dialog.ed-room {
+    inset: 68px max(12px, 3vw) auto;
+    width: min(752px, calc(100% - max(24px, 6vw)));
+    height: min(636px, calc(100dvh - 144px));
+    margin-inline: auto;
+  }
+}
+@media screen and (max-width: 660px) {
   .ed-answer {
     grid-template-columns: 1fr;
-    gap: 30px;
-    padding-top: 0;
+    gap: 20px;
   }
   .ed-answer > section,
   .ed-answer > aside {
@@ -927,13 +967,6 @@
     border-top: 1px solid var(--line);
     padding-top: 20px;
   }
-  .ed-room[data-reading="true"] .ed-input {
-    bottom: 0;
-    padding-block: 4px 14px;
-  }
-  .ed-room .ed-input input {
-    font-size: 17px;
-  }
   .ed-prompts {
     flex-direction: column;
     align-items: stretch;
@@ -941,9 +974,6 @@
   .ed-prompts button {
     justify-content: space-between;
     min-height: 32px;
-  }
-  .ed-intro {
-    margin-bottom: 20px;
   }
   .ed-room .ed-scope {
     padding: 0 10px;
@@ -966,7 +996,10 @@
     padding: 16px 0 4px;
   }
   .b2-live .ed-feature h1 {
-    font-size: clamp(31px, 9.94vw, 58px);
+    font-size: clamp(24px, 6.6vw, 47px);
+  }
+  .ed-missed-count {
+    font-size: clamp(72px, 19vw, 120px);
   }
   .b2-live .ed-lead p {
     margin: 12px 0 18px;
@@ -1035,7 +1068,7 @@
     height: 36px;
   }
   .ed-orb {
-    width: min(62vw, 30vh);
+    width: min(46vw, clamp(86px, 23dvh, 175px));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1060,7 +1093,7 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 100vw;
+    width: min(752px, 100vw);
     height: 115%;
     color: var(--accent);
     opacity: 0.4;
@@ -1198,7 +1231,9 @@
   .b2-modal .b2-call-preview blockquote {
     background: none;
     border-left: 3px solid var(--accent);
-    font: italic 400 24px/1.22 var(--serif);
+    font:
+      450 21px/1.3 Geist,
+      sans-serif;
     letter-spacing: -0.035em;
     color: var(--ink);
     padding: 4px 14px;
@@ -1209,7 +1244,9 @@
   }
   .b2-live .b2-surface :is(.ph-start, .ph-report) h2,
   .b2-live .ph-top .ph-card h1 {
-    font: italic clamp(38px, 4.3vw, 76px)/1.05 var(--serif);
+    font:
+      550 clamp(34px, 4.3vw, 70px)/1.05 Geist,
+      sans-serif;
     letter-spacing: -0.055em;
   }
   .b2-live .ph-start li {
@@ -1221,7 +1258,7 @@
   .b2-live .ph-start li span {
     background: none;
     color: var(--accent);
-    font: italic 40px/1 var(--serif);
+    font: 450 32px/1 var(--mono);
   }
   .b2-live .ph-start li span:before {
     content: "0";
