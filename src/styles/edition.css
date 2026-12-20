@@ -1,10 +1,9 @@
-/* Anybody © 2020 The Anybody Project Authors. See /fonts/anybody-OFL.txt. */
+/* Unbounded © 2022 The Unbounded Project Authors. See /fonts/unbounded-OFL.txt. */
 @font-face {
-  font-family: Anybody;
-  src: url("../assets/fonts/anybody-latin-variable.woff2") format("woff2");
+  font-family: Unbounded;
+  src: url("../assets/fonts/unbounded-latin-variable.woff2") format("woff2");
   font-style: normal;
-  font-weight: 100 900;
-  font-stretch: 50% 150%;
+  font-weight: 400 800;
   font-display: swap;
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
@@ -32,7 +31,7 @@
     --b2-focus: var(--accent);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
-    --display: Anybody, Geist, sans-serif;
+    --display: Unbounded, Geist, sans-serif;
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   }
   .b2-root.b2-live {
@@ -230,7 +229,6 @@
   .b2-live .ed-feature h1,
   .b2-live .ed-empty h1 {
     font: 620 clamp(36px, 5.06vw, 86px)/1.04 var(--display);
-    font-stretch: 95%;
     letter-spacing: -0.04em;
     color: var(--ink);
     margin: 0;
@@ -248,7 +246,6 @@
     font-size: clamp(78px, 10vw, 164px);
     line-height: 0.88;
     font-weight: 770;
-    font-stretch: 72%;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.035em;
     overflow-wrap: anywhere;
@@ -415,7 +412,6 @@
   }
   .b2-live .ed-columns h2 {
     font: 620 clamp(21px, 1.78vw, 29px)/1.12 var(--display);
-    font-stretch: 95%;
     letter-spacing: -0.035em;
     margin: 0;
   }
@@ -677,7 +673,6 @@
   }
   .b2-live .ed-intro h2 {
     font: 660 clamp(32px, 5vw, 54px)/1.12 var(--display);
-    font-stretch: 108%;
     letter-spacing: -0.04em;
     color: inherit;
     margin-top: 6px;
@@ -798,7 +793,6 @@
   }
   .ed-answer h2 {
     font: 620 clamp(24px, 2.35vw, 32px)/1.13 var(--display);
-    font-stretch: 96%;
     letter-spacing: -0.035em;
     color: inherit;
     margin: 18px 0;
@@ -1259,7 +1253,6 @@
   .b2-live .b2-surface :is(.ph-start, .ph-report) h2,
   .b2-live .ph-top .ph-card h1 {
     font: 620 clamp(34px, 4.3vw, 70px)/1.07 var(--display);
-    font-stretch: 95%;
     letter-spacing: -0.04em;
   }
   .b2-live .ph-start li {
