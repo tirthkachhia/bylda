@@ -1,3 +1,16 @@
+/* Anybody © 2020 The Anybody Project Authors. See /fonts/anybody-OFL.txt. */
+@font-face {
+  font-family: Anybody;
+  src: url("../assets/fonts/anybody-latin-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @media screen {
   .b2-root.b2-live,
   .b2-modal {
@@ -19,6 +32,7 @@
     --b2-focus: var(--accent);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
+    --display: Anybody, Geist, sans-serif;
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   }
   .b2-root.b2-live {
@@ -215,10 +229,9 @@
   }
   .b2-live .ed-feature h1,
   .b2-live .ed-empty h1 {
-    font:
-      500 clamp(36px, 5.06vw, 86px)/1.04 Geist,
-      sans-serif;
-    letter-spacing: -0.073em;
+    font: 620 clamp(36px, 5.06vw, 86px)/1.04 var(--display);
+    font-stretch: 95%;
+    letter-spacing: -0.04em;
     color: var(--ink);
     margin: 0;
   }
@@ -227,17 +240,17 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 12px clamp(16px, 2vw, 30px);
-    font-size: clamp(28px, 3.4vw, 58px);
-    line-height: 1;
-    letter-spacing: -0.055em;
+    font-size: clamp(28px, 3.25vw, 56px);
+    line-height: 1.05;
   }
   .ed-missed-count {
     color: var(--accent);
     font-size: clamp(78px, 10vw, 164px);
     line-height: 0.88;
-    font-weight: 600;
+    font-weight: 770;
+    font-stretch: 72%;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.085em;
+    letter-spacing: -0.035em;
     overflow-wrap: anywhere;
   }
   .ed-finding {
@@ -401,9 +414,9 @@
     border-bottom: 1px solid var(--line);
   }
   .b2-live .ed-columns h2 {
-    font-size: clamp(21px, 1.83vw, 30px);
-    font-weight: 550;
-    letter-spacing: -0.05em;
+    font: 620 clamp(21px, 1.78vw, 29px)/1.12 var(--display);
+    font-stretch: 95%;
+    letter-spacing: -0.035em;
     margin: 0;
   }
   .b2-live .ed-columns .b2-link {
@@ -663,10 +676,9 @@
     }
   }
   .b2-live .ed-intro h2 {
-    font:
-      550 clamp(32px, 5vw, 56px)/1.12 Geist,
-      sans-serif;
-    letter-spacing: -0.075em;
+    font: 660 clamp(32px, 5vw, 54px)/1.12 var(--display);
+    font-stretch: 108%;
+    letter-spacing: -0.04em;
     color: inherit;
     margin-top: 6px;
   }
@@ -784,12 +796,14 @@
     margin-left: auto;
     padding: 7px;
   }
-  .ed-answer h2,
+  .ed-answer h2 {
+    font: 620 clamp(24px, 2.35vw, 32px)/1.13 var(--display);
+    font-stretch: 96%;
+    letter-spacing: -0.035em;
+    color: inherit;
+    margin: 18px 0;
+  }
   .ed-answer q {
-    font:
-      500 clamp(24px, 2.4vw, 34px)/1.12 Geist,
-      sans-serif;
-    letter-spacing: -0.055em;
     color: inherit;
     margin: 18px 0;
   }
@@ -1244,10 +1258,9 @@
   }
   .b2-live .b2-surface :is(.ph-start, .ph-report) h2,
   .b2-live .ph-top .ph-card h1 {
-    font:
-      550 clamp(34px, 4.3vw, 70px)/1.05 Geist,
-      sans-serif;
-    letter-spacing: -0.055em;
+    font: 620 clamp(34px, 4.3vw, 70px)/1.07 var(--display);
+    font-stretch: 95%;
+    letter-spacing: -0.04em;
   }
   .b2-live .ph-start li {
     border-block: 1px solid var(--line);
