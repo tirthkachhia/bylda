@@ -63,13 +63,27 @@ export const guidance = {
     win: "You confirmed a next step with the buyer.",
   },
 };
+/** Link objection findings to the original concern, even when the reply overlaps it. */
+export function findingTurn(item: CanonicalObservation) {
+  return item.behavior_key === "clarification"
+    ? item.evidence.buyer.find((t) => t.turn_id === item.anchor && t.speaker === "customer")
+    : item.evidence.rep[0];
+}
 export function coachingFor(item: CanonicalObservation) {
   const guide = guidance[item.behavior_key as keyof typeof guidance];
   const turns = [...item.evidence.context, ...item.evidence.rep, ...item.evidence.buyer];
+  const window = item.evidence.objection;
+  if (window?.repeatedAt) turns.push(window.repeatedAt);
   const refused = turns.some((t) => t.speaker === "customer" && isBuyerRefusal(t.text));
   return {
     ...guide,
     observationId: item.id,
+    timing:
+      window?.pauseSeconds != null
+        ? `Estimated pause after the buyer finished · ${window.pauseSeconds}s`
+        : window?.overlap && window.onsetSeconds != null
+          ? `${window.interrupted === true ? "Likely interruption" : "Overlapping speech"} · Rep started ${window.onsetSeconds}s into the buyer’s turn.`
+          : null,
     label: behaviorLabels[item.behavior_key],
     why: refused
       ? "The buyer has declined. Respect their decision."

@@ -51,6 +51,15 @@ describe("importRecording", () => {
     });
   });
 
+  it("only sends the actual call start when supplied", async () => {
+    const deps = makeDeps();
+    const startedAt = "2025-12-12T12:31:00Z";
+    await importRecording(input, deps);
+    await importRecording({ ...input, startedAt }, deps);
+    const requests = vi.mocked(deps.invoke).mock.calls.filter(([name]) => name === "import-call");
+    expect(requests[0][1]).not.toHaveProperty("started_at");
+    expect(requests[1][1]).toHaveProperty("started_at", startedAt);
+  });
   it("returns queued without analyzing when the worker took the recording", async () => {
     const deps = makeDeps({
       invoke: vi.fn(async () => ({

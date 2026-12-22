@@ -2,6 +2,7 @@
 // Pure module: no Deno or npm imports.
 import {
   AUDIO_QUALITIES,
+  REP_ENTRIES,
   SPEAKERS,
   TONE_LABELS,
   TRANSCRIPT_SCHEMA_VERSION,
@@ -27,12 +28,15 @@ export type ValidationResult =
 export function parseTimestamp(value: string): number | null {
   const parts = value.trim().split(":");
   if (parts.length !== 2 && parts.length !== 3) return null;
+  if (parts.slice(0, -1).some((part) => !/^\d+$/.test(part))) return null;
   const numbers = parts.map((part) => (/^\d+(\.\d+)?$/.test(part) ? Number(part) : NaN));
   if (numbers.some((n) => !Number.isFinite(n))) return null;
   if (numbers.slice(1).some((n) => n >= 60)) return null;
-  return numbers.length === 2
-    ? numbers[0] * 60 + numbers[1]
-    : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+  const seconds =
+    numbers.length === 2
+      ? numbers[0] * 60 + numbers[1]
+      : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+  return Number.isSafeInteger(Math.trunc(seconds * 1000)) ? seconds : null;
 }
 
 function isOneOf<T extends readonly string[]>(list: T, value: unknown): value is T[number] {
@@ -40,7 +44,7 @@ function isOneOf<T extends readonly string[]>(list: T, value: unknown): value is
 }
 
 /**
- * Drops unusable turns, normalises timestamps, sorts, and rejects transcripts
+ * Drops unusable turns, normalises timestamps, preserves source order, and rejects transcripts
  * that cannot support coaching (too short, or no rep identified). Returns a
  * result instead of throwing so callers can choose between retry and fail.
  */
@@ -65,6 +69,9 @@ export function validateStructuredTranscript(input: unknown): ValidationResult {
       text,
       tone: { label, note: String(turn.tone?.note ?? "").slice(0, MAX_TONE_NOTE_CHARS) },
       overlap: turn.overlap === true,
+      ...(turn.speaker === "rep" && isOneOf(REP_ENTRIES, turn.rep_entry)
+        ? { rep_entry: turn.rep_entry }
+        : {}),
       index: 0,
       start_s,
       end_s,

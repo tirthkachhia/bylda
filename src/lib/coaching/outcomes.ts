@@ -1,5 +1,7 @@
 import Papa from "papaparse";
 export const OUTCOME_TYPES = [
+  "next_step_booked",
+  "next_step_not_booked",
   "application_completed",
   "approved",
   "placed",
@@ -35,6 +37,12 @@ export function parseOutcomeCsv(text: string): ImportedOutcome[] {
       throw new Error(`Row ${i + 2}: unsupported outcome.`);
     const raw = row.occurred_at?.trim(),
       date = new Date(raw);
+    if (
+      row.outcome.trim().startsWith("next_step_") &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw) ||
+        date.getTime() > Date.now())
+    )
+      throw new Error(`Row ${i + 2}: booking results need the actual timestamp with a time zone.`);
     if (
       !/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(raw) ||
       !Number.isFinite(date.getTime()) ||

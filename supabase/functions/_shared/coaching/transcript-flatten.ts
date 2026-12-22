@@ -17,6 +17,7 @@ export type SpeakerSegment = {
   text: string;
   tone: ParsedTurn["tone"];
   overlap: boolean;
+  rep_entry?: ParsedTurn["rep_entry"];
 };
 
 /** One "Rep: ..." / "Customer: ..." line per turn, newline-joined. */
@@ -33,5 +34,6 @@ export function toSpeakerSegments(turns: ParsedTurn[]): SpeakerSegment[] {
     text: turn.text,
     tone: turn.tone,
     overlap: turn.overlap,
+    ...(turn.rep_entry ? { rep_entry: turn.rep_entry } : {}),
   }));
 }

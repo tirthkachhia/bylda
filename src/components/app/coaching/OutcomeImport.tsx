@@ -34,6 +34,7 @@ export function OutcomeImport() {
       setMessage(`${data} outcome records imported; exact duplicates were skipped.`);
       setRows([]);
       await qc.invalidateQueries({ queryKey: ["recorded-outcomes", currentOrgId] });
+      await qc.invalidateQueries({ queryKey: ["objections", currentOrgId] });
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Import failed.");
     } finally {
@@ -46,7 +47,8 @@ export function OutcomeImport() {
       <p className="text-xs">
         CSV records are labelled manager-recorded, not independently verified. Match each row to a
         call already saved in this workspace. Supported outcomes: application_completed, approved,
-        placed, declined, cancelled, unknown.
+        placed, declined, cancelled, unknown, next_step_booked, next_step_not_booked. Use a
+        timestamp with a time zone for booking results.
       </p>
       <button
         className="figma-button"

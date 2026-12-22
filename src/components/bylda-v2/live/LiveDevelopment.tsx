@@ -19,11 +19,13 @@ import { repsQuery, organizationMembersQuery } from "@/lib/queries";
 import { CoachingAssignments } from "@/components/app/coaching/CoachingAssignments";
 import { supabase } from "@/integrations/supabase/client";
 import { ActionOutcomeError } from "@/lib/bylda-v2/action-error";
+import { objectionReportQuery, objectionProgressQuery } from "@/lib/bylda-v2/objections";
 import { LiveMonitors } from "./LiveMonitors";
 
 export function LiveDevelopment() {
   const { service, location, go } = useWorkspace(),
     c = service.context!;
+  const qc = useQueryClient();
   const presetBehavior = behaviorKeys.find((key) => location.view === `create:${key}`);
   const tab =
     location.view === "methodology" && c.manager
@@ -59,7 +61,14 @@ export function LiveDevelopment() {
             <Action primary onClick={() => setCreating(true)}>
               New focus
             </Action>
-            <Action onClick={() => void q.refetch()}>Refresh measurements</Action>
+            <Action
+              onClick={() => {
+                void q.refetch();
+                void qc.invalidateQueries({ queryKey: ["objections", c.organizationId] });
+              }}
+            >
+              Refresh measurements
+            </Action>
           </div>
         )}
       </div>
@@ -132,6 +141,7 @@ function ObjectivePlanner({
     [participants, setParticipants] = useState<string[]>(
       c.manager ? (presetRepId ? [presetRepId] : []) : [c.representativeId!],
     ),
+    [pause, setPause] = useState(""),
     [target, setTarget] = useState(20),
     [until, setUntil] = useState(new Date(Date.now() + 42 * 86400000).toISOString().slice(0, 10)),
     [baseline, setBaseline] = useState<SourceMeasurement | null>(null),
@@ -147,7 +157,14 @@ function ObjectivePlanner({
     )?.id ??
     "";
   const chosen = definitions.data?.find((d) => d.id === definition);
+  const canTime =
+    c.manager &&
+    participants.length === 1 &&
+    chosen?.source_family === "canonical" &&
+    chosen.behavior_key === "clarification";
+  const timed = canTime && pause !== "";
   const reset = () => {
+    setPause("");
     setBaseline(null);
     setReviewed(false);
   };
@@ -176,6 +193,7 @@ function ObjectivePlanner({
           definitionId: definition,
           participantIds: participants,
           targetEligible: target,
+          ...(timed ? { pauseTargetSeconds: Number(pause) } : {}),
           observationEnd: `${until}T23:59:59Z`,
           status: c.manager ? "assigned" : "draft",
           reviewed: true,
@@ -267,7 +285,25 @@ function ObjectivePlanner({
                 ))}
               </fieldset>
             )}
-            <Field label="Check after this many chances">
+            {canTime && (
+              <Field label="Target pause after an objection in seconds (optional)">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={pause}
+                  onChange={(e) => {
+                    setPause(e.target.value);
+                    setReviewed(false);
+                  }}
+                />
+              </Field>
+            )}
+            <Field
+              label={
+                timed ? "Check after this many measured pauses" : "Check after this many chances"
+              }
+            >
               <input
                 type="number"
                 min={chosen?.minimum_events ?? 5}
@@ -299,6 +335,9 @@ function ObjectivePlanner({
                   {baseline.calls} calls.
                 </p>
 
+                {timed && (
+                  <PausePreview org={c.organizationId} rep={participants[0]} baseline={baseline} />
+                )}
                 <label className="b2-checkbox">
                   <input
                     type="checkbox"
@@ -309,7 +348,12 @@ function ObjectivePlanner({
                 </label>
                 <Action
                   primary
-                  disabled={!reviewed || !title.trim() || target < (chosen?.minimum_events ?? 5)}
+                  disabled={
+                    !reviewed ||
+                    !title.trim() ||
+                    (timed && !(Number(pause) > 0)) ||
+                    target < (chosen?.minimum_events ?? 5)
+                  }
                   onClick={() => void save()}
                 >
                   {c.manager ? "Confirm assignment" : "Save personal draft for manager review"}
@@ -363,7 +407,9 @@ function ObjectiveList({ objectives }: { objectives: LiveObjective[] }) {
                   </button>
                 </td>
                 <td className="b2-count">
-                  {o.followUp?.eligible ?? 0} of {o.targetEligible} chances
+                  {o.pauseTargetSeconds != null
+                    ? `Target · ${o.pauseTargetSeconds}s`
+                    : `${o.followUp?.eligible ?? 0} of ${o.targetEligible} chances`}
                 </td>
                 <td>
                   {o.status === "observing"
@@ -399,6 +445,9 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
     [error, setError] = useState(""),
     [reviewed, setReviewed] = useState(false);
   const roster = useQuery(repsQuery(c.organizationId));
+  const timed = o.pauseTargetSeconds != null;
+  const progress = useQuery({ ...objectionProgressQuery(c.organizationId, o.id), enabled: timed });
+  const measured = timed ? progress.data?.after?.pauses : o.followUp?.eligible;
   const keys = useRef(new Map<string, string>());
   async function change(status: string) {
     const actionId = `${o.id}:${o.version}:${status}`,
@@ -410,6 +459,7 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
       if (status === "acknowledge") await acknowledgeObjective(c.organizationId, o, key);
       else await saveLiveObjective(c.organizationId, o.id, o.version, { status, reviewed }, key);
       await qc.invalidateQueries({ queryKey: ["v2-objectives", c.organizationId] });
+      if (timed) await progress.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The objective could not update.");
     } finally {
@@ -428,33 +478,76 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
         · {o.status.replaceAll("_", " ")}
       </p>
       <h2>{o.title}</h2>
-      <div className="b2-measurements">
-        <div>
-          <strong>
-            {o.baseline.observed} of {o.baseline.eligible}
-          </strong>
-          <small>Before coaching · {o.baseline.calls} calls</small>
-        </div>
-        <div>
-          <strong>
-            {o.followUp ? `${o.followUp.observed} of ${o.followUp.eligible}` : "Not measured"}
-          </strong>
-          <small>Since coaching began</small>
-        </div>
-        <div>
-          <strong>
-            {o.followUp?.eligible ?? 0} of {o.targetEligible}
-          </strong>
-          <small>chances toward the next check</small>
-        </div>
-      </div>
-      <Section title="Each new situation" meta="later chances">
-        <ObservationStrip value={o.followUp} />
-        <p className="b2-meta">Filled means done. Open means missed.</p>
-      </Section>
+      {timed ? (
+        <QueryState pending={progress.isPending} error={progress.error} retry={progress.refetch}>
+          <p>
+            Pause target · {o.pauseTargetSeconds}s after the buyer finishes.{" "}
+            {o.acknowledgedAt && "Acknowledged"}
+          </p>
+          {progress.data?.baselineChanged && (
+            <Notice>Baseline evidence changed. The comparison is unavailable.</Notice>
+          )}
+          {(
+            [
+              ["Before", progress.data?.before],
+              ["After", progress.data?.after],
+            ] as const
+          ).map(
+            ([label, sample]) =>
+              sample && (
+                <p key={label}>
+                  {label} · Median pause{" "}
+                  {sample.medianPauseSeconds == null
+                    ? "unavailable"
+                    : sample.medianPauseSeconds + "s"}{" "}
+                  ({sample.pauses} pauses) · Median rep talk share during objections{" "}
+                  {sample.medianTalkSharePct == null
+                    ? "unavailable"
+                    : sample.medianTalkSharePct.toFixed(1) + "%"}{" "}
+                  ({sample.talkShareCalls} calls) · {sample.interruptions} interruptions in{" "}
+                  {sample.classified} classified responses ·{" "}
+                  {sample.knownBookings
+                    ? `${sample.booked} next steps booked in ${sample.knownBookings} recorded results`
+                    : "No recorded booking results"}
+                </p>
+              ),
+          )}
+          <p>
+            {measured ?? 0} of {o.targetEligible} measured pauses toward the next check
+          </p>
+          <p className="b2-meta">{progress.data?.limitation}</p>
+        </QueryState>
+      ) : (
+        <>
+          <div className="b2-measurements">
+            <div>
+              <strong>
+                {o.baseline.observed} of {o.baseline.eligible}
+              </strong>
+              <small>Before coaching · {o.baseline.calls} calls</small>
+            </div>
+            <div>
+              <strong>
+                {o.followUp ? `${o.followUp.observed} of ${o.followUp.eligible}` : "Not measured"}
+              </strong>
+              <small>Since coaching began</small>
+            </div>
+            <div>
+              <strong>
+                {o.followUp?.eligible ?? 0} of {o.targetEligible}
+              </strong>
+              <small>chances toward the next check</small>
+            </div>
+          </div>
+          <Section title="Each new situation" meta="later chances">
+            <ObservationStrip value={o.followUp} />
+            <p className="b2-meta">Filled means done. Open means missed.</p>
+          </Section>
+        </>
+      )}
       <p className="b2-meta">Next check by {new Date(o.activeWindowEnd).toLocaleDateString()}</p>
 
-      {o.result && (
+      {!timed && o.result && (
         <p>
           {o.result.conclusion === "no_conclusion"
             ? "There isn’t enough comparable evidence yet."
@@ -485,8 +578,7 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
               disabled={
                 busy ||
                 !reviewed ||
-                (["review", "completed"].includes(s) &&
-                  (o.followUp?.eligible ?? 0) < o.targetEligible)
+                (["review", "completed"].includes(s) && (measured ?? 0) < o.targetEligible)
               }
               onClick={() => void change(s)}
             >
@@ -702,5 +794,27 @@ function BehaviorDefinitions() {
       {error && <p role="alert">{error}</p>}
       <Go area="intelligence">Inspect source evidence</Go>
     </>
+  );
+}
+
+function PausePreview({
+  org,
+  rep,
+  baseline,
+}: {
+  org: string;
+  rep: string;
+  baseline: SourceMeasurement;
+}) {
+  const q = useQuery(objectionReportQuery(org, baseline.period.start, baseline.period.end, rep));
+  return (
+    <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+      <p>
+        {q.data?.medianPauseSeconds == null
+          ? "No measured pauses available."
+          : `Median pause · ${q.data.medianPauseSeconds}s across ${q.data.pauses} pauses.`}{" "}
+        Overlapping replies are excluded.
+      </p>
+    </QueryState>
   );
 }

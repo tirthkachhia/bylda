@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   // RLS on calls proves membership: a call the user cannot read does not exist for them.
   const { data: call } = await client
     .from("calls")
-    .select("id, organization_id, user_id, metadata")
+    .select("id, organization_id, user_id, rep_id, metadata")
     .eq("id", callId)
     .maybeSingle();
   if (!call) return json({ error: "Call not found" }, 404);
@@ -88,8 +88,9 @@ Deno.serve(async (req) => {
     return json({ error: "This call has no structured transcript to score" }, 409);
 
   if (mode === "canonical") {
-    const { data: manager } = await client.rpc("coaching_is_manager", {
+    const { data: manager } = await client.rpc("coaching_can_manage_rep", {
       org: call.organization_id,
+      rep: call.rep_id,
     });
     if (!manager) return json({ error: "Manager access is required" }, 403);
     await admin

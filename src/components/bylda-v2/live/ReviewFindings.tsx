@@ -15,7 +15,7 @@ import {
 } from "@/lib/bylda-v2/canonical";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import { time } from "@/lib/bylda-v2/format";
-import { core, coachingFor, prioritize, clean } from "@/lib/bylda-v2/coaching";
+import { findingTurn, core, coachingFor, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import type { CoachingCall } from "@/lib/coaching/calls";
 
 export function ReviewFindings({ call }: { call: CoachingCall }) {
@@ -40,7 +40,7 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
   // Positions come from the same verified transcript turns as the cards.
   // Keep one link per time slot so close or repeated events remain individually reachable in the cards.
   const timed = ordered.flatMap((item) => {
-    const t = item.evidence.rep[0];
+    const t = findingTurn(item);
     return t?.start_s != null && t.start_s >= 0 ? [{ item, at: t.start_s, turn: t.turn_id }] : [];
   });
   const end = Math.max(call.duration ?? 0, ...timed.map((t) => t.at));
@@ -166,6 +166,7 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
           <ul className="b2-finding-summary">
             <li>{item.observed ? info.win : info.question}</li>
             <li>{clean(item.explanation)}</li>
+            {info.timing && <li>{info.timing}</li>}
           </ul>
           {info.turns.map((t) => (
             <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>

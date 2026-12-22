@@ -1,4 +1,4 @@
-import { TONE_LABELS } from "./transcript-schema.ts";
+import { REP_ENTRIES, TONE_LABELS } from "./transcript-schema.ts";
 import type { ParsedTurn } from "./transcript-parse.ts";
 
 /** Provider-supplied roles/times survive ingestion. Names and channel numbers
@@ -17,12 +17,18 @@ export function turnsFromSegments(value: unknown): ParsedTurn[] | null {
           ? raw.transcript.trim()
           : "";
     if (!text) continue;
-    const role = String(raw.speaker_side || raw.role || raw.speaker || "").toLowerCase();
-    const speaker = ["rep", "agent", "close-user"].includes(role)
-      ? "rep"
-      : ["customer", "buyer", "contact"].includes(role)
-        ? "customer"
-        : "unknown";
+    const roles = new Set(
+      [raw.speaker_side, raw.role, raw.speaker]
+        .map((value) => String(value).trim().toLowerCase())
+        .flatMap((value) =>
+          ["rep", "agent", "close-user"].includes(value)
+            ? ["rep" as const]
+            : ["customer", "buyer", "contact"].includes(value)
+              ? ["customer" as const]
+              : [],
+        ),
+    );
+    const speaker = roles.size === 1 ? [...roles][0] : "unknown";
     const start = seconds(raw.start_s ?? raw.startTime ?? raw.start_time ?? raw.start);
     const end = seconds(raw.end_s ?? raw.endTime ?? raw.end_time ?? raw.end);
     const label = TONE_LABELS.includes(raw.tone?.label) ? raw.tone.label : "unknown";
@@ -36,6 +42,9 @@ export function turnsFromSegments(value: unknown): ParsedTurn[] | null {
       end_s: start !== null && end !== null && end >= start ? end : null,
       tone: { label, note: typeof raw.tone?.note === "string" ? raw.tone.note : "" },
       overlap: raw.overlap === true,
+      ...(speaker === "rep" && REP_ENTRIES.includes(raw.rep_entry)
+        ? { rep_entry: raw.rep_entry }
+        : {}),
     });
   }
   return turns.length ? turns : null;
