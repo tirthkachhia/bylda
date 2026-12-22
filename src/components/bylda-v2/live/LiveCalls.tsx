@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
-import { core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
+import { findingTurn, core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
   canonicalProfilesQuery,
@@ -376,11 +376,11 @@ export function LiveCalls() {
                             "canonical:" +
                             item.run_id +
                             ":" +
-                            (item.evidence.rep[0]?.turn_id ?? item.anchor)
+                            (findingTurn(item)?.turn_id ?? item.anchor)
                           }
                           id={item.call_id}
                         >
-                          {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
+                          {time(findingTurn(item)?.start_s ?? null)} ·{" "}
                           {behaviorLabels[item.behavior_key]} · {item.observed ? "Done" : "Missed"}
                         </Go>
                       </div>

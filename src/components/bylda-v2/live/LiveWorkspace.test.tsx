@@ -56,6 +56,7 @@ const report = {
   report: { headline: "A saved report headline" },
 };
 const objective = {
+  pauseTargetSeconds: null as number | null,
   id: "objective",
   title: "A real objective",
   version: 2,
@@ -89,6 +90,33 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "objections")
+      data =
+        opts.queryKey[2] === "coaching_objection_progress"
+          ? {
+              before: {
+                medianPauseSeconds: 0.7,
+                pauses: 9,
+                medianTalkSharePct: 56,
+                talkShareCalls: 5,
+                interruptions: 2,
+                classified: 11,
+              },
+              after: {
+                medianPauseSeconds: 1.2,
+                pauses: 3,
+                medianTalkSharePct: null,
+                talkShareCalls: 0,
+                interruptions: 0,
+                classified: 3,
+              },
+            }
+          : {
+              cohorts: [
+                { interrupted: true, booked: 1, known: 4, booked_pct: 25, unknown: 2 },
+                { interrupted: false, booked: 0, known: 0, booked_pct: null, unknown: 1 },
+              ],
+            };
     if (key === "coaching-call") data = call;
     if (key === "canonical-call-profiles")
       data = [
@@ -342,6 +370,8 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.textContent).not.toContain("Outcome association");
     act(() => rows[1].querySelector<HTMLButtonElement>(".b2-behavior-choice")!.click());
     expect(host.querySelector("aside h2")?.textContent).toContain("Clarifies before answering");
+    expect(host.textContent).toContain("With an interruption · 1 of 4 (25%) · 2 unknown");
+    expect(host.textContent).toContain("Without an interruption · No recorded results");
     expect(host.querySelector(".b2-sequence")?.textContent).toContain("3 of 12 calls");
     act(() => rows[0].querySelector<HTMLButtonElement>(".b2-link")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
@@ -450,6 +480,7 @@ describe("PR #11 layout with the live backend", () => {
   it("preselects the approved behavior and representative in a Home experiment", () => {
     render("development", true, "create:clarification", "rep-2");
     const planner = document.querySelector('[role="dialog"]')!;
+    expect(planner.textContent).toContain("Target pause after an objection");
     expect(planner.querySelector("select")?.value).toBe("approved-clarification");
     expect(
       [...planner.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
@@ -549,6 +580,19 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.querySelector(".b2-intelligence-layout .b2-inspector")?.textContent).toContain(
       "Retained guidance text",
     );
+  });
+  it("shows personal pause targets and preserves unavailable talk share", () => {
+    objective.pauseTargetSeconds = 1.8;
+    try {
+      render("development", false);
+      expect(host.textContent).toContain("Pause target · 1.8s");
+      expect(host.textContent).toContain("Before · Median pause 0.7s");
+      expect(host.textContent).toContain("After · Median pause 1.2s");
+      expect(host.textContent).toContain("talk share during objections unavailable");
+      expect(host.textContent).toContain("3 of 10 measured pauses");
+    } finally {
+      objective.pauseTargetSeconds = null;
+    }
   });
   it("keeps objective lifecycle gates and planned-sample measurement", () => {
     render("development");

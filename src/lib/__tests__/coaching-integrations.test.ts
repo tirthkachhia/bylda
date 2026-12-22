@@ -16,6 +16,13 @@ describe("outcome CSV and delivery boundaries", () => {
       source_reference: "carrier, record 23",
     });
   });
+  it("requires explicit recorded booking outcomes with a zoned timestamp", () => {
+    const parse = (when: string) =>
+      parseOutcomeCsv(`call_id,outcome,occurred_at\n${id},next_step_booked,${when}`);
+    expect(() => parse("2026-01-02")).toThrow("time zone");
+    expect(() => parse("2026-01-02T10:00:00")).toThrow("time zone");
+    expect(parse("2025-01-02T12:00:00+02:00")[0].occurred_at).toBe("2025-01-02T10:00:00.000Z");
+  });
   it("rejects malformed dates, unsupported outcomes and missing columns", () => {
     expect(() => parseOutcomeCsv(`call_id,outcome,occurred_at\n${id},won,2026-11-02`)).toThrow(
       "unsupported outcome",

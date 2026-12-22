@@ -86,6 +86,19 @@ export async function importCall(
       .maybeSingle();
     if (!rep) return json({ error: "Rep not found in this workspace" }, 400);
   }
+  // The upload time and file modification date do not establish when the call happened.
+  const startedAt = source ? source.startedAt : (body.started_at ?? null);
+  if (
+    !source &&
+    startedAt !== null &&
+    (typeof startedAt !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(startedAt) ||
+      !Number.isFinite(Date.parse(startedAt)) ||
+      Date.parse(startedAt) > Date.now() ||
+      new Date(startedAt.slice(0, 10) + "T00:00:00Z").toISOString().slice(0, 10) !==
+        startedAt.slice(0, 10))
+  )
+    return json({ error: "Use the original call start timestamp with its time zone." }, 400);
   const transcriptInput = typeof body.transcript === "string" ? body.transcript.trim() : "";
   const details = typeof body.details === "string" ? body.details.trim() : "";
   const audioPath = typeof body.audio_path === "string" ? body.audio_path : "";
@@ -248,11 +261,11 @@ export async function importCall(
     provider_call_id: source?.providerCallId ?? callId,
     rep_id: repId ?? null,
     status: "completed",
+    started_at: startedAt,
     direction: source?.direction ?? "outbound",
     ...(source
       ? {
           duration: source.duration,
-          started_at: source.startedAt,
           disposition: source.disposition,
           from_number: source.fromNumber,
           to_number: source.toNumber,

@@ -1,3 +1,4 @@
+import type { ObjectionWindow } from "../../../supabase/functions/_shared/coaching/objection-window";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdge } from "@/lib/invokeEdge";
@@ -28,7 +29,12 @@ export type CanonicalObservation = {
   opportunity: string;
   explanation: string;
   confidence: string;
-  evidence: { context: Evidence[]; rep: Evidence[]; buyer: Evidence[] };
+  evidence: {
+    objection?: ObjectionWindow;
+    context: Evidence[];
+    rep: Evidence[];
+    buyer: Evidence[];
+  };
   call_occurred_at: string;
   rule_version: string;
 };

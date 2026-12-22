@@ -17,6 +17,7 @@ export type ImportInput = {
   organizationId: string;
   userId: string;
   repId: string;
+  startedAt?: string;
   onProgress?: (uploaded: number, total: number) => void;
 };
 
@@ -44,6 +45,7 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     import_id: importId,
     consent: true,
     rep_id: input.repId,
+    ...(input.startedAt ? { started_at: input.startedAt } : {}),
     recording_name: input.file.name.slice(0, 255),
   };
   if (type.extension === "txt") {

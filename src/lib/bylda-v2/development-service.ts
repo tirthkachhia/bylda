@@ -1,3 +1,4 @@
+import type { ObjectionReport } from "./objections";
 import { behaviorLabels } from "./types";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +19,7 @@ export type ApprovedBehavior = {
   minimum_calls: number;
 };
 export type SourceMeasurement = Measurement & {
+  objections?: Omit<ObjectionReport, "patterns" | "points">;
   eventIds: string[];
   calls: number;
   contextKeys: string[];
@@ -30,6 +32,8 @@ export type LiveObjective = Omit<DevelopmentObjective, "baseline" | "followUp"> 
   scope: "authorized_cohort" | "personal_projection";
   canManage: boolean;
   acknowledged: boolean;
+  acknowledgedAt?: string | null;
+  pauseTargetSeconds?: number | null;
   activeWindowEnd: string;
   result: { conclusion: string; limitation: string } | null;
 };

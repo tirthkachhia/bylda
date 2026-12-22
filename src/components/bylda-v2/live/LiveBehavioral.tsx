@@ -5,6 +5,7 @@ import { useWorkspace } from "../context";
 import { IntelligenceNav } from "../Intelligence";
 import { BehaviorIcon } from "../visualizations";
 import { Go, Section, Action } from "../primitives";
+import { objectionReportQuery } from "@/lib/bylda-v2/objections";
 import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import { core, counts, ranked, comparable, guidance } from "@/lib/bylda-v2/coaching";
@@ -232,6 +233,14 @@ export function BehaviorTable({
                 {!selected.current.sampleAdequate && (
                   <p className="b2-secondary">This sample is too small to establish a trend.</p>
                 )}
+                {selected.behavior === "clarification" && q.data?.period && (
+                  <ObjectionResults
+                    org={c.organizationId}
+                    repId={repId}
+                    since={q.data.period.start}
+                    until={q.data.period.end}
+                  />
+                )}
                 <h3>What to test</h3>
                 <p>{guide.action}</p>
                 <p className="b2-secondary">{guide.check}</p>
@@ -273,6 +282,74 @@ export function BehaviorTable({
           </aside>
         )}
       </div>
+    </QueryState>
+  );
+}
+
+function ObjectionResults({
+  org,
+  repId,
+  since,
+  until,
+}: {
+  org: string;
+  repId?: string | null;
+  since: string;
+  until: string;
+}) {
+  const q = useQuery(objectionReportQuery(org, since, until, repId));
+  return (
+    <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+      <h3>Next steps booked</h3>
+      {q.data?.cohorts?.map((row) => (
+        <p key={String(row.interrupted)}>
+          {row.interrupted === null
+            ? "Unclassified"
+            : row.interrupted
+              ? "With an interruption"
+              : "Without an interruption"}{" "}
+          ·{" "}
+          {row.known && row.booked_pct != null
+            ? `${row.booked} of ${row.known} (${Math.round(row.booked_pct)}%)`
+            : "No recorded results"}{" "}
+          · {row.unknown} unknown
+        </p>
+      ))}
+      {repId &&
+        q.data?.patterns
+          ?.filter((p) => p.topic !== "unknown" && p.topic !== "other")
+          .map((p) => (
+            <p key={p.topic}>
+              {p.topic} · Missed clarification on {p.missed_clarifications} of {p.objections}{" "}
+              objections across {p.calls} calls. {p.interruptions} interruptions in {p.classified}{" "}
+              classified responses.{" "}
+              {p.verified_repeats > 0 && `${p.verified_repeats} verified repeats.`}
+            </p>
+          ))}
+      {!!q.data?.points?.length && (
+        <details>
+          <summary>Review objection calls ({q.data.calls})</summary>
+          {q.data.points.map((point) => (
+            <p key={point.call_id}>
+              <Go
+                area="call"
+                id={point.call_id}
+                view={`canonical:${point.run_id}:${point.first_anchor}`}
+              >
+                {new Date(point.started_at).toLocaleString()} ·{" "}
+                {point.interrupted === null
+                  ? "Unclassified"
+                  : point.interrupted
+                    ? "With interruption"
+                    : "Without interruption"}{" "}
+                ·{" "}
+                {point.booked === null ? "Booking unknown" : point.booked ? "Booked" : "Not booked"}
+              </Go>
+            </p>
+          ))}
+        </details>
+      )}
+      <p className="b2-secondary">{q.data?.limitation}</p>
     </QueryState>
   );
 }
