@@ -20,6 +20,12 @@ export function WorkspaceTeams() {
     members = useQuery(organizationMembersQuery(org)),
     permission = useQuery(coachingManagerPermissionQuery(org, user?.id ?? "")),
     qc = useQueryClient();
+  const [filter, setFilter] = useState("");
+  const roster = reps.data ?? [];
+  const matching =
+    roster.length <= 6
+      ? roster
+      : roster.filter((rep) => rep.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const [editing, setEditing] = useState<Team | undefined>(),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
@@ -70,11 +76,62 @@ export function WorkspaceTeams() {
           </button>
         )}
       </div>
-      {permission.data && user && !q.isPending && !q.error && (
-        <>
-          <AddRepresentative key={`rep-${org}`} organizationId={org} userId={user.id} />
-          <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
-        </>
+      {permission.data && user && (
+        <section className="b2-team-roster">
+          <h2>Representatives</h2>
+          <p>
+            Manage recording profiles here. To give someone sign-in access, invite them separately.
+          </p>
+          <AddRepresentative
+            key={`rep-${org}`}
+            organizationId={org}
+            userId={user.id}
+            onSaved={(rep) => {
+              setFilter("");
+              if (form) setRepIds((ids) => [...ids, rep.id]);
+            }}
+          />
+          {reps.error ? (
+            <p role="alert">
+              Couldn’t load representatives.{" "}
+              <button className="b2-link" onClick={() => void reps.refetch()}>
+                Retry
+              </button>
+            </p>
+          ) : reps.isPending ? (
+            <p>Loading representatives…</p>
+          ) : (
+            <>
+              <h3>
+                {roster.length} active {roster.length === 1 ? "representative" : "representatives"}
+              </h3>
+              {roster.length > 6 && (
+                <input
+                  type="search"
+                  aria-label="Find a representative"
+                  placeholder="Find a representative"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                />
+              )}
+              {roster.length > 0 && !matching.length && <p>No matching representatives.</p>}
+              <ul>
+                {matching.map((rep) => (
+                  <li key={rep.id}>
+                    <Link
+                      className="b2-link"
+                      to="/app/v2"
+                      search={{ area: "people", view: "dossier", id: rep.id, repId: rep.id }}
+                    >
+                      {rep.name}
+                    </Link>
+                    <span>{rep.user_id ? "Login linked" : "Recording profile"}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       )}
       {form && (
         <section className="rounded-xl border p-4 space-y-3">
@@ -143,6 +200,9 @@ export function WorkspaceTeams() {
             Cancel
           </button>
         </section>
+      )}
+      {permission.data && user && !q.isPending && !q.error && (
+        <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
       )}
       {error && (
         <p role="alert" className="text-red-700">

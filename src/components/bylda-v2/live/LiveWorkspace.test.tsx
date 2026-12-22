@@ -281,7 +281,13 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
-function render(area: Destination, manager = true, view?: string, id?: string) {
+function render(
+  area: Destination,
+  manager = true,
+  view?: string,
+  id?: string,
+  setRepId?: (id: string | null) => void,
+) {
   const context = {
     data: emptyWorkspace(),
     role: manager ? ("manager" as const) : ("representative" as const),
@@ -295,6 +301,7 @@ function render(area: Destination, manager = true, view?: string, id?: string) {
       },
     } as FrontendService,
     location: { area, view, id },
+    sourceFilter: setRepId ? { repId: "rep", days: 60, setDays: vi.fn(), setRepId } : undefined,
     go: state.go,
     notify: vi.fn(),
     reload: vi.fn(),
@@ -550,6 +557,36 @@ describe("PR #11 layout with the live backend", () => {
       (b) => b.textContent === "Move to review",
     );
     expect(review?.disabled).toBe(true);
+  });
+  it("keeps the current Calls filter when a manager opens and cancels creation", () => {
+    const select = vi.fn();
+    render("calls", true, undefined, undefined, select);
+    const field = host.querySelector<HTMLSelectElement>('select[aria-label="Representative"]')!;
+    act(() => {
+      field.value = "add-rep";
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector("input")).not.toBeNull();
+    act(() =>
+      [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click(),
+    );
+    expect(field.value).toBe("rep");
+    expect(select).not.toHaveBeenCalled();
+  });
+  it("opens the profile form in one click and closes it on cancel", () => {
+    render("people");
+    act(() =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === "Add representative")!
+        .click(),
+    );
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('input[placeholder="Full name"]')).not.toBeNull();
+    act(() =>
+      [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click(),
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
   it("compares server-scoped representative measurements without substituting demo rates", () => {
     render("people");
