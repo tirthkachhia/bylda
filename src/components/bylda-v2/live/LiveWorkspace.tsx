@@ -70,7 +70,7 @@ export function LiveWorkspacePage() {
   }
 }
 function LiveAdministration() {
-  const { service, location } = useWorkspace(),
+  const { service, location, sourceFilter } = useWorkspace(),
     c = service.context!;
   const [tab, setTab] = useState(
     (
@@ -112,7 +112,11 @@ function LiveAdministration() {
         <Empty title="Manager access is required" />
       ) : tab === "Teams" ? (
         <>
-          <WorkspaceTeams />
+          <WorkspaceTeams
+            onRemoved={(id) => {
+              if (sourceFilter?.repId === id) sourceFilter.setRepId(null);
+            }}
+          />
           <MemberRoster />
         </>
       ) : tab === "Sources" ? (

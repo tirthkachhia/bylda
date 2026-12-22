@@ -1,3 +1,4 @@
+import { AgentStatusButton } from "@/components/app/coaching/AgentRoster";
 import { TeamLandscape } from "./TeamLandscape";
 import { BehaviorTable } from "./LiveBehavioral";
 import { useState } from "react";
@@ -71,6 +72,14 @@ export function LivePeople() {
           <>
             <div className="b2-toolbar">
               <h1>{person.name}</h1>
+              {c.manager && (
+                <AgentStatusButton
+                  key={person.id}
+                  org={c.organizationId}
+                  rep={person}
+                  onRemoved={() => go("people", undefined, undefined, { repId: undefined })}
+                />
+              )}
               {c.manager && (
                 <button
                   className="b2-link"

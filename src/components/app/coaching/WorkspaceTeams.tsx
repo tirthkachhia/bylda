@@ -10,8 +10,8 @@ import {
 } from "@/lib/queries";
 import { teamsQuery, saveTeam, type Team } from "@/lib/coaching/workspace";
 import { ManagerAgents } from "./ManagerAgents";
-import { AddRepresentative } from "./AddRepresentative";
-export function WorkspaceTeams() {
+import { AgentRoster } from "./AgentRoster";
+export function WorkspaceTeams({ onRemoved }: { onRemoved?: (id: string) => void } = {}) {
   const { currentOrgId, user } = useAuth(),
     org = currentOrgId ?? "";
   const q = useQuery(teamsQuery(org)),
@@ -20,12 +20,7 @@ export function WorkspaceTeams() {
     members = useQuery(organizationMembersQuery(org)),
     permission = useQuery(coachingManagerPermissionQuery(org, user?.id ?? "")),
     qc = useQueryClient();
-  const [filter, setFilter] = useState("");
-  const roster = reps.data ?? [];
-  const matching =
-    roster.length <= 6
-      ? roster
-      : roster.filter((rep) => rep.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const active = new Map(reps.data?.map((rep) => [rep.id, rep]));
   const [editing, setEditing] = useState<Team | undefined>(),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
@@ -77,62 +72,19 @@ export function WorkspaceTeams() {
         )}
       </div>
       {permission.data && user && (
-        <section className="b2-team-roster">
-          <h2>Representatives</h2>
-          <p>
-            Manage recording profiles here. To give someone sign-in access, invite them separately.
-          </p>
-          <AddRepresentative
-            key={`rep-${org}`}
-            organizationId={org}
-            userId={user.id}
-            onSaved={(rep) => {
-              setFilter("");
-              if (form) setRepIds((ids) => [...ids, rep.id]);
-            }}
-          />
-          {reps.error ? (
-            <p role="alert">
-              Couldn’t load representatives.{" "}
-              <button className="b2-link" onClick={() => void reps.refetch()}>
-                Retry
-              </button>
-            </p>
-          ) : reps.isPending ? (
-            <p>Loading representatives…</p>
-          ) : (
-            <>
-              <h3>
-                {roster.length} active {roster.length === 1 ? "representative" : "representatives"}
-              </h3>
-              {roster.length > 6 && (
-                <input
-                  type="search"
-                  aria-label="Find a representative"
-                  placeholder="Find a representative"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                />
-              )}
-              {roster.length > 0 && !matching.length && <p>No matching representatives.</p>}
-              <ul>
-                {matching.map((rep) => (
-                  <li key={rep.id}>
-                    <Link
-                      className="b2-link"
-                      to="/app/v2"
-                      viewTransition={false}
-                      search={{ area: "people", view: "dossier", id: rep.id, repId: rep.id }}
-                    >
-                      {rep.name}
-                    </Link>
-                    <span>{rep.user_id ? "Login linked" : "Recording profile"}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
+        <AgentRoster
+          key={`roster-${org}`}
+          org={org}
+          userId={user.id}
+          onSaved={(rep) => {
+            if (form) setRepIds((ids) => [...ids, rep.id]);
+          }}
+          onRemoved={(id) => {
+            if (!editing?.rep_ids.includes(id))
+              setRepIds((ids) => ids.filter((current) => current !== id));
+            onRemoved?.(id);
+          }}
+        />
       )}
       {form && (
         <section className="rounded-xl border p-4 space-y-3">
@@ -223,24 +175,24 @@ export function WorkspaceTeams() {
             <p className="mt-2 text-xs">
               {members.data?.find((m) => m.user_id === team.manager_id)?.full_name ??
                 "Manager unassigned"}{" "}
-              · {team.rep_ids.length} reps ·{" "}
+              · {team.rep_ids.filter((id) => active.has(id)).length} active reps ·{" "}
               {books.data?.find((b) => b.id === team.playbook_id)?.name ??
                 "No reference methodology"}
             </p>
             <div className="my-3 flex flex-wrap gap-3">
-              {team.rep_ids.map((id) => (
-                <Link
-                  key={id}
-                  className="text-xs underline"
-                  to="/app/crm/calls"
-                  search={{ view: "people", repId: id }}
-                >
-                  {reps.data?.find((r) => r.id === id)?.name ?? "Archived rep"}
-                  {reps.data?.find((r) => r.id === id)?.user_id
-                    ? " · Login linked"
-                    : " · No login yet"}
-                </Link>
-              ))}
+              {team.rep_ids
+                .filter((id) => active.has(id))
+                .map((id) => (
+                  <Link
+                    key={id}
+                    className="text-xs underline"
+                    to="/app/crm/calls"
+                    search={{ view: "people", repId: id }}
+                  >
+                    {active.get(id)?.name}
+                    {active.get(id)?.user_id ? " · Login linked" : " · No login yet"}
+                  </Link>
+                ))}
             </div>
             {permission.data && (
               <button
