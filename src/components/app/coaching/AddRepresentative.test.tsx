@@ -113,3 +113,33 @@ it("hides rep creation and invitations when server manager permission is denied"
   expect(host.textContent).not.toContain("Add representative");
   expect(host.textContent).not.toContain("Invite sign-in access");
 });
+
+it("opens a dialog form immediately and cancels without creating a profile", () => {
+  const cancel = vi.fn();
+  act(() =>
+    root.render(<AddRepresentative organizationId="org" userId="owner" onCancel={cancel} />),
+  );
+  expect(document.activeElement).toBe(host.querySelector("input"));
+  act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(state.create).not.toHaveBeenCalled();
+});
+it("supports repeated saves without leaving the form or submitting an empty name", async () => {
+  start();
+  await act(async () => host.querySelector<HTMLButtonElement>('button[value="another"]')!.click());
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("Sam added");
+  expect(host.querySelector("input")?.value).toBe("");
+  expect(document.activeElement).toBe(host.querySelector("input"));
+  expect(state.created).not.toHaveBeenCalled();
+  await submit();
+  expect(state.create).toHaveBeenCalledOnce();
+  act(() => {
+    const field = host.querySelector("input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Lee");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  state.create.mockResolvedValueOnce({ id: "lee", name: "Lee" });
+  await submit();
+  expect(state.created).toHaveBeenCalledWith({ id: "lee", name: "Lee" });
+  expect(state.invalidate).toHaveBeenCalledTimes(2);
+});

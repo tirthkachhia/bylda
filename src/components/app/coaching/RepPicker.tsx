@@ -113,7 +113,10 @@ export function RepPicker({
             autoFocus
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") void add();
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void add();
+              }
             }}
           />
           <button

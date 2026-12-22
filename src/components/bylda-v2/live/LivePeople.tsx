@@ -89,13 +89,14 @@ export function LivePeople() {
       </QueryState>
       <Modal
         title="Add representative"
-        description="Create a representative to assign recordings."
+        description="Add as many recording profiles as you need. No invitation will be sent."
         open={adding && c.manager}
         onClose={() => setAdding(false)}
       >
         <AddRepresentative
           organizationId={c.organizationId}
           userId={c.userId}
+          onCancel={() => setAdding(false)}
           onCreated={(rep) => {
             setAdding(false);
             go("people", "dossier", rep.id, { repId: rep.id });

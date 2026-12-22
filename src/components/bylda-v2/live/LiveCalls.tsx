@@ -1,3 +1,4 @@
+import { RepresentativeFilter } from "./WorkspaceScopeControls";
 import { BehaviorIcon } from "../visualizations";
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -91,7 +92,6 @@ export function LiveCalls() {
         ? 10000
         : false,
   });
-  const reps = useQuery(repsQuery(c.organizationId));
   const rows = q.data?.pages.flatMap((p) => p.calls) ?? [];
   const current = rows.find((x) => x.id === selected) ?? rows[0];
   const profiles = useQuery(
@@ -127,20 +127,7 @@ export function LiveCalls() {
             </option>
           ))}
         </select>
-        {c.manager && (
-          <select
-            aria-label="Representative"
-            value={rep}
-            onChange={(e) => sourceFilter?.setRepId(e.target.value || null)}
-          >
-            <option value="">All representatives</option>
-            {reps.data?.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        )}
+        {c.manager && <RepresentativeFilter label="Representative" />}
         <select
           aria-label="Behavior"
           value={behavior ?? ""}
@@ -452,11 +439,13 @@ export function LiveCalls() {
   );
 }
 function LiveImport({ onImported }: { onImported: () => void }) {
-  const { service } = useWorkspace(),
+  const { service, sourceFilter } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
   const reps = useQuery(repsQuery(c.organizationId)),
-    [selected, setSelected] = useState(c.representativeId ?? "");
+    [selected, setSelected] = useState(
+      (c.manager ? sourceFilter?.repId : c.representativeId) ?? "",
+    );
   const rep = reps.data?.find((r) => r.id === selected);
   return (
     <>
@@ -495,7 +484,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
             }}
           />
         ) : (
-          <Notice>Choose an authorized representative before uploading.</Notice>
+          <Notice>Choose a representative or add a new one to upload recordings.</Notice>
         )}
       </QueryState>
     </>

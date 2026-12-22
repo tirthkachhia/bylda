@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { Modal } from "../primitives";
+import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { useQuery } from "@tanstack/react-query";
 import { repsQuery } from "@/lib/queries";
 import { useWorkspace } from "../context";
@@ -5,7 +8,6 @@ import { useWorkspace } from "../context";
 export function WorkspaceScopeControls() {
   const { service, sourceFilter } = useWorkspace(),
     c = service.context;
-  const reps = useQuery({ ...repsQuery(c?.organizationId ?? ""), enabled: !!c?.manager });
   if (!sourceFilter) return null;
   return (
     <div className="b2-scope-controls">
@@ -20,28 +22,60 @@ export function WorkspaceScopeControls() {
           </option>
         ))}
       </select>
-      {c?.manager && (
-        <select
-          aria-label="Workspace representative"
-          disabled={reps.isPending || !!reps.error}
-          value={sourceFilter.repId ?? ""}
-          onChange={(event) => sourceFilter.setRepId(event.target.value || null)}
-        >
-          <option value="">
-            {reps.error ? "Representatives unavailable" : "All representatives"}
+      {c?.manager && <RepresentativeFilter label="Workspace representative" />}
+    </div>
+  );
+}
+
+export function RepresentativeFilter({ label }: { label: string }) {
+  const { service, sourceFilter } = useWorkspace();
+  const c = service.context!;
+  const reps = useQuery({ ...repsQuery(c.organizationId), enabled: c.manager });
+  const [adding, setAdding] = useState(false);
+  if (!c.manager || !sourceFilter) return null;
+  return (
+    <>
+      <select
+        aria-label={label}
+        disabled={reps.isPending || !!reps.error}
+        value={sourceFilter.repId ?? ""}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value === "add-rep") setAdding(true);
+          else sourceFilter.setRepId(value || null);
+        }}
+      >
+        <option value="">
+          {reps.error ? "Representatives unavailable" : "All representatives"}
+        </option>
+        <option value="add-rep">+ Add representative…</option>
+        {reps.data?.map((rep) => (
+          <option key={rep.id} value={rep.id}>
+            {rep.name}
           </option>
-          {reps.data?.map((rep) => (
-            <option key={rep.id} value={rep.id}>
-              {rep.name}
-            </option>
-          ))}
-        </select>
-      )}
+        ))}
+      </select>
       {reps.error && (
         <button type="button" className="b2-link" onClick={() => void reps.refetch()}>
           Retry representatives
         </button>
       )}
-    </div>
+      <Modal
+        title="Add representative"
+        description="Add as many recording profiles as you need. No invitation will be sent."
+        open={adding}
+        onClose={() => setAdding(false)}
+      >
+        <AddRepresentative
+          organizationId={c.organizationId}
+          userId={c.userId}
+          onCancel={() => setAdding(false)}
+          onCreated={(rep) => {
+            setAdding(false);
+            sourceFilter.setRepId(rep.id);
+          }}
+        />
+      </Modal>
+    </>
   );
 }
