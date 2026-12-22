@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { createRep, repsQuery } from "@/lib/queries";
+import type { Rep } from "@/lib/coaching/types";
+import { createRep, repsQuery, setAgentStatus } from "@/lib/queries";
 
 const db = vi.hoisted(() => ({
   from: vi.fn().mockReturnThis(),
@@ -9,6 +10,8 @@ const db = vi.hoisted(() => ({
   order: vi.fn().mockReturnThis(),
   range: vi.fn(),
   insert: vi.fn(),
+  update: vi.fn().mockReturnThis(),
+  maybeSingle: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: db }));
 vi.mock("@/lib/guest", () => ({ guestStore: { get: () => ({ isGuest: false }) } }));
@@ -47,4 +50,40 @@ it("loads all active representatives across API pages, with stable ordering for 
   expect(db.eq).toHaveBeenCalledWith("status", "active");
   expect(db.order).toHaveBeenCalledWith("id");
   expect(db.range).toHaveBeenCalledTimes(3);
+});
+
+const profile: Rep = {
+  id: "rep",
+  organization_id: "org",
+  created_by: "manager",
+  name: "Sam",
+  status: "active",
+  email: null,
+  playbook_id: null,
+  created_at: "2026-12-01",
+  updated_at: "2026-12-15",
+};
+it("archives and restores only the selected profile at the confirmed revision", async () => {
+  db.maybeSingle
+    .mockResolvedValueOnce({ data: { id: "rep", status: "archived" } })
+    .mockResolvedValueOnce({ data: { id: "rep", status: "active" } });
+  await setAgentStatus("org", profile, "archived");
+  expect(db.from).toHaveBeenCalledWith("reps");
+  expect(db.update).toHaveBeenCalledWith({ status: "archived" });
+  expect(db.eq).toHaveBeenCalledWith("organization_id", "org");
+  expect(db.eq).toHaveBeenCalledWith("id", "rep");
+  expect(db.eq).toHaveBeenCalledWith("updated_at", profile.updated_at);
+  expect(db.eq).toHaveBeenCalledWith("status", "active");
+  await setAgentStatus("org", { ...profile, status: "archived" }, "active");
+  expect(db.update).toHaveBeenLastCalledWith({ status: "active" });
+  expect(db.eq).toHaveBeenCalledWith("status", "archived");
+});
+it("rejects cross-workspace changes and never reports success for stale or denied writes", async () => {
+  await expect(setAgentStatus("another", profile, "archived")).rejects.toThrow("Refresh");
+  expect(db.update).not.toHaveBeenCalled();
+  db.maybeSingle
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValueOnce({ error: { code: "42501" } });
+  await expect(setAgentStatus("org", profile, "archived")).rejects.toThrow("profile changed");
+  await expect(setAgentStatus("org", profile, "archived")).rejects.toThrow("no longer manage");
 });

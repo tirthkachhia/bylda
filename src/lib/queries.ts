@@ -1773,6 +1773,28 @@ export async function createRep(orgId: string, userId: string, name: string) {
   return rep;
 }
 
+/** Change roster visibility without deleting identity, team history, calls or reports. */
+export async function setAgentStatus(orgId: string, rep: Rep, next: Rep["status"]) {
+  if (!orgId || rep.organization_id !== orgId || !rep.id || !rep.updated_at || next === rep.status)
+    throw new Error("Refresh the representative list and try again.");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("reps")
+    .update({ status: next })
+    .eq("organization_id", orgId)
+    .eq("id", rep.id)
+    .eq("status", rep.status)
+    .eq("updated_at", rep.updated_at)
+    .select("id,status")
+    .maybeSingle();
+  if (error && error.code !== "42501")
+    throw new Error("Couldn’t confirm the change. Refresh the list before trying again.");
+  if (error || data?.id !== rep.id || data.status !== next)
+    throw new Error(
+      "The profile changed or you no longer manage it. Refresh the list and try again.",
+    );
+}
+
 export async function assignRepPlaybook(repId: string, playbookId: string | null) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabase as any;
