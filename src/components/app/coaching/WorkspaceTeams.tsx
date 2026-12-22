@@ -121,6 +121,7 @@ export function WorkspaceTeams() {
                     <Link
                       className="b2-link"
                       to="/app/v2"
+                      viewTransition={false}
                       search={{ area: "people", view: "dossier", id: rep.id, repId: rep.id }}
                     >
                       {rep.name}
