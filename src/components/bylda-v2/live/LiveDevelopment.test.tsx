@@ -123,7 +123,7 @@ it.each([true, false])(
         ),
       );
     await render("first");
-    expect(host.textContent).toContain("New focus");
+    expect(host.textContent).toContain("Start a coaching plan");
     async function submit() {
       await click("Review baseline");
       act(() =>

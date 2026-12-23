@@ -64,9 +64,7 @@ it("returns from Team workspace to the selected Calls representative and resets 
   const initial = restoreConversation.mock.calls[0][0];
   expect(initial).toMatch(/^calls:selected /);
   for (const label of ["Team workspace", "My conversations", "Current view"]) {
-    act(() =>
-      [...host.querySelectorAll("button")].find((b) => b.textContent === "Change scope")!.click(),
-    );
+    act(() => host.querySelector<HTMLButtonElement>(".ed-scope > button")!.click());
     act(() =>
       [...host.querySelectorAll<HTMLButtonElement>(".b2-ask-scope button")]
         .find((b) => b.textContent === label)!
@@ -78,7 +76,7 @@ it("returns from Team workspace to the selected Calls representative and resets 
   expect(ask.mock.calls[0][1]).toBe(initial);
   await render(service, { area: "calls" });
   expect(restoreConversation.mock.calls[1][0]).toMatch(/^calls ·/);
-  expect(host.textContent).not.toContain("Quote the selected call");
+  expect(host.querySelector(".ed-answer")).toBeNull();
 });
 it("blocks keyboard submissions until history restores, then preserves the question after failure", async () => {
   let finish!: (messages: AskMessage[]) => void;
@@ -126,7 +124,7 @@ it("removes only interrupted attempts and keeps intentionally repeated questions
   for (let i = 0; i < 2; i++) {
     await submit();
     expect(host.querySelector("input")?.value).toBe(prompt);
-    expect(host.querySelector(".b2-message-user")).toBeNull();
+    expect(host.querySelector(".ed-answer")).toBeNull();
   }
   await submit();
   expect(ask.mock.calls[2][0]).toHaveLength(1);
@@ -135,12 +133,14 @@ it("removes only interrupted attempts and keeps intentionally repeated questions
   fill(prompt);
   await submit();
   expect(host.textContent).toContain("Answer second");
-  expect([...host.querySelectorAll(".b2-message")].map((x) => x.textContent)).toEqual([
-    "YouWhat happened?",
-    "ByldaAnswer first",
-    "YouWhat happened?",
-    "ByldaAnswer second",
-  ]);
+  const history = host.querySelector<HTMLSelectElement>('[aria-label="Question history"]')!;
+  expect(history.options).toHaveLength(2);
+  act(() => {
+    history.value = "0";
+    history.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.textContent).toContain("Answer first");
+  expect(host.textContent).not.toContain("Answer second");
 });
 it("sends only one request for repeated submissions while a response is pending", async () => {
   let finish!: (message: AskMessage) => void;
@@ -214,4 +214,70 @@ it("resets the scope to the new workspace view when the service identity changes
     expect.any(AbortSignal),
   );
   expect(host.textContent).not.toContain("old-call");
+});
+it("keeps each answer paired with its own excerpts when switching questions", async () => {
+  const base = { scope: "workspace", evidenceIds: [] };
+  const source = {
+    conversationId: "call-1",
+    runKind: "canonical",
+    runId: "review",
+    speaker: "Buyer",
+    seconds: 12,
+  } as const;
+  const history: AskMessage[] = [
+    { ...base, id: "a", role: "user", content: "First question" },
+    {
+      ...base,
+      id: "b",
+      role: "assistant",
+      content: "First answer",
+      sources: [
+        { ...source, id: "1", turnId: 7, text: "First line" },
+        { ...source, id: "2", turnId: 8, text: "Second line" },
+      ],
+    },
+    { ...base, id: "c", role: "user", content: "Second question" },
+    { ...base, id: "d", role: "assistant", content: "Second answer" },
+  ];
+  await render({
+    mode: "live",
+    restoreConversation: async () => history,
+  } as unknown as FrontendService);
+  expect(host.querySelector("h2")?.textContent).toBe("Second question");
+  expect(host.querySelector("q")).toBeNull();
+  const select = host.querySelector("select")!;
+  act(() => {
+    select.value = "0";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.querySelector("h2")?.textContent).toBe("First question");
+  expect(host.querySelector("q")?.textContent).toBe("First line");
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next excerpt"]')!.click());
+  expect(host.querySelector("q")?.textContent).toBe("Second line");
+  act(() => host.querySelector<HTMLButtonElement>(".b2-evidence-reference")!.click());
+  expect(go).toHaveBeenCalledWith("call", "canonical:review:8", "call-1");
+});
+it("sends a starter once in the current scope and makes the latest answer recoverable", async () => {
+  const ask = vi.fn().mockResolvedValue({
+    role: "assistant",
+    content: "An example",
+    id: "a",
+    evidenceIds: [],
+    scope: "workspace",
+  });
+  await render({ mode: "live", ask } as unknown as FrontendService, { area: "home" });
+  const click = async (text: string) => {
+    const button = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === text,
+    )!;
+    await act(async () => button.click());
+  };
+  await click("Show a missed objection");
+  expect(ask).toHaveBeenCalledOnce();
+  expect(ask.mock.calls[0][0][0].content).toBe("Show a missed objection");
+  expect(ask.mock.calls[0][1]).toMatch(/^workspace/);
+  await click("Ask another");
+  expect(host.textContent).not.toContain("An example");
+  await click("Latest answer");
+  expect(host.textContent).toContain("An example");
 });

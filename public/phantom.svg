@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+<defs><linearGradient id="wing" x1="8" y1="39" x2="36" y2="3" gradientUnits="userSpaceOnUse"><stop stop-color="#2442d4"/><stop offset=".6" stop-color="#3564ff"/><stop offset="1" stop-color="#598dff"/></linearGradient></defs>
+<path fill="#112463" d="M5 28Q9 24 25 20L37 25Q27 38 27 46L9 36Q4 33 5 28Z"/>
+<path fill="url(#wing)" d="M4 31C-2 15 16 21 23 9C29-1 41 1 43 12C45 25 32 30 25 29C18 28 13 22 4 31Z"/>
+<path fill="#649dff" d="M4 31Q9 21 23 24Q32 27 40 21C32 35 13 26 15 39L9 36Q5 34 4 31Z"/>
+<g fill="white" transform="rotate(15 33 13)"><ellipse cx="30" cy="13" rx="2.2" ry="4.1"/><ellipse cx="37" cy="12" rx="1.85" ry="3.5"/></g>
+</svg>

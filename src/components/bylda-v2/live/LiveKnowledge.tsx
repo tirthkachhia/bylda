@@ -69,13 +69,13 @@ export function LiveKnowledgeLibrary() {
       ) : (
         <>
           <Notice>
-            Reviewed guidance has an authorized review record. It is not proof that a practice is
-            effective. Private source permissions remain in force after review.
+            Reviewed tips have been checked by a reviewer. Results can vary. Private calls stay
+            private.
           </Notice>
-          <Action onClick={() => setCreate(true)}>Create a knowledge draft</Action>
+          <Action onClick={() => setCreate(true)}>Draft guidance</Action>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!objects.length ? (
-              <Empty title="No accessible knowledge objects" />
+              <Empty title="No shared guidance yet" />
             ) : (
               <div className="b2-intelligence-layout b2-knowledge-collections">
                 <nav aria-label="Knowledge collections">

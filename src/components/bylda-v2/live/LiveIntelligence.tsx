@@ -32,7 +32,7 @@ export function LiveProspects() {
         ) : (
           <div className="b2-behavioral-layout">
             <div>
-              <Section title="Observed buyer responses" meta="evidenced exchanges by behavior">
+              <Section title="Observed buyer responses" meta="Examples grouped by behavior">
                 <ul className="b2-buyer-groups">
                   {groups.map(({ family, items }) => (
                     <li key={family}>
@@ -46,7 +46,7 @@ export function LiveProspects() {
                       >
                         <span>
                           <strong>{BEHAVIOR_LABELS[family]}</strong>
-                          <small>{items[0].assessment.buyer_reaction}</small>
+                          <small>{items[0].evidence.buyer[0].text}</small>
                         </span>
                         <meter
                           min={0}
@@ -73,7 +73,7 @@ export function LiveProspects() {
                     <tbody>
                       {group.items.slice(0, visible).map((item) => (
                         <tr key={item.id}>
-                          <td>{item.assessment.buyer_reaction}</td>
+                          <td>{item.evidence.buyer[0].text}</td>
                           <td>{item.assessment.stage.replaceAll("_", " ")}</td>
                           <td>
                             <Go
@@ -99,15 +99,18 @@ export function LiveProspects() {
               <h2>{BEHAVIOR_LABELS[group.family]}</h2>
               <h3>Buyer’s words</h3>
               <blockquote>{source.text}</blockquote>
-              <h3>What this may suggest</h3>
-              <p>{example.assessment.interpretation}</p>
-              <p className="b2-meta">{example.assessment.alternative_explanation}</p>
+              {example.evidence.rep[0] && (
+                <>
+                  <h3>Rep’s words</h3>
+                  <blockquote>{example.evidence.rep[0].text}</blockquote>
+                </>
+              )}
               <Go
                 area="call"
                 view={`source:${example.run_id}:${source.turn_id}`}
                 id={example.call_id}
               >
-                Inspect retained source
+                Read full exchange
               </Go>
             </aside>
           </div>

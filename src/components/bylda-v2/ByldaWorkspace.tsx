@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { Signature } from "./Edition";
+import { Bell } from "lucide-react";
 import { DockIcon } from "./DockIcon";
 import { WorkspaceScopeControls } from "./live/WorkspaceScopeControls";
 import type { FrontendService, Role, WorkspaceData } from "@/lib/bylda-v2/types";
@@ -24,6 +26,9 @@ import { LiveWorkspacePage, LiveNotifications, WorkspaceQueryBoundary } from "./
 import { LiveInvitations } from "./live/LiveInvitations";
 import { WorkspacePicker } from "@/components/app/WorkspacePicker";
 import "@/styles/bylda-v2.css";
+import "@/styles/phantom.css";
+import "@/styles/edition.css";
+import "@/styles/studio-figma.css";
 const demoDestinations: [Destination, string][] = [
   ["home", "Home"],
   ["calls", "Calls"],
@@ -58,13 +63,13 @@ export function ByldaWorkspace({
     [signingOut, setSigningOut] = useState(false),
     [notifications, setNotifications] = useState(false),
     [toast, setToast] = useState("");
+
   const live = service.mode === "live";
   const primaryDestinations: [Destination, string][] = live
     ? [
         ["home", "Home"],
         ["calls", "Calls"],
         ["intelligence", "Intelligence"],
-        ["development", "Coaching"],
         ["reports", "Reports"],
       ]
     : demoDestinations;
@@ -100,6 +105,7 @@ export function ByldaWorkspace({
     ) => {
       setAccount(false);
       setNotifications(false);
+      if (live) setAskOpen(false);
       scrollMemory.current[effectiveLocation.area] = content.current?.scrollTop ?? 0;
       onNavigate({
         area,
@@ -276,6 +282,70 @@ export function ByldaWorkspace({
       onboarding: Onboarding,
       index: ViewIndex,
     }[area] ?? Home;
+  const navigation = (
+    <>
+      <nav
+        className={live ? "ed-nav" : "b2-dock"}
+        aria-label="Primary destinations"
+        onKeyDown={(e) => {
+          if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+          const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button")),
+            index = buttons.indexOf(document.activeElement as HTMLButtonElement),
+            next =
+              (index + (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : -1) + buttons.length) %
+              buttons.length;
+          e.preventDefault();
+          buttons[next]?.focus();
+        }}
+      >
+        {primaryDestinations.map(([key, label]) => {
+          return (
+            <button
+              key={key}
+              title={label}
+              aria-label={label}
+              aria-current={active === key ? "page" : undefined}
+              tabIndex={live || active === key || (active === null && key === "home") ? 0 : -1}
+              onClick={() => go(key, undefined, undefined, { behavior: undefined })}
+            >
+              {live ? (
+                <img src={`/figma/studio/${key}.svg`} alt="" aria-hidden />
+              ) : (
+                <span className="b2-dock-icon" aria-hidden="true">
+                  {key === "development" ? (
+                    <img src="/figma/nav-coaching.svg" width="17" height="17" alt="" />
+                  ) : (
+                    <DockIcon destination={key} selected={key === active} />
+                  )}
+                </span>
+              )}
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+      <button
+        ref={askTrigger}
+        className={live ? "ed-ask" : "b2-ask-bar"}
+        aria-expanded={askOpen}
+        aria-label={live ? "Ask Bylda" : "Search or Ask Bylda"}
+        title="Ask Bylda"
+        onClick={() => setAskOpen((v) => !v)}
+      >
+        {live ? (
+          <img src="/figma/studio/ask.svg" alt="" aria-hidden />
+        ) : (
+          <>
+            <span className="b2-ask-label">
+              <img src="/figma/master-search.svg" alt="" />
+              Search or Ask Bylda…
+            </span>
+            <kbd>⌘ K</kbd>
+          </>
+        )}
+      </button>
+    </>
+  );
   return (
     <WorkspaceContext.Provider
       value={{
@@ -301,9 +371,10 @@ export function ByldaWorkspace({
         key={`${service.mode}:${service.context?.organizationId ?? "demo"}:${service.context?.userId ?? ""}:${service.context?.manager ?? false}:${service.context?.representativeId ?? ""}`}
       >
         <div
-          className={`b2-root bylda-atrium${live ? " b2-live" : ""}${entry ? " b2-entry-root" : ""}${
+          className={`b2-root bylda-atrium${live ? " b2-live b2-figma" : ""}${entry ? " b2-entry-root" : ""}${
             area === "access" ? " bylda-atrium-access" : ""
           }`}
+          data-area={area}
           data-mode={service.mode}
           data-ready={!loading}
         >
@@ -321,56 +392,63 @@ export function ByldaWorkspace({
             <>
               <div className="b2-shell">
                 <header className="b2-context">
-                  <strong className="b2-wordmark">
-                    <img src="/figma/bylda-workspace-mark.svg" alt="" width={20} height={20} />
-                    Bylda
-                  </strong>
-                  <span className="b2-context-rule" />
-                  <strong>{title}</strong>
-                  <span className="b2-meta b2-context-meta">
-                    {service.mode === "demo"
-                      ? area === "admin"
-                        ? "Northline · illustrative organization"
-                        : area === "development" || area === "knowledge"
-                          ? "Northline · illustrative workspace"
-                          : area === "states"
-                            ? "Illustrative review specimen"
-                            : area === "call"
-                              ? (data.conversations.find((c) => c.id === effectiveLocation.id)
-                                  ?.representative ?? "Authorized conversation")
-                              : area === "report"
-                                ? (data.reports.find((r) => r.id === effectiveLocation.id)?.period
-                                    .label ?? "Dated publication")
-                                : role === "manager"
-                                  ? "142 analyzed conversations · 8 representatives"
-                                  : "Jordan Richards · 24 analyzed conversations"
-                      : (workspaceName ?? "Workspace")}
-                  </span>
-                  <span className="b2-spacer" />
-                  {live && area === "home" && (
-                    <div className="b2-header-links">
-                      <Go area="development">Coaching</Go>
-                      <Go area="reports">Reports</Go>
-                    </div>
+                  {live ? (
+                    <>
+                      <button
+                        className="ed-logo"
+                        aria-label="Bylda home"
+                        onClick={() => go("home")}
+                      >
+                        <Signature />
+                      </button>
+                      <span className="studio-workspace-name">
+                        {workspaceName ?? "My workspace"}
+                      </span>
+                      <span className="b2-spacer" />
+                      {["home", "intelligence", "prospects"].includes(area) && (
+                        <WorkspaceScopeControls />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <strong className="b2-wordmark">
+                        <img src="/phantom.svg" alt="" width={20} height={20} />
+                        Bylda
+                      </strong>
+                      <span className="b2-context-rule" />
+                      <strong>{title}</strong>
+                      <span className="b2-meta b2-context-meta">
+                        {service.mode === "demo"
+                          ? area === "admin"
+                            ? "Northline · illustrative organization"
+                            : area === "development" || area === "knowledge"
+                              ? "Northline · illustrative workspace"
+                              : area === "states"
+                                ? "Illustrative review specimen"
+                                : area === "call"
+                                  ? (data.conversations.find((c) => c.id === effectiveLocation.id)
+                                      ?.representative ?? "Authorized conversation")
+                                  : area === "report"
+                                    ? (data.reports.find((r) => r.id === effectiveLocation.id)
+                                        ?.period.label ?? "Dated publication")
+                                    : role === "manager"
+                                      ? "142 analyzed conversations · 8 representatives"
+                                      : "Jordan Richards · 24 analyzed conversations"
+                          : (workspaceName ?? "Workspace")}
+                      </span>
+                    </>
                   )}
-                  {live && area === "reports" && (
-                    <button
-                      className="b2-link b2-header-links"
-                      onClick={() => go("reports", "settings")}
-                    >
-                      Report settings <span aria-hidden="true">›</span>
-                    </button>
-                  )}
-                  {service.mode === "live" &&
-                    ["home", "intelligence", "prospects"].includes(area) && (
-                      <WorkspaceScopeControls />
-                    )}
+                  {!live && <span className="b2-spacer" />}{" "}
                   <button
                     className="b2-notification-trigger"
                     aria-label="Notifications"
                     onClick={() => setNotifications(true)}
                   >
-                    <img src="/figma/master-bell.svg" alt="" />
+                    {live ? (
+                      <img src="/figma/studio/bell.svg" alt="" aria-hidden />
+                    ) : (
+                      <Bell size={18} aria-hidden />
+                    )}
                   </button>
                   <button
                     className="b2-avatar"
@@ -381,6 +459,22 @@ export function ByldaWorkspace({
                   </button>
                 </header>
                 <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
+                  {live && (
+                    <div className="ed-tools">
+                      {area !== "home" &&
+                        !["calls", "call", "reports", "report"].includes(area) && (
+                          <strong>{title}</strong>
+                        )}
+                      {live && area === "reports" && (
+                        <button
+                          className="b2-link b2-header-links"
+                          onClick={() => go("reports", "settings")}
+                        >
+                          Report settings <span aria-hidden="true">›</span>
+                        </button>
+                      )}
+                    </div>
+                  )}{" "}
                   {loading ? (
                     <div className="b2-skeleton" aria-busy="true" role="status">
                       <p>Loading…</p>
@@ -419,54 +513,13 @@ export function ByldaWorkspace({
                   )}
                 </main>
               </div>
-              <nav
-                className="b2-dock"
-                aria-label="Primary destinations"
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  const buttons = Array.from(
-                      e.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-                    ),
-                    index = buttons.indexOf(document.activeElement as HTMLButtonElement),
-                    next =
-                      (index + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
-                  e.preventDefault();
-                  buttons[next]?.focus();
-                }}
-              >
-                {primaryDestinations.map(([key, label]) => {
-                  return (
-                    <button
-                      key={key}
-                      aria-current={active === key ? "page" : undefined}
-                      tabIndex={active === key || (active === null && key === "home") ? 0 : -1}
-                      onClick={() => go(key, undefined, undefined, { behavior: undefined })}
-                    >
-                      <span className="b2-dock-icon" aria-hidden="true">
-                        {key === "development" ? (
-                          <img src="/figma/nav-coaching.svg" width="17" height="17" alt="" />
-                        ) : (
-                          <DockIcon destination={key} selected={key === active} />
-                        )}
-                      </span>
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-              <button
-                ref={askTrigger}
-                className="b2-ask-bar"
-                aria-expanded={askOpen}
-                aria-label="Search or Ask Bylda"
-                onClick={() => setAskOpen((v) => !v)}
-              >
-                <span className="b2-ask-label">
-                  <img src="/figma/master-search.svg" alt="" />
-                  Search or Ask Bylda…
-                </span>
-                <kbd>⌘ K</kbd>
-              </button>
+              {live ? (
+                <div className="studio-dock" data-ask-open={askOpen}>
+                  {navigation}
+                </div>
+              ) : (
+                navigation
+              )}
             </>
           )}
           {askOpen && (
