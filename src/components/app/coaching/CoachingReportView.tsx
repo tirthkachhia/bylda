@@ -1,3 +1,4 @@
+import { ReportCallBreakdown } from "./ReportCallBreakdown";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -390,6 +391,13 @@ export function CoachingReportView({
               <p className="page30-final-muted">No call moments are cited in this report.</p>
             )}
           </section>
+          {!team && !!first.report.call_reviews?.length && (
+            <section className="page30-final-card">
+              <h2>Call by call</h2>
+              {first.report.coverage_note && <p>{first.report.coverage_note}</p>}
+              <ReportCallBreakdown report={first.report} total={first.call_count} />
+            </section>
+          )}
           <div className="page30-final-analysis-grid">
             <section className="page30-final-card">
               <SectionHeading icon={BarChart3}>Behavioral Analysis</SectionHeading>

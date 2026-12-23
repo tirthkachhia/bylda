@@ -34,7 +34,7 @@ function validCitation(c: ReportCitation) {
     typeof c.call_id === "string" &&
     c.call_id.length > 0 &&
     Number.isInteger(c.exchange_index) &&
-    [c.at, c.situation, c.why_it_matters, c.what_to_say_instead].every(
+    [c.at, c.situation, c.reason, c.buyer_reply, c.why_it_matters, c.what_to_say_instead].every(
       (value) => value == null || typeof value === "string",
     ) &&
     typeof c.rep_text === "string" &&
@@ -56,6 +56,31 @@ export function readablePublication(report: RepReport | null): report is RepRepo
     !report ||
     typeof report.headline !== "string" ||
     (report.recheck != null && typeof report.recheck !== "string") ||
+    (report.coverage_note != null && typeof report.coverage_note !== "string") ||
+    (report.call_reviews != null &&
+      (!Array.isArray(report.call_reviews) ||
+        !report.call_reviews.every(
+          (r) =>
+            r &&
+            typeof r.call_id === "string" &&
+            (r.occurred_at == null || typeof r.occurred_at === "string") &&
+            Array.isArray(r.skills) &&
+            r.skills.every(
+              (s) =>
+                s &&
+                typeof s.label === "string" &&
+                typeof s.practice === "string" &&
+                Number.isInteger(s.observed) &&
+                Number.isInteger(s.eligible) &&
+                s.observed >= 0 &&
+                s.observed <= s.eligible &&
+                s.eligible > 0 &&
+                typeof s.example_observed === "boolean" &&
+                validCitation(s.example) &&
+                !!s.example.canonical_source &&
+                s.example.call_id === r.call_id,
+            ),
+        ))) ||
     !Array.isArray(report.patterns) ||
     !report.drill ||
     typeof report.drill.focus !== "string" ||

@@ -124,7 +124,13 @@ export function LiveReports() {
                   title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Rep"} · coaching report`}
                   start={r.period_start}
                   end={r.period_end}
-                  audience={`${r.publication_cadence ?? "Report"} · ${r.status}`}
+                  audience={[
+                    r.publication_cadence ?? "Report",
+                    r.status,
+                    r.publication_version && "v" + r.publication_version,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   calls={r.call_count}
                   headline={
                     r.report?.headline ??
@@ -276,6 +282,9 @@ export function LiveReportReader() {
                   </a>
                 )}
                 <a href={`#publication-${q.data.id}-focus`}>Practice this week</a>
+                {!!q.data.report.call_reviews?.length && (
+                  <a href={"#publication-" + q.data.id + "-calls"}>Call by call</a>
+                )}
               </nav>
             )}
             <StoredPublication row={q.data} org={c.organizationId} format={format} />

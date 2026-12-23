@@ -124,3 +124,39 @@ it("shows rates only for adequate samples and keeps the dialogue in turn order",
     expect(html).toContain("What was the concern?");
   }
 });
+
+it("opens retained call evidence and rejects cross-call details", () => {
+  const saved = structuredClone(row);
+  const example = {
+    ...saved.report!.patterns[0].cited[0],
+    buyer_first: true,
+    buyer_reply: "That makes sense.",
+    reason: "Clarified the request.",
+    canonical_source: { run_id: "saved-run", event_id: "saved-event", turn_id: 4 },
+  };
+  saved.report!.call_reviews = [
+    {
+      call_id: example.call_id,
+      skills: [
+        {
+          label: "Clarification",
+          example,
+          observed: 1,
+          eligible: 1,
+          example_observed: true,
+          practice: "Which part concerns you?",
+        },
+      ],
+    },
+  ];
+  for (const format of ["reader", "email", "print"]) {
+    const html = render(saved, format);
+    expect(html).toContain("Call by call");
+    expect(html).toContain("canonical%3Asaved-run%3A4");
+    expect(html).toContain("That makes sense.");
+    expect(html).toContain("Clarified the request.");
+    expect(html).toContain("Which part concerns you?");
+  }
+  saved.report!.call_reviews[0].call_id = "unrelated";
+  expect(render(saved)).toContain("stored publication format is unavailable");
+});

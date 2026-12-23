@@ -1,0 +1,48 @@
+.report-call-breakdown {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.report-call-breakdown h3 {
+  margin: 20px 0 6px;
+  font-size: 15px;
+}
+.report-call-breakdown time {
+  font-size: 12px;
+  font-weight: 400;
+}
+.report-call-breakdown details {
+  border-top: 1px solid var(--b2-line, #d3d6d9);
+  padding: 10px 0;
+}
+.report-call-breakdown summary {
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.report-call-breakdown summary span {
+  display: block;
+  padding: 4px 0 0 16px;
+  color: var(--b2-secondary, #58646f);
+}
+.report-call-body {
+  padding: 10px 0 2px 16px;
+  display: grid;
+  gap: 10px;
+}
+.report-call-body a {
+  color: var(--b2-blue, #0059b8);
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-call-body blockquote {
+  border-left: 2px solid var(--b2-line, #d3d6d9);
+  padding-left: 12px;
+}
+@media print {
+  .report-call-breakdown details {
+    break-inside: avoid;
+  }
+  .report-call-breakdown summary {
+    list-style: none;
+  }
+}

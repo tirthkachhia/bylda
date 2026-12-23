@@ -176,7 +176,9 @@ Deno.serve(async (req) => {
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await admin
       .from("coaching_current_canonical_observations")
-      .select("id,call_id,run_id,behavior_key,observed,anchor,opportunity,evidence")
+      .select(
+        "id,call_id,run_id,behavior_key,observed,anchor,opportunity,explanation,call_occurred_at,evidence",
+      )
       .eq("organization_id", rep.organization_id)
       .eq("rep_id", repId)
       .gte("call_occurred_at", periodStart.toISOString())

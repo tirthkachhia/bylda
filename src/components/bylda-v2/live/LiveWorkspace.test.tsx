@@ -379,7 +379,9 @@ describe("PR #11 layout with the live backend", () => {
     (manager) => {
       state.jobActive = true;
       render("calls", manager);
-      expect(host.querySelector('[data-label="Review state"]')?.textContent).toContain("Processing");
+      expect(host.querySelector('[data-label="Review state"]')?.textContent).toContain(
+        "Processing",
+      );
       expect(host.querySelector("aside")?.textContent).toContain("previous review");
       render("call", manager, undefined, call.id);
       expect(host.textContent).toContain("New analysis is in progress");
