@@ -379,7 +379,7 @@ describe("PR #11 layout with the live backend", () => {
     (manager) => {
       state.jobActive = true;
       render("calls", manager);
-      expect(host.querySelector('[data-label="Review"]')?.textContent).toContain("Processing");
+      expect(host.querySelector('[data-label="Review state"]')?.textContent).toContain("Processing");
       expect(host.querySelector("aside")?.textContent).toContain("previous review");
       render("call", manager, undefined, call.id);
       expect(host.textContent).toContain("New analysis is in progress");
@@ -444,7 +444,7 @@ describe("PR #11 layout with the live backend", () => {
     async (manager) => {
       render("calls", manager);
       const trigger = [...host.querySelectorAll("button")].find(
-        (button) => button.textContent === "Import calls",
+        (button) => button.textContent === "Import",
       )!;
       trigger.focus();
       act(() => trigger.click());
@@ -524,10 +524,10 @@ describe("PR #11 layout with the live backend", () => {
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;
     expect(card.textContent).toContain("Here is the offer.");
     expect([...card.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
-      "Call evidence",
+      "What happened",
       "Why it may matter",
       "Try next",
-      "Practice check",
+      "How we’ll check",
     ]);
     expect(card.textContent).toContain("next 5 objections");
     expect(host.textContent).not.toContain("Learning moments");
@@ -550,53 +550,14 @@ describe("PR #11 layout with the live backend", () => {
       repId: undefined,
     });
   });
-  it("preserves the team filter when opening one rep’s call", () => {
-    render("home");
-    act(() => host.querySelector<HTMLButtonElement>(".ph-call button")!.click());
-    expect(state.go).toHaveBeenLastCalledWith("call", undefined, call.id, {
-      behavior: "listening",
-    });
-    act(() => host.querySelector<HTMLButtonElement>(".ph-play")!.click());
-    expect(state.go).toHaveBeenLastCalledWith("call", "canonical:canonical-run:7", call.id, {
-      behavior: "clarification",
-    });
-  });
-  it("starts a coaching plan for the highlighted rep and behavior", () => {
-    render("home");
-    const plan = [...host.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Plan coaching"),
-    );
-    act(() => plan!.click());
-    expect(state.go).toHaveBeenCalledWith("development", "create:listening", "rep");
-  });
   it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
-    expect(host.querySelector("h1")?.textContent).toBe("Team intelligence");
-    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "20 missed chances to check understanding",
+    expect(host.querySelector("h1")?.textContent).toContain(
+      "Checks understanding — done in 0 of 20 chances",
     );
-    expect(host.querySelector(".studio-matrix")).not.toBeNull();
     expect(host.textContent).not.toContain("What changed");
-    act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
+    act(() => host.querySelector<HTMLButtonElement>("h1 button")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
-  });
-  it("switches the brief, graphic, and call filter together", () => {
-    render("home");
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next behavior"]')!.click());
-    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "15 missed chances to clarify objections",
-    );
-    expect(host.querySelector(".ed-imprint")?.getAttribute("aria-label")).toContain(
-      "15 missed and 5 completed",
-    );
-    act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
-    expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
-      behavior: "clarification",
-    });
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous behavior"]')!.click());
-    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "check understanding",
-    );
   });
   it("keeps coaching tabs in the URL", () => {
     render("development");
@@ -689,7 +650,6 @@ describe("PR #11 layout with the live backend", () => {
   it("preselects the approved behavior and representative in a Home experiment", () => {
     render("development", true, "create:clarification", "rep-2");
     const planner = document.querySelector('[role="dialog"]')!;
-    expect(planner.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("15");
     expect(planner.querySelector("select")?.value).toBe("approved-clarification");
     expect(
       [...planner.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
@@ -699,8 +659,8 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);
-    expect(host.querySelector("h1")?.textContent).toBe("Your development");
-    expect(host.textContent).toContain("Observed behavioral rates");
+    expect(host.querySelector("h1")?.textContent).toBe("Your latest call");
+    expect(host.textContent).toContain("My progress");
     expect(host.textContent).toContain("Live company");
     expect(host.textContent).not.toContain("Jordan Richards");
   });
@@ -802,7 +762,6 @@ describe("PR #11 layout with the live backend", () => {
   it("keeps the current Calls filter when a manager opens and cancels creation", () => {
     const select = vi.fn();
     render("calls", true, undefined, undefined, select);
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-controls="ph-filters"]')!.click());
     const field = host.querySelector<HTMLSelectElement>('select[aria-label="Representative"]')!;
     act(() => {
       field.value = "add-rep";

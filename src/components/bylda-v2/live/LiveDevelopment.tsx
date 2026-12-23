@@ -79,29 +79,12 @@ export function LiveDevelopment() {
         <>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!q.data?.pages.flat().length ? (
-              <section className="ph-card ph-start">
-                <h2>Start a coaching plan</h2>
-                <p>Pick one behavior to practice and use later calls to see what changed.</p>
-                <ol>
-                  {[
-                    "Identify a behavior",
-                    "Review examples",
-                    "Set a focus",
-                    "Measure progress",
-                  ].map((step, i) => (
-                    <li key={step}>
-                      <span>{i + 1}</span>
-                      {step}
-                    </li>
-                  ))}
-                </ol>
-                <div className="b2-actions">
-                  <Action primary onClick={() => go("home")}>
-                    See recommended focus
-                  </Action>
-                  <Go area="calls">Explore calls</Go>
-                </div>
-              </section>
+              <Empty
+                title="No focus areas yet"
+                action={<Go area="home">Choose a focus on Home</Go>}
+              >
+                Pick a behavior on Home or open a call to plan coaching.
+              </Empty>
             ) : (
               <ObjectiveList objectives={q.data.pages.flat()} />
             )}
@@ -151,7 +134,7 @@ function ObjectivePlanner({
     [participants, setParticipants] = useState<string[]>(
       c.manager ? (presetRepId ? [presetRepId] : []) : [c.representativeId!],
     ),
-    [targetChoice, setTarget] = useState<number>(),
+    [target, setTarget] = useState(20),
     [until, setUntil] = useState(new Date(Date.now() + 42 * 86400000).toISOString().slice(0, 10)),
     [baseline, setBaseline] = useState<SourceMeasurement | null>(null),
     [reviewed, setReviewed] = useState(false),
@@ -166,8 +149,6 @@ function ObjectivePlanner({
     )?.id ??
     "";
   const chosen = definitions.data?.find((d) => d.id === definition);
-  const minimum = Math.max(15, chosen?.minimum_events ?? 0);
-  const target = targetChoice ?? minimum;
   const reset = () => {
     setBaseline(null);
     setReviewed(false);
@@ -251,7 +232,6 @@ function ObjectivePlanner({
                 value={definition}
                 onChange={(e) => {
                   setDefinition(e.target.value);
-                  setTarget(undefined);
                   reset();
                 }}
               >
@@ -265,8 +245,8 @@ function ObjectivePlanner({
             </Field>
             {chosen && (
               <p>
-                Practice on the next 5 opportunities. To measure progress, each period needs at
-                least {minimum} opportunities across {Math.max(3, chosen.minimum_calls ?? 3)} calls.
+                We’ll compare periods with at least {Math.max(15, chosen.minimum_events)} chances
+                across {Math.max(3, chosen.minimum_calls)} calls.
               </p>
             )}
             {c.manager && (
@@ -289,7 +269,7 @@ function ObjectivePlanner({
                 ))}
               </fieldset>
             )}
-            <Field label="Opportunities before measuring progress">
+            <Field label="Check after this many chances">
               <input
                 type="number"
                 min={chosen?.minimum_events ?? 5}
@@ -301,12 +281,7 @@ function ObjectivePlanner({
                 }}
               />
             </Field>
-            {target < minimum && (
-              <p role="status">
-                This is an early check-in. Comparing progress needs {minimum} opportunities.
-              </p>
-            )}
-            <Field label="Track calls through (UTC)">
+            <Field label="Observation end (UTC date)">
               <input
                 type="date"
                 value={until}

@@ -90,7 +90,9 @@ export function LiveTeamReports() {
       </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!q.data?.pages.flat().length ? (
-          <p className="b2-meta">No team reports saved.</p>
+          <Empty title="No team reports yet">
+            Save individual reports first, then combine them below.
+          </Empty>
         ) : (
           q.data.pages.flat().map((r) => (
             <ReportArchiveRow
