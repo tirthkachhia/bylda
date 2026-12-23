@@ -452,7 +452,7 @@ function CallsWorkspace({ organizationId, userId }: { organizationId: string; us
               )}
               {uploadRep || rep?.id ? (
                 <BulkCallUpload
-                  key={uploadRep ?? rep?.id}
+                  key={`${organizationId}:${userId}:${uploadRep ?? rep?.id}`}
                   organizationId={organizationId}
                   userId={userId}
                   repId={(uploadRep ?? rep?.id)!}

@@ -54,6 +54,30 @@ async function submit() {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 }
+it("returns from Team workspace to the selected Calls representative and resets when the filter clears", async () => {
+  const ask = vi
+    .fn()
+    .mockResolvedValue({ id: "a", role: "assistant", content: "Answer", evidenceIds: [] });
+  const restoreConversation = vi.fn().mockResolvedValue([]);
+  const service = { mode: "live", ask, restoreConversation } as unknown as FrontendService;
+  await render(service, { area: "calls", repId: "selected" });
+  const initial = restoreConversation.mock.calls[0][0];
+  expect(initial).toMatch(/^calls:selected /);
+  for (const label of ["Team workspace", "My conversations", "Current view"]) {
+    act(() => host.querySelector<HTMLButtonElement>(".ed-scope > button")!.click());
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-ask-scope button")]
+        .find((b) => b.textContent === label)!
+        .click(),
+    );
+  }
+  fill("Quote the selected call");
+  await submit();
+  expect(ask.mock.calls[0][1]).toBe(initial);
+  await render(service, { area: "calls" });
+  expect(restoreConversation.mock.calls[1][0]).toMatch(/^calls ·/);
+  expect(host.querySelector(".ed-answer")).toBeNull();
+});
 it("blocks keyboard submissions until history restores, then preserves the question after failure", async () => {
   let finish!: (messages: AskMessage[]) => void;
   const ask = vi.fn().mockRejectedValue(new Error("Provider unavailable"));
@@ -75,6 +99,48 @@ it("blocks keyboard submissions until history restores, then preserves the quest
   expect(host.querySelector("input")?.value).toBe("Inspect the source");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Provider unavailable");
   expect(host.querySelector("input")?.maxLength).toBe(2000);
+});
+it("removes only interrupted attempts and keeps intentionally repeated questions paired", async () => {
+  const answer = (id: string) => ({
+    id,
+    role: "assistant",
+    content: "Answer " + id,
+    evidenceIds: [],
+    scope: "calls",
+  });
+  const ask = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Interrupted"))
+    .mockRejectedValueOnce(new Error("Interrupted again"))
+    .mockResolvedValueOnce(answer("first"))
+    .mockResolvedValueOnce(answer("second"));
+  await render({
+    mode: "live",
+    ask,
+    restoreConversation: async () => [],
+  } as unknown as FrontendService);
+  const prompt = "  What happened?  ";
+  fill(prompt);
+  for (let i = 0; i < 2; i++) {
+    await submit();
+    expect(host.querySelector("input")?.value).toBe(prompt);
+    expect(host.querySelector(".ed-answer")).toBeNull();
+  }
+  await submit();
+  expect(ask.mock.calls[2][0]).toHaveLength(1);
+  expect(host.querySelector('[aria-label="Question history"]')).toBeNull();
+  expect(host.textContent).toContain("Answer first");
+  fill(prompt);
+  await submit();
+  expect(host.textContent).toContain("Answer second");
+  const history = host.querySelector<HTMLSelectElement>('[aria-label="Question history"]')!;
+  expect(history.options).toHaveLength(2);
+  act(() => {
+    history.value = "0";
+    history.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.textContent).toContain("Answer first");
+  expect(host.textContent).not.toContain("Answer second");
 });
 it("sends only one request for repeated submissions while a response is pending", async () => {
   let finish!: (message: AskMessage) => void;

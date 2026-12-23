@@ -13,7 +13,13 @@ const PHASE_LABEL: Record<string, string> = {
   compliance: "Compliance",
   other: "Other",
 };
-export function GuidelinesList({ versionId }: { versionId: string }) {
+export function GuidelinesList({
+  versionId,
+  readOnly = false,
+}: {
+  versionId: string;
+  readOnly?: boolean;
+}) {
   const qc = useQueryClient(),
     q = useQuery(playbookGuidelinesQuery(versionId));
   const [busy, setBusy] = useState(false),
@@ -42,15 +48,17 @@ export function GuidelinesList({ versionId }: { versionId: string }) {
             Extracted from this saved version · {rows.length} guidelines
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy || q.isPending}
-          onClick={() => void extract()}
-        >
-          {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{" "}
-          {rows.length ? "Re-extract" : "Extract guidelines"}
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || q.isPending}
+            onClick={() => void extract()}
+          >
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{" "}
+            {rows.length ? "Re-extract" : "Extract guidelines"}
+          </Button>
+        )}
       </header>
       {q.isPending ? (
         <p role="status" className="p-5 text-sm">
@@ -65,9 +73,11 @@ export function GuidelinesList({ versionId }: { versionId: string }) {
         </p>
       ) : !rows.length ? (
         <p className="rounded-xl border border-by-border-engraved p-6 text-sm leading-6 text-by-text-secondary">
-          {busy
-            ? "Reading the saved playbook…"
-            : "No guidelines extracted yet. Extract a checklist of observable actions from this saved version."}
+          {readOnly
+            ? "No guidelines extracted yet."
+            : busy
+              ? "Reading the saved playbook…"
+              : "No guidelines extracted yet. Extract a checklist of observable actions from this saved version."}
         </p>
       ) : (
         <>

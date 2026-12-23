@@ -3,7 +3,7 @@ import { BehaviorIcon } from "../visualizations";
 import { SlidersHorizontal, RefreshCw } from "lucide-react";
 import { Rate } from "../insights";
 import { callName, lengthLabel } from "@/lib/bylda-v2/call-display";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
@@ -12,6 +12,7 @@ import { core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
   canonicalProfilesQuery,
+  canonicalJobActive,
   canonicalRunQuery,
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
@@ -19,12 +20,14 @@ import { ReviewFindings } from "./ReviewFindings";
 import {
   callOutcome,
   loadCoachingCallsPage,
+  reviewOutcomesQuery,
   coachingCallQuery,
   formatWhen,
 } from "@/lib/coaching/calls";
 import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
+import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
 import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
@@ -68,6 +71,7 @@ export function LiveCalls() {
     staleTime: Infinity,
   });
   const [inspecting, setInspecting] = useState(false);
+  const importTrigger = useRef<HTMLButtonElement>(null);
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
   const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
@@ -112,6 +116,10 @@ export function LiveCalls() {
     review: { until, behavior, result: queue, order },
   };
   const unavailable = !c.manager && !!location.repId && location.repId !== rep;
+  const choices = useQuery({
+    ...reviewOutcomesQuery(scope),
+    enabled: filters && !unavailable,
+  });
   const q = useInfiniteQuery({
     queryKey: ["v2-calls", c.organizationId, scope],
     enabled: !unavailable,
@@ -141,12 +149,14 @@ export function LiveCalls() {
   const sources = useInfiniteQuery(
     canonicalObservationsQuery(c.organizationId, {
       callIds: current ? [current.id] : [],
+      revision: current ? profile(current.id)?.runId : null,
       behavior,
     }),
   );
-  const inProgress = current && profile(current.id)?.reviewState === "processing";
+  const active = current && canonicalJobActive(profile(current.id));
+  const inProgress = active || (current && profile(current.id)?.reviewState === "processing");
   const moments = prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
-  const outcomes = [...new Set([outcome, ...rows.map((x) => x.disposition ?? "")].filter(Boolean))];
+  const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
   useEffect(() => {
     setChecked([]);
   }, [query, outcome, behavior, rep, queue, sourceFilter?.days]);
@@ -155,6 +165,16 @@ export function LiveCalls() {
   const total = q.data?.pages[0]?.total;
   return (
     <>
+      <header className="studio-page-title">
+        <div>
+          <h1>Calls</h1>
+          <p>Find the behavior, then hear the exchange.</p>
+        </div>
+        <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
+          <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
+          Import calls
+        </Action>
+      </header>
       <div className="b2-toolbar ph-tools">
         <input
           type="search"
@@ -187,10 +207,6 @@ export function LiveCalls() {
         <Action disabled={compared.length !== 2} onClick={() => setCompare(true)}>
           Compare ({compared.length}/2)
         </Action>
-        <Action primary onClick={() => setImporting(true)}>
-          <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
-          Import
-        </Action>
       </div>
       <div id="ph-filters" hidden={!filters}>
         <div className="b2-toolbar b2-calls-toolbar">
@@ -220,14 +236,24 @@ export function LiveCalls() {
               </option>
             ))}
           </select>
-          <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-            <option value="">Any outcome</option>
+          <select
+            aria-label="Outcome"
+            value={outcome}
+            disabled={choices.isPending && !outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+          >
+            <option value="">{choices.isPending ? "Loading outcomes…" : "Any outcome"}</option>
             {outcomes.map((o) => (
               <option key={o} value={o}>
                 {o.replaceAll("_", " ")}
               </option>
             ))}
           </select>
+          {choices.isError && (
+            <p role="alert">
+              Outcomes could not load. <Action onClick={() => void choices.refetch()}>Retry</Action>
+            </p>
+          )}
           <select aria-label="Call order" value={order} onChange={(e) => setOrder(e.target.value)}>
             {["Worth reviewing", "Newest", "Oldest"].map((x) => (
               <option key={x}>{x}</option>
@@ -307,17 +333,19 @@ export function LiveCalls() {
                       const lead =
                         samples?.find((r) => r.current.observed < r.current.eligible) ??
                         samples?.[0];
-                      const state = lead
-                        ? lead.current.observed < lead.current.eligible
-                          ? "Missed"
-                          : "Done"
-                        : reviewState === "complete"
-                          ? "No chance"
-                          : reviewState === "failed"
-                            ? "Failed"
-                            : reviewState === "processing"
-                              ? "Processing"
-                              : "Not enough evidence";
+                      const state = canonicalJobActive(profile(x.id))
+                        ? "Processing"
+                        : lead
+                          ? lead.current.observed < lead.current.eligible
+                            ? "Missed"
+                            : "Done"
+                          : reviewState === "complete"
+                            ? "No chance"
+                            : reviewState === "failed"
+                              ? "Failed"
+                              : reviewState === "processing"
+                                ? "Processing"
+                                : "Not enough evidence";
                       return (
                         <tr
                           key={x.id}
@@ -428,6 +456,11 @@ export function LiveCalls() {
                     </Go>
                   </div>
                   <Section title="Why review this call?">
+                    {active && moments.length > 0 && (
+                      <Notice>
+                        New analysis is in progress. These findings are from the previous review.
+                      </Notice>
+                    )}
                     <QueryState
                       pending={sources.isPending}
                       error={sources.error}
@@ -488,6 +521,7 @@ export function LiveCalls() {
         title="Import conversations"
         description="Upload recordings or TXT transcripts."
         open={importing}
+        returnFocus={importTrigger}
         onClose={() => setImporting(false)}
       >
         <LiveImport onImported={() => setUntil(new Date().toISOString())} />
@@ -582,7 +616,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
         )}
         {rep ? (
           <BulkCallUpload
-            key={rep.id}
+            key={`${c.organizationId}:${c.userId}:${rep.id}`}
             organizationId={c.organizationId}
             userId={c.userId}
             repId={rep.id}
@@ -629,14 +663,17 @@ export function LiveCallReview() {
       : "summary";
   const setTab = (next: DetailTab) =>
     go("call", next === "summary" ? undefined : next, location.id);
-  const currentProfile = useQuery(
-    canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
-  );
+  const currentProfile = useQuery({
+    ...canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
+    refetchOnMount: "always",
+  });
+  const active = canonicalJobActive(currentProfile.data?.[0]);
   const reviewState = currentProfile.data?.[0]?.reviewState;
   const hasReview = reviewState === "complete" || reviewState === "partial";
   // A separate summary job may have failed. Its status does not describe this review.
   const call =
-    q.data && (hasReview || currentProfile.isPending || sourceView?.startsWith("canonical:"))
+    q.data &&
+    (active || hasReview || currentProfile.isPending || sourceView?.startsWith("canonical:"))
       ? { ...q.data, coaching_stage: null, coaching_error: null }
       : q.data;
   const source = /^source:([^:]+):(\d+)$/.exec(sourceView ?? "");
@@ -698,6 +735,14 @@ export function LiveCallReview() {
                 </QueryState>
               </Section>
             ) : null}
+            {active && (
+              <Notice>
+                New analysis is in progress.{" "}
+                {hasReview
+                  ? "Retained evidence stays visible from the previous review until the new result is ready."
+                  : "Findings will appear when the review finishes."}
+              </Notice>
+            )}
             <CallDetail
               onDuration={(seconds) =>
                 qc.setQueryData<Record<string, number>>(
@@ -724,12 +769,28 @@ export function LiveCallReview() {
               }
               tab={tab}
               onTab={setTab}
-              behaviorSupplement={<ReviewFindings call={call} />}
+              behaviorSupplement={
+                <>
+                  <ScopedRecordedOutcomes
+                    organizationId={c.organizationId}
+                    repId={c.manager ? call.rep_id : c.representativeId}
+                    callId={call.id}
+                  />
+                  <ReviewFindings call={call} />
+                </>
+              }
               canAssign={c.manager}
               onReanalyze={
-                c.manager
+                c.manager &&
+                !active &&
+                !currentProfile.isFetching &&
+                !currentProfile.isPending &&
+                !currentProfile.isError
                   ? async (id) => {
                       await rescoreCall(id);
+                      await qc.invalidateQueries({
+                        queryKey: ["canonical-call-profiles", c.organizationId],
+                      });
                       await qc.invalidateQueries({ queryKey: ["coaching-call", c.organizationId] });
                     }
                   : undefined

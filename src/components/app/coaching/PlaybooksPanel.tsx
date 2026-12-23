@@ -60,6 +60,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
 
   const selected: Playbook | null =
     (selectedId && playbooks.find((p) => p.id === selectedId)) || null;
+  const canEdit = !!user && (creating || selected?.created_by === user.id);
   const versionsQ = useQuery({
     ...playbookVersionsQuery(selected?.id ?? ""),
     enabled: !!selected?.id,
@@ -102,7 +103,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
 
   const dirty = creating
     ? !!name.trim() || !!content.trim()
-    : !!selected && content.trim() !== (selected.current?.content ?? "").trim();
+    : canEdit && !!selected && content.trim() !== (selected.current?.content ?? "").trim();
   useBlocker({
     shouldBlockFn: () =>
       dirty && !busy && !window.confirm("Discard your unsaved playbook changes?"),
@@ -110,7 +111,8 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
   });
 
   async function save() {
-    if (!currentOrgId || !user || busy || !content.trim() || (creating && !name.trim())) return;
+    if (!canEdit || !currentOrgId || !user || busy || !content.trim() || (creating && !name.trim()))
+      return;
     setBusy(true);
     try {
       if (creating) {
@@ -134,7 +136,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
   }
 
   async function restore(versionNumber: number, versionContent: string) {
-    if (!selected || !user || busy) return;
+    if (!canEdit || !selected || !user || busy) return;
     setBusy(true);
     try {
       const version = await savePlaybookVersion(
@@ -154,7 +156,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
   }
 
   async function archive() {
-    if (!selected || busy) return;
+    if (!canEdit || !selected || busy) return;
     if (
       !window.confirm(
         `Archive "${selected.name}"? Historical analyses retain their version. Future calls use the remaining playbook assignment/default rules.`,
@@ -315,6 +317,12 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
               ))}
             </nav>
           )}
+          {!canEdit && (
+            <p role="status" className="text-sm text-by-text-secondary">
+              Read-only. Only the playbook creator can save a new version, restore a version or
+              archive this playbook.
+            </p>
+          )}
           {tab === "Playbook" ? (
             <div className="space-y-5 rounded-xl border border-by-border-engraved bg-by-surface-hover p-5">
               <div>
@@ -341,19 +349,22 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
                 </div>
                 <Textarea
                   id="playbook-content"
-                  value={content}
+                  readOnly={!canEdit}
+                  value={canEdit ? content : (selected?.current?.content ?? "")}
                   onChange={(event) => setContent(event.target.value.slice(0, MAX_CHARS))}
                   placeholder={PLACEHOLDER}
                   rows={16}
                   disabled={busy}
                   className="bg-white text-[13px] leading-6"
                 />
-                <p className="mt-2 text-xs leading-5 text-by-text-secondary">
-                  Save creates a new immutable version. Findings still require source evidence;
-                  following a script is not the same as selling effectively.
-                </p>
+                {canEdit && (
+                  <p className="mt-2 text-xs leading-5 text-by-text-secondary">
+                    Save creates a new immutable version. Findings still require source evidence;
+                    following a script is not the same as selling effectively.
+                  </p>
+                )}
               </div>
-              {!creating && (
+              {canEdit && !creating && (
                 <div>
                   <label htmlFor="playbook-change-note" className="mb-2 block text-xs font-medium">
                     Change note (optional)
@@ -367,34 +378,37 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
                   />
                 </div>
               )}
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  disabled={!dirty || busy || !content.trim() || (creating && !name.trim())}
-                  onClick={() => void save()}
-                >
-                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{" "}
-                  {creating ? "Create playbook" : "Save new version"}
-                </Button>
-                {creating ? (
-                  <Button variant="outline" disabled={busy} onClick={leave}>
-                    Cancel
-                  </Button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void archive()}
-                    disabled={busy}
-                    className="px-3 text-xs text-red-700"
+              {canEdit && (
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    disabled={!dirty || busy || !content.trim() || (creating && !name.trim())}
+                    onClick={() => void save()}
                   >
-                    Archive playbook
-                  </button>
-                )}
-              </div>
+                    {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{" "}
+                    {creating ? "Create playbook" : "Save new version"}
+                  </Button>
+                  {creating ? (
+                    <Button variant="outline" disabled={busy} onClick={leave}>
+                      Cancel
+                    </Button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void archive()}
+                      disabled={busy}
+                      className="px-3 text-xs text-red-700"
+                    >
+                      Archive playbook
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : tab === "Guidelines" && selected?.current_version_id ? (
             <GuidelinesList
               key={selected.current_version_id}
               versionId={selected.current_version_id}
+              readOnly={!canEdit}
             />
           ) : tab === "Versions" ? (
             <section className="overflow-hidden rounded-xl border border-by-border-engraved">
@@ -432,6 +446,11 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
                         <span className="rounded-full bg-emerald-100 px-2 py-1 text-[11px] text-emerald-900">
                           Current
                         </span>
+                      ) : !canEdit ? (
+                        <details className="w-full">
+                          <summary>View version {version.version}</summary>
+                          <p className="whitespace-pre-wrap">{version.content}</p>
+                        </details>
                       ) : (
                         <>
                           <Button

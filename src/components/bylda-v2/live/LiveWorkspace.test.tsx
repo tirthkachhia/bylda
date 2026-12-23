@@ -6,7 +6,16 @@ import type { CoachingCall } from "@/lib/coaching/calls";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { WorkspaceContext, type Destination } from "../context";
 
-const state = vi.hoisted(() => ({ scopes: [] as unknown[], go: vi.fn(), refetch: vi.fn() }));
+const state = vi.hoisted(() => ({
+  scopes: [] as unknown[],
+  go: vi.fn(),
+  refetch: vi.fn(),
+  reportCalls: 1,
+  hasSchedule: false,
+  jobActive: false,
+  runId: "canonical-run",
+}));
+vi.mock("@/components/app/coaching/DeliveryChannels", () => ({ DeliveryChannels: () => null }));
 const call: CoachingCall = {
   id: "live-call",
   rep_id: "rep",
@@ -89,13 +98,57 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "v2-review-outcomes") data = ["follow_up", "placed"];
+    if (key === "recorded-outcomes" && (opts.queryKey[3] === call.id || opts.queryKey[3] === null))
+      data = [
+        {
+          id: "saved",
+          call_id: call.id,
+          outcome: "approved",
+          occurred_at: "2026-12-01",
+          source_reference: "CSV record",
+        },
+      ];
+    if (key === "report-schedules" && state.hasSchedule)
+      data = [
+        {
+          id: "schedule",
+          rep_id: "rep",
+          cadence: "weekly",
+          days: 7,
+          time_zone: "UTC",
+          next_run_at: "2026-12-08T10:00:00Z",
+          enabled: true,
+        },
+      ];
+    if (key === "v2-report")
+      data = {
+        ...report,
+        created_at: "2026-12-01",
+        call_count: state.reportCalls,
+        report: {
+          ...report.report,
+          patterns: [],
+          drill: { focus: "Practice", line_to_practice: "Example" },
+        },
+      };
+    if (key === "v2-notifications")
+      data = [true, false].map((read, i) => ({
+        id: String(i),
+        type: "coaching_report",
+        message: `Saved report ${i}`,
+        created_at: "2026-12-01",
+        read,
+      }));
     if (key === "coaching-call") data = call;
     if (key === "canonical-call-profiles")
       data = [
         {
           callId: call.id,
           reviewState: call.coaching_stage === "analyzing" ? "processing" : "partial",
-          status: "completed",
+          status: state.jobActive ? "processing" : "completed",
+          jobActive: state.jobActive,
+          runId: state.runId,
           rows:
             call.coaching_stage === "analyzing"
               ? []
@@ -229,7 +282,7 @@ vi.mock("@tanstack/react-query", async () => {
                                     ],
                                     buyer: [],
                                   },
-                                  run_id: "canonical-run",
+                                  run_id: state.runId,
                                   anchor: 7,
                                   call_id: call.id,
                                   opportunity: "The buyer asked for more detail.",
@@ -266,13 +319,16 @@ vi.mock("./use-live-evidence", () => ({
     summary: { usable: [], families: [] },
   }),
 }));
-import { LiveWorkspacePage } from "./LiveWorkspace";
+import { LiveNotifications, LiveWorkspacePage } from "./LiveWorkspace";
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   vi.clearAllMocks();
   call.coaching_stage = "analyzed";
   state.scopes = [];
+  state.hasSchedule = false;
+  state.jobActive = false;
+  state.runId = "canonical-run";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -282,7 +338,7 @@ afterEach(() => {
   host.remove();
 });
 function render(
-  area: Destination,
+  area: Destination | "inbox",
   manager = true,
   view?: string,
   id?: string,
@@ -300,7 +356,7 @@ function render(
         representativeId: manager ? null : "rep",
       },
     } as FrontendService,
-    location: { area, view, id },
+    location: { area: area === "inbox" ? ("home" as const) : area, view, id },
     sourceFilter: setRepId ? { repId: "rep", days: 60, setDays: vi.fn(), setRepId } : undefined,
     go: state.go,
     notify: vi.fn(),
@@ -312,12 +368,157 @@ function render(
   act(() =>
     root.render(
       <WorkspaceContext.Provider value={context}>
-        <LiveWorkspacePage />
+        {area === "inbox" ? <LiveNotifications /> : <LiveWorkspacePage />}
       </WorkspaceContext.Provider>,
     ),
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it.each([true, false])(
+    "separates a live job from retained findings for manager=%s",
+    (manager) => {
+      state.jobActive = true;
+      render("calls", manager);
+      expect(host.querySelector('[data-label="Review"]')?.textContent).toContain("Processing");
+      expect(host.querySelector("aside")?.textContent).toContain("previous review");
+      render("call", manager, undefined, call.id);
+      expect(host.textContent).toContain("New analysis is in progress");
+      expect(host.textContent).toContain("Retained evidence");
+      expect(host.textContent).toContain("Here is the offer.");
+      expect(host.textContent).not.toContain("Re-analyze");
+      expect(host.textContent).not.toContain("Check behaviors again");
+      state.jobActive = false;
+      state.runId = "next-run";
+      call.coaching_stage = "analysis_failed";
+      render("call", manager, undefined, call.id);
+      expect(host.textContent).not.toContain("New analysis is in progress");
+      expect(host.textContent).not.toContain("Latest processing did not complete");
+      expect(host.textContent?.includes("Re-analyze")).toBe(manager);
+      expect(state.scopes).toContainEqual([
+        "canonical-observations",
+        "org",
+        expect.objectContaining({ callIds: [call.id], revision: "next-run" }),
+      ]);
+      act(() => host.querySelector<HTMLButtonElement>(".b2-speech button")!.click());
+      expect(state.go).toHaveBeenCalledWith("call", "canonical:next-run:7", call.id);
+    },
+  );
+  it.each([true, false])("distinguishes empty and saved schedules for manager=%s", (manager) => {
+    render("reports", manager, "schedule");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("No report schedules yet.");
+    expect(dialog.textContent?.includes("Create schedule")).toBe(manager);
+    expect(state.scopes).toContainEqual(["report-schedules", "org", manager ? null : "rep"]);
+    state.hasSchedule = true;
+    render("reports", manager, "schedule");
+    expect(dialog.textContent).not.toContain("No report schedules yet.");
+    expect(dialog.textContent).toContain("7-day report · Enabled");
+    expect(dialog.textContent?.includes("Pause schedule")).toBe(manager);
+  });
+  it.each([true, false])(
+    "scopes imported outcomes and retains call provenance for manager=%s",
+    (manager) => {
+      render("prospects", manager);
+      expect(host.textContent).toContain("Recorded outcomes");
+      expect(host.querySelector("details a")?.getAttribute("href")).toBe(
+        "/app/v2?area=call&id=live-call",
+      );
+      expect(host.querySelector("details")?.textContent).toContain("CSV record");
+      expect(state.scopes).toContainEqual([
+        "recorded-outcomes",
+        "org",
+        manager ? null : "rep",
+        null,
+      ]);
+      render("call", manager, undefined, call.id);
+      expect(state.scopes).toContainEqual(["recorded-outcomes", "org", "rep", call.id]);
+      expect(host.textContent).toContain("Manager-recorded outcomes");
+      expect(host.textContent).toContain("approved");
+      expect(host.textContent).toContain("CSV record");
+      expect(host.textContent).toContain("follow up");
+      expect(host.querySelector('input[type="file"]')).toBeNull();
+    },
+  );
+  it.each([true, false])(
+    "restores Calls import focus after Escape for manager=%s",
+    async (manager) => {
+      render("calls", manager);
+      const trigger = [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Import calls",
+      )!;
+      trigger.focus();
+      act(() => trigger.click());
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(
+        true,
+      );
+      act(() =>
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        ),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
+  it.each([true, false])(
+    "allows off-page outcomes before loading more calls for manager=%s",
+    (manager) => {
+      render("calls", manager);
+      const select = host.querySelector<HTMLSelectElement>('[aria-label="Outcome"]')!;
+      expect(select.querySelector('option[value="placed"]')).not.toBeNull();
+      act(() => {
+        select.value = "placed";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(state.scopes).toContainEqual([
+        "v2-calls",
+        "org",
+        expect.objectContaining({ outcome: "placed", repId: manager ? null : "rep" }),
+      ]);
+    },
+  );
+  it("links Studio billing to the plan tab and retains the Rep gate", () => {
+    render("admin", true, "billing");
+    const link = [...host.querySelectorAll("a")].find(
+      (a) => a.textContent === "Open billing and invoices",
+    );
+    expect(link?.getAttribute("href")).toBe("/app/settings?tab=plan");
+    render("admin", false, "billing");
+    expect(host.textContent).toContain("Manager access is required");
+    expect(host.textContent).not.toContain("Open billing and invoices");
+  });
+  it.each([true, false])("identifies saved notification states for manager=%s", (manager) => {
+    render("inbox", manager);
+    expect(state.scopes).toContainEqual(["v2-notifications", "actor", "org"]);
+    const articles = [...host.querySelectorAll("article")];
+    expect(articles).toHaveLength(2);
+    for (const [i, label] of ["Read", "Unread"].entries()) {
+      expect(articles[i].getAttribute("aria-label")).toContain(label);
+      expect(articles[i].textContent).toContain(label);
+      expect(articles[i].querySelector("p")?.textContent).toBe(`Saved report ${i}`);
+    }
+  });
+  it.each([
+    [1, "1 call"],
+    [7, "7 calls"],
+  ] as const)("renders %s calls consistently in every report format", (count, label) => {
+    state.reportCalls = count;
+    render("report", true, undefined, report.id);
+    expect(host.querySelector("aside")?.textContent).toContain(`${label} ·`);
+    const format = host.querySelector<HTMLSelectElement>('[aria-label="Report presentation"]')!;
+    for (const value of ["reader", "email", "print"]) {
+      act(() => {
+        format.value = value;
+        format.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(host.querySelector(`.b2-publication-${value}`)?.textContent).toContain(
+        ` · ${label} · saved`,
+      );
+    }
+  });
   it("shows one review with transcript evidence, a practice line and a check", () => {
     render("call", true, undefined, call.id);
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;
@@ -370,10 +571,11 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
-    expect(host.querySelector("h1")?.textContent).toContain(
+    expect(host.querySelector("h1")?.textContent).toBe("Team intelligence");
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
       "20 missed chances to check understanding",
     );
-    expect(host.querySelector(".b2-landscape")).toBeNull();
+    expect(host.querySelector(".studio-matrix")).not.toBeNull();
     expect(host.textContent).not.toContain("What changed");
     act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
@@ -381,7 +583,7 @@ describe("PR #11 layout with the live backend", () => {
   it("switches the brief, graphic, and call filter together", () => {
     render("home");
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next behavior"]')!.click());
-    expect(host.querySelector("h1")?.textContent).toContain(
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
       "15 missed chances to clarify objections",
     );
     expect(host.querySelector(".ed-imprint")?.getAttribute("aria-label")).toContain(
@@ -392,7 +594,9 @@ describe("PR #11 layout with the live backend", () => {
       behavior: "clarification",
     });
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous behavior"]')!.click());
-    expect(host.querySelector("h1")?.textContent).toContain("check understanding");
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
+      "check understanding",
+    );
   });
   it("keeps coaching tabs in the URL", () => {
     render("development");
@@ -495,7 +699,8 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);
-    expect(host.textContent).toContain("My progress");
+    expect(host.querySelector("h1")?.textContent).toBe("Your development");
+    expect(host.textContent).toContain("Observed behavioral rates");
     expect(host.textContent).toContain("Live company");
     expect(host.textContent).not.toContain("Jordan Richards");
   });

@@ -221,6 +221,33 @@ async function hydrateCalls(
   }));
 }
 
+function reviewFilters(scope: CallsScope, review: NonNullable<CallsScope["review"]>) {
+  return {
+    p_org: scope.organizationId,
+    p_since: scope.since,
+    p_until: review.until,
+    p_rep: scope.repId,
+    p_behavior: review.behavior ?? null,
+    p_result: review.result,
+    p_search: scope.search?.trim() ?? "",
+  };
+}
+
+export function reviewOutcomesQuery(
+  scope: CallsScope & { review: NonNullable<CallsScope["review"]> },
+) {
+  const filters = reviewFilters(scope, scope.review);
+  return queryOptions({
+    queryKey: ["v2-review-outcomes", filters],
+    queryFn: async ({ signal }): Promise<string[]> => {
+      const { data, error } = await db.rpc("coaching_review_outcomes", filters).abortSignal(signal);
+      if (error) throw error;
+      if (!Array.isArray(data)) throw new Error("Call outcomes are unavailable.");
+      return data;
+    },
+  });
+}
+
 export async function loadCoachingCallsPage(
   scope: CallsScope,
   offset = 0,
@@ -236,14 +263,8 @@ export async function loadCoachingCallsPage(
         .rpc(
           "coaching_review_calls",
           {
-            p_org: scope.organizationId,
-            p_since: scope.since,
-            p_until: scope.review.until,
-            p_rep: scope.repId,
-            p_behavior: scope.review.behavior ?? null,
-            p_result: scope.review.result,
+            ...reviewFilters(scope, scope.review),
             p_order: scope.review.order,
-            p_search: search,
             p_outcome: scope.outcome ?? null,
           },
           { count: "exact" },

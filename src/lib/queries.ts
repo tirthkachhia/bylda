@@ -588,9 +588,10 @@ export type SalesforceSyncResult = {
   opportunities_received: number;
 };
 
-export async function syncSalesforce() {
+export async function syncSalesforce(orgId: string) {
+  if (!orgId) throw new Error("Select a workspace before syncing Salesforce.");
   const { data, error } = await supabase.functions.invoke("sync-salesforce", {
-    body: { action: "sync" },
+    body: { action: "sync", org_id: orgId },
   });
   if (error) throw error;
   if (data?.error) throw new Error(data.error);

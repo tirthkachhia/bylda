@@ -218,7 +218,7 @@ function BillingStatus() {
             ? `Plan: ${q.data.plan} · status: ${q.data.status}`
             : "No saved subscription is available."}
         </p>
-        <a className="b2-link" href="/app/settings?tab=billing">
+        <a className="b2-link" href="/app/settings?tab=plan">
           Open billing and invoices
         </a>
       </QueryState>
@@ -233,18 +233,17 @@ export function LiveNotifications() {
     enabled: !!c,
     queryFn: async ({ signal }) => {
       if (!c) throw new Error("Sign in to read notifications.");
-      // organization_id is added by the handoff migration before generated types refresh.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("notifications")
-        .select("id,type,message,created_at")
+        .select("id,type,message,read,created_at")
         .eq("user_id", c.userId)
-        .eq("organization_id", c.organizationId)
+        // The generated notification types predate the workspace column.
+        .filter("organization_id", "eq", c.organizationId)
         .order("created_at", { ascending: false })
         .limit(30)
         .abortSignal(signal);
       if (error) throw error;
-      return data as Array<{ id: string; type: string; message: string; created_at: string }>;
+      return data;
     },
   });
   return (
@@ -252,13 +251,20 @@ export function LiveNotifications() {
       {!q.data?.length ? (
         <Empty title="No workspace notifications" />
       ) : (
-        q.data.map((x) => (
-          <article key={x.id}>
-            <h3>{x.type.replaceAll("_", " ")}</h3>
-            <p>{x.message}</p>
-            <p className="b2-meta">{new Date(x.created_at).toLocaleString()}</p>
-          </article>
-        ))
+        q.data.map((x) => {
+          const status = x.read ? "Read" : "Unread";
+          const title = x.type?.replaceAll("_", " ") || "Notification";
+          return (
+            <article key={x.id} aria-label={`${status} · ${title}`}>
+              <h3>{title}</h3>
+              <p>{x.message}</p>
+              <p className="b2-meta">
+                {x.read ? status : <strong>{status}</strong>} ·{" "}
+                {new Date(x.created_at).toLocaleString()}
+              </p>
+            </article>
+          );
+        })
       )}
       <Action onClick={() => void q.refetch()}>Refresh</Action>
     </QueryState>

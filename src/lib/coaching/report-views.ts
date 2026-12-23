@@ -1,4 +1,4 @@
-import type { GuidelineTrend, RepReportRow } from "./types";
+import type { GuidelineTrend, RepReport, RepReportRow, ReportCitation } from "./types";
 
 export type ReportPeriod = "daily" | "weekly";
 export type SavedReport = Pick<
@@ -28,8 +28,59 @@ export function savedPeriod(row: SavedReport) {
   return row.period_start + " – " + row.period_end;
 }
 
+function validCitation(c: ReportCitation) {
+  return (
+    !!c &&
+    typeof c.call_id === "string" &&
+    c.call_id.length > 0 &&
+    Number.isInteger(c.exchange_index) &&
+    [c.at, c.situation, c.why_it_matters, c.what_to_say_instead].every(
+      (value) => value == null || typeof value === "string",
+    ) &&
+    typeof c.rep_text === "string" &&
+    (c.customer_text == null || typeof c.customer_text === "string") &&
+    (!c.canonical_source ||
+      (typeof c.canonical_source.run_id === "string" &&
+        typeof c.canonical_source.event_id === "string" &&
+        Number.isInteger(c.canonical_source.turn_id) &&
+        c.canonical_source.turn_id >= 0)) &&
+    (!c.behavior_source ||
+      (typeof c.behavior_source.run_id === "string" &&
+        typeof c.behavior_source.event_id === "string" &&
+        Number.isInteger(c.behavior_source.turn_id) &&
+        c.behavior_source.turn_id >= 0))
+  );
+}
+export function readablePublication(report: RepReport | null): report is RepReport {
+  if (
+    !report ||
+    typeof report.headline !== "string" ||
+    (report.recheck != null && typeof report.recheck !== "string") ||
+    !Array.isArray(report.patterns) ||
+    !report.drill ||
+    typeof report.drill.focus !== "string" ||
+    typeof report.drill.line_to_practice !== "string"
+  )
+    return false;
+  const validFinding = (item: NonNullable<RepReport["strength"]>) =>
+    !!item &&
+    typeof item.title === "string" &&
+    typeof item.what_happened === "string" &&
+    Array.isArray(item.cited) &&
+    item.cited.every(validCitation);
+  return (
+    (report.strength == null || validFinding(report.strength)) &&
+    report.patterns.every(
+      (p) =>
+        validFinding(p) &&
+        (p.guideline == null || typeof p.guideline === "string") &&
+        (p.say_instead == null || typeof p.say_instead === "string"),
+    )
+  );
+}
+
 export function completedReport(row: SavedReport) {
-  return row.status === "completed" && Boolean(row.report);
+  return row.status === "completed" && readablePublication(row.report);
 }
 
 export function latestCompletedReport(rows: SavedReport[]) {
@@ -61,15 +112,17 @@ export function comparableTrends(row: SavedReport): GuidelineTrend[] {
   if (
     since?.limitation ||
     !previous ||
+    (since.moved != null && !Array.isArray(since.moved)) ||
     previous.end > row.period_start ||
     daysBetween(previous.start, previous.end) !== daysBetween(row.period_start, row.period_end)
   )
     return [];
   return [...(since.moved ?? []), ...(since.drill ? [since.drill] : [])].filter(
     (trend) =>
+      typeof trend?.title === "string" &&
       trend.change !== null &&
       Number.isFinite(trend.change) &&
-      trend.current.judged >= 2 &&
-      trend.previous.judged >= 2,
+      trend.current?.judged >= 2 &&
+      trend.previous?.judged >= 2,
   );
 }

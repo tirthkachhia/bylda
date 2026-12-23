@@ -130,6 +130,10 @@ beforeAll(async () => {
   await db.exec(
     readFileSync("supabase/migrations/20261201000006_coaching_invitations.sql", "utf8"),
   );
+  await db.exec("alter table organizations add column name text default 'Inviting workspace'");
+  await db.exec(
+    readFileSync("supabase/migrations/20261223000003_pending_invitation_names.sql", "utf8"),
+  );
   await db.exec(
     readFileSync("supabase/migrations/20261201000007_coaching_reviewed_actions.sql", "utf8"),
   );
@@ -728,6 +732,8 @@ describe("immutable publication and zoned schedules", () => {
 });
 
 describe("invitation acceptance", () => {
+  const names = async () =>
+    (await db.query("select * from pending_coaching_invitation_names()")).rows;
   const invited = id(15),
     revokedTarget = id(16);
   const email = (user: string) => `account-${user}@example.com`;
@@ -761,6 +767,7 @@ describe("invitation acceptance", () => {
       [i.invitation_id],
     );
     await asUser(invited);
+    expect(await names()).toEqual([]);
     expect(
       (
         await db.query<{ value: { status: string } }>(
@@ -773,6 +780,7 @@ describe("invitation acceptance", () => {
   it("reissues a new single-use invitation and binds the actual auth identity and team", async () => {
     const i = await issue(invited);
     await asUser(peer);
+    expect(await names()).toEqual([]);
     expect(
       (
         await db.query<{ value: { status: string } }>(
@@ -782,6 +790,9 @@ describe("invitation acceptance", () => {
       ).rows[0].value.status,
     ).toBe("unavailable");
     await asUser(invited);
+    expect(await names()).toEqual([
+      { invitation_id: i.invitation_id, workspace_name: "Inviting workspace" },
+    ]);
     const accepted = (
       await db.query<{ value: { status: string; organization_id: string; rep_id: string } }>(
         "select accept_coaching_invitation($1) value",
@@ -790,6 +801,7 @@ describe("invitation acceptance", () => {
     ).rows[0].value;
     expect(accepted).toMatchObject({ status: "accepted", organization_id: org });
     expect(accepted.rep_id).toBeTruthy();
+    expect(await names()).toEqual([]);
     expect(
       (
         await db.query<{ value: { status: string } }>(
@@ -815,6 +827,7 @@ describe("invitation acceptance", () => {
       [manager, org],
     );
     await asUser(revokedTarget);
+    expect(await names()).toEqual([]);
     expect(
       (
         await db.query<{ value: { status: string } }>(

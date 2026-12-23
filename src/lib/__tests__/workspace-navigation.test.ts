@@ -2,8 +2,25 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { workspaceNavigation } from "../workspace-navigation";
+import { Route as settings } from "../../routes/app.settings";
 
 describe("live UI integration", () => {
+  it("redirects only retained source catalog tabs and preserves neighboring settings", () => {
+    const beforeLoad = settings.options.beforeLoad!;
+    for (const tab of ["connectors", "integrations"]) {
+      let destination: unknown;
+      try {
+        beforeLoad({ search: { tab } } as never);
+      } catch (error) {
+        destination = error;
+      }
+      expect(destination).toMatchObject({
+        options: { to: "/app/integrations", search: { tab: "sources" }, replace: true },
+      });
+    }
+    for (const tab of ["general", "organization", "users", "team", "profile", "plan"])
+      expect(beforeLoad({ search: { tab } } as never)).toBeUndefined();
+  });
   it("exposes only Figma MVP destinations and retires old presentation routes", () => {
     const links = workspaceNavigation.map((item) => item.to);
     for (const path of [

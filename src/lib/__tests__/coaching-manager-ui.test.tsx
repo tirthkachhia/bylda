@@ -280,6 +280,30 @@ describe("manager source and uncertainty behavior", () => {
     act(() => root.render(<RepReportPanel repId="rep" repName="Jordan" onOpenCall={vi.fn()} />));
     expect(host.textContent).not.toContain("Mark conversation held");
   });
+  it("allows recovery from a malformed shared report through Past reports", () => {
+    state.reports.unshift({
+      id: "malformed",
+      rep_id: "rep",
+      status: "completed",
+      period_start: "2026-11-01",
+      period_end: "2026-11-08",
+      report: { headline: "Broken", patterns: {} },
+    });
+    act(() =>
+      root.render(
+        <RepReportPanel
+          repId="rep"
+          repName="Jordan"
+          initialReportId="malformed"
+          onOpenCall={vi.fn()}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain("requested report is unavailable");
+    expect(host.textContent).not.toContain("Mark conversation held");
+    act(() => host.querySelectorAll<HTMLButtonElement>("aside li button")[1].click());
+    expect(host.textContent).toContain("Clarify needs before recommending");
+  });
   it("does not substitute the latest report when the requested report is missing", () => {
     act(() =>
       root.render(

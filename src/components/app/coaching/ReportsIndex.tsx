@@ -39,7 +39,7 @@ export function ReportsIndex({
   const reps = useQuery({ ...repsQuery(currentOrgId ?? "", true), enabled: !!currentOrgId });
   const ownRep = access.rep;
   const selectedRep = access.manager ? (repFilter ?? "") : (ownRep?.id ?? "");
-  const teamWeekly = access.manager && cadence === "weekly";
+  const teamWeekly = access.manager && cadence === "weekly" && !reportId;
   const teams = useQuery({
     ...teamsQuery(currentOrgId ?? ""),
     enabled: Boolean(currentOrgId && teamWeekly),
@@ -63,10 +63,9 @@ export function ReportsIndex({
       : "";
   const rows = scoped.filter((row) => !selectedPeriod || savedPeriod(row) === selectedPeriod);
   const team = teamWeekly ? weeklyTeamReports(rows, selectedPeriod) : [];
-  const selected =
-    cadence && reportId
-      ? rows.find((row) => row.id === reportId && completedReport(row))
-      : undefined;
+  const selected = reportId
+    ? rows.find((row) => row.id === reportId && completedReport(row))
+    : undefined;
   const reportNames = new Map(reps.data?.map((rep) => [rep.id, rep.name]));
   useEffect(() => {
     if (focusId && focusLink.current) focusLink.current.focus();
@@ -266,12 +265,20 @@ export function ReportsIndex({
                 No completed team reports are available for this period.
               </p>
             ))}
-          {cadence && !teamWeekly && shown && (
-            <CoachingReportView key={shown.id} rows={[shown]} period={cadence} headingLevel={2} />
+          {(cadence || reportId) && !teamWeekly && shown && (
+            <CoachingReportView
+              key={shown.id}
+              rows={[shown]}
+              period={reportPeriod(shown) ?? "custom"}
+              headingLevel={2}
+            />
           )}
-          {cadence && reportId && !teamWeekly && !selected && (
+          {reportId && !selected && (
             <p role="status" className="page30-final-card">
-              This report is unavailable in the selected view.
+              This report is unavailable in the selected view.{" "}
+              <Link className="underline" to="/app/reports" search={{ period: cadence }}>
+                Return to report history
+              </Link>
             </p>
           )}
           {running && (
@@ -302,83 +309,97 @@ export function ReportsIndex({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    data-report-card={r.id}
-                    style={r.id === focusId ? { viewTransitionName: "bylda-report" } : undefined}
-                  >
-                    <td>
-                      {cadence && !teamWeekly && completedReport(r) ? (
-                        <Link
-                          ref={r.id === focusId ? focusLink : undefined}
-                          className="underline underline-offset-4"
-                          to="/app/reports"
-                          search={{ period: cadence, report: r.id }}
-                        >
-                          {reportNames.get(r.rep_id) ?? ownRep?.name ?? "Rep unavailable"} ·{" "}
-                          {cadence === "daily" ? "Daily report" : "Weekly report"}
-                        </Link>
-                      ) : (
-                        <Link
-                          ref={r.id === focusId ? focusLink : undefined}
-                          className="underline underline-offset-4"
-                          to="/app/crm/calls"
-                          viewTransition
-                          onClick={(event) => {
-                            if (
-                              !canTransitionPage30() ||
-                              event.metaKey ||
-                              event.ctrlKey ||
-                              event.shiftKey ||
-                              event.altKey
-                            )
-                              return;
-                            const row = event.currentTarget.closest("tr");
-                            const previous = row
-                              ?.closest("tbody")
-                              ?.querySelector<HTMLElement>('[style*="view-transition-name"]');
-                            if (previous && previous !== row)
-                              previous.style.removeProperty("view-transition-name");
-                            row?.style.setProperty("view-transition-name", "bylda-report");
+                {rows.map((r) => {
+                  const unavailable = r.status === "completed" && !completedReport(r);
+                  return (
+                    <tr
+                      key={r.id}
+                      data-report-card={r.id}
+                      style={r.id === focusId ? { viewTransitionName: "bylda-report" } : undefined}
+                    >
+                      <td>
+                        {unavailable ? (
+                          <span>
+                            {reportNames.get(r.rep_id) ?? ownRep?.name ?? "Coaching report"}
+                          </span>
+                        ) : cadence && !teamWeekly && completedReport(r) ? (
+                          <Link
+                            ref={r.id === focusId ? focusLink : undefined}
+                            className="underline underline-offset-4"
+                            to="/app/reports"
+                            search={{ period: cadence, report: r.id }}
+                          >
+                            {reportNames.get(r.rep_id) ?? ownRep?.name ?? "Rep unavailable"} ·{" "}
+                            {cadence === "daily" ? "Daily report" : "Weekly report"}
+                          </Link>
+                        ) : (
+                          <Link
+                            ref={r.id === focusId ? focusLink : undefined}
+                            className="underline underline-offset-4"
+                            to="/app/crm/calls"
+                            viewTransition
+                            onClick={(event) => {
+                              if (
+                                !canTransitionPage30() ||
+                                event.metaKey ||
+                                event.ctrlKey ||
+                                event.shiftKey ||
+                                event.altKey
+                              )
+                                return;
+                              const row = event.currentTarget.closest("tr");
+                              const previous = row
+                                ?.closest("tbody")
+                                ?.querySelector<HTMLElement>('[style*="view-transition-name"]');
+                              if (previous && previous !== row)
+                                previous.style.removeProperty("view-transition-name");
+                              row?.style.setProperty("view-transition-name", "bylda-report");
+                            }}
+                            search={{ view: "report", repId: r.rep_id, reportId: r.id }}
+                          >
+                            {reps.data?.find((p) => p.id === r.rep_id)?.name ?? "Rep unavailable"} ·
+                            Coaching report
+                          </Link>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {r.period_start} – {r.period_end}
+                      </td>
+                      <td>{r.call_count}</td>
+                      <td>
+                        <span className="page30-chip">
+                          {unavailable
+                            ? "Unavailable"
+                            : r.status === "completed"
+                              ? "Saved"
+                              : r.status === "running"
+                                ? "Processing"
+                                : "Needs retry"}
+                        </span>
+                      </td>
+                      <td>
+                        {!unavailable && typeof r.report?.headline === "string"
+                          ? r.report.headline
+                          : "—"}
+                      </td>
+                      <td>
+                        <button
+                          className="figma-button"
+                          disabled={unavailable}
+                          onClick={() => {
+                            const url = new URL("/app/crm/calls", window.location.origin);
+                            url.searchParams.set("view", "report");
+                            url.searchParams.set("repId", r.rep_id);
+                            url.searchParams.set("reportId", r.id);
+                            setShare(url.toString());
                           }}
-                          search={{ view: "report", repId: r.rep_id, reportId: r.id }}
                         >
-                          {reps.data?.find((p) => p.id === r.rep_id)?.name ?? "Rep unavailable"} ·
-                          Coaching report
-                        </Link>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {r.period_start} – {r.period_end}
-                    </td>
-                    <td>{r.call_count}</td>
-                    <td>
-                      <span className="page30-chip">
-                        {r.status === "completed"
-                          ? "Saved"
-                          : r.status === "running"
-                            ? "Processing"
-                            : "Needs retry"}
-                      </span>
-                    </td>
-                    <td>{r.report?.headline ?? "—"}</td>
-                    <td>
-                      <button
-                        className="figma-button"
-                        onClick={() => {
-                          const url = new URL("/app/crm/calls", window.location.origin);
-                          url.searchParams.set("view", "report");
-                          url.searchParams.set("repId", r.rep_id);
-                          url.searchParams.set("reportId", r.id);
-                          setShare(url.toString());
-                        }}
-                      >
-                        Share
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                          Share
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -389,7 +410,7 @@ export function ReportsIndex({
                 : "No reports yet. Select a rep to generate a report from analyzed calls."}
             </p>
           )}
-          {!cadence && latest?.report && (
+          {!cadence && !reportId && latest?.report && (
             <section className="page30-glass page30-priority">
               <p className="page30-label">Latest report takeaway</p>
               <h2>{latest.report.headline}</h2>

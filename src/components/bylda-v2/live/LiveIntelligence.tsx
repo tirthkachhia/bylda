@@ -4,11 +4,11 @@ import { useWorkspace } from "../context";
 import { Action, Empty, Go, Section } from "../primitives";
 import { QueryState } from "./QueryState";
 import { BEHAVIOR_LABELS } from "@/lib/coaching/behavior";
-import { RecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
+import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { IntelligenceNav } from "../Intelligence";
 
 export function LiveProspects() {
-  const { service } = useWorkspace();
+  const { service, sourceFilter } = useWorkspace();
   const c = service.context!;
   const e = useLiveEvidence();
   const [visible, setVisible] = useState(100);
@@ -115,13 +115,14 @@ export function LiveProspects() {
             </aside>
           </div>
         )}
-        {c.manager && (
-          <details className="b2-observation-details">
-            <summary>Recorded outcomes</summary>
-            <RecordedOutcomes />
-          </details>
-        )}
       </QueryState>
+      <details className="b2-observation-details">
+        <summary>Recorded outcomes</summary>
+        <ScopedRecordedOutcomes
+          organizationId={c.organizationId}
+          repId={c.manager ? sourceFilter?.repId : c.representativeId}
+        />
+      </details>
     </>
   );
 }

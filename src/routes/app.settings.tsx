@@ -1,4 +1,4 @@
-import { type SearchSchemaInput, createFileRoute, Link } from "@tanstack/react-router";
+import { type SearchSchemaInput, createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,6 +31,10 @@ export const Route = createFileRoute("/app/settings")({
   validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => ({
     tab: typeof s.tab === "string" ? s.tab : "general",
   }),
+  beforeLoad: ({ search }) => {
+    if (search.tab === "connectors" || search.tab === "integrations")
+      throw redirect({ to: "/app/integrations", search: { tab: "sources" }, replace: true });
+  },
   component: Settings,
 });
 const groups = [
@@ -85,13 +89,7 @@ const groups = [
 ] as const;
 function Settings() {
   const { tab: raw } = Route.useSearch();
-  const tab =
-    (
-      { organization: "general", team: "users", connectors: "integrations" } as Record<
-        string,
-        string
-      >
-    )[raw] ?? raw;
+  const tab = ({ organization: "general", team: "users" } as Record<string, string>)[raw] ?? raw;
   const label =
     groups.map((g) => g[1].find(([key]) => key === tab)?.[1]).find(Boolean) ?? "Settings";
   return (

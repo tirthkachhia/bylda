@@ -46,10 +46,24 @@ export function createLiveService(
       throw new Error("Action status is unavailable.");
     return data;
   };
-  const askContext = (scope: string) => {
-    const parsed = questionScope(scope, manager);
-    const repId =
-      manager && parsed.kind !== "personal" ? undefined : (representativeId ?? undefined);
+  const askContext = async (scope: string) => {
+    const { repId: selectedRep, ...parsed } = questionScope(scope, manager);
+    if (selectedRep !== undefined && !isAskUuid(selectedRep))
+      throw new Error("Choose a valid representative in Calls.");
+    let repId =
+      manager && parsed.kind !== "personal" ? selectedRep : (representativeId ?? undefined);
+    // Manager access loads no personal profile. Resolve only the actor's own link,
+    // independently of the representative selected in Calls.
+    if (manager && parsed.kind === "personal" && !repId && userId) {
+      const { data, error } = await db
+        .from("reps")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) throw new Error("Personal scope could not be checked.");
+      repId = data?.id;
+    }
     if (parsed.kind === "personal" && !repId)
       throw new Error("A linked personal representative is required.");
     return { scope: parsed, repId };
@@ -92,7 +106,8 @@ export function createLiveService(
         throw new Error("Authorized workspace membership is required.");
       signal?.throwIfAborted();
       const question = messages.at(-1)?.content ?? "";
-      const context = askContext(scope);
+      const context = await askContext(scope);
+      signal?.throwIfAborted();
       const response = await askWorkspace(
         organizationId,
         question,
@@ -124,7 +139,8 @@ export function createLiveService(
     async restoreConversation(scope, signal) {
       if (!organizationId || !userId || (!manager && !representativeId)) return [];
       signal?.throwIfAborted();
-      const context = askContext(scope);
+      const context = await askContext(scope);
+      signal?.throwIfAborted();
       const rows = await askHistoryQuery(
         organizationId,
         userId,

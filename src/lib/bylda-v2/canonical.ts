@@ -13,8 +13,12 @@ export type CanonicalProfile = {
   runId: string | null;
   rows: Landscape[];
   status: string | null;
+  jobActive?: boolean;
   ruleVersion: string;
 };
+export function canonicalJobActive(profile?: CanonicalProfile) {
+  return profile?.jobActive ?? ["processing", "queued"].includes(profile?.status ?? "");
+}
 export type CanonicalObservation = {
   id: string;
   organization_id: string;
@@ -147,6 +151,9 @@ export function canonicalProfilesQuery(org: string, callIds: string[]) {
 export function canonicalObservationsQuery(
   org: string,
   options: {
+    // Refresh the current observations when the profile publishes a new run.
+    // Retained citation reads use canonicalRunQuery and their original run ID.
+    revision?: string | null;
     callIds?: string[];
     since?: string;
     until?: string;

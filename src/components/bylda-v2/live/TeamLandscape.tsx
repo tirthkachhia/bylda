@@ -10,11 +10,21 @@ import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { repsQuery } from "@/lib/queries";
 import { QueryState } from "./QueryState";
 import { HomeBehaviorInspector } from "./HomeBehaviorInspector";
-export function TeamLandscape({ days: period }: { days?: number }) {
+const measures = ["Rate", "Change", "Volume"] as const;
+
+export function TeamLandscape({
+  days: period,
+  presentation = "directory",
+}: {
+  days?: number;
+  presentation?: "directory" | "home";
+}) {
   const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!,
     reps = useQuery(repsQuery(c.organizationId));
   const [visible, setVisible] = useState(10);
+  const [measure, setMeasure] = useState<(typeof measures)[number]>("Rate");
+  const onHome = presentation === "home";
   const [selected, setSelected] = useState<{
     repId: string;
     behavior: BehaviorKey;
@@ -58,35 +68,57 @@ export function TeamLandscape({ days: period }: { days?: number }) {
   const selectedIndex = people.findIndex((person) => person.id === selected?.repId);
   return (
     <>
-      <div className="b2-people-brief">
-        <div>
-          <span className="b2-meta">COACHING BRIEF · LAST {days} DAYS</span>
-          <h2>
-            {teamFocus
-              ? behaviorLabels[teamFocus.behavior]
-              : summary.isPending
-                ? "Checking calls…"
-                : "Review the evidence before choosing a focus"}
-          </h2>
-          {teamFocus && <p>{guidance[teamFocus.behavior as keyof typeof guidance].action}</p>}
+      {!onHome && (
+        <div className="b2-people-brief">
+          <div>
+            <span className="b2-meta">COACHING BRIEF · LAST {days} DAYS</span>
+            <h2>
+              {teamFocus
+                ? behaviorLabels[teamFocus.behavior]
+                : summary.isPending
+                  ? "Checking calls…"
+                  : "Review the evidence before choosing a focus"}
+            </h2>
+            {teamFocus && <p>{guidance[teamFocus.behavior as keyof typeof guidance].action}</p>}
+          </div>
+          <div>
+            <h3>Check the sample size</h3>
+            <p>
+              Each focus needs 15 chances across 3 calls. Select a count to inspect the exchange.
+            </p>
+          </div>
         </div>
-        <div>
-          <h3>Check the sample size</h3>
-          <p>Each focus needs 15 chances across 3 calls. Select a count to inspect the exchange.</p>
-        </div>
-      </div>
+      )}
       <Section
-        title="By rep"
-        meta="Done out of total chances"
-        action={<Go area="intelligence">All behaviors</Go>}
+        title={onHome ? "Team behavioral matrix" : "By rep"}
+        meta={
+          onHome
+            ? "Eligible opportunities · compare rates within the selected period"
+            : "Done out of total chances"
+        }
+        action={
+          onHome ? (
+            <div className="studio-measures" role="group" aria-label="Behavior measure">
+              {measures.map((item) => (
+                <button key={item} aria-pressed={measure === item} onClick={() => setMeasure(item)}>
+                  {item}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Go area="intelligence">All behaviors</Go>
+          )
+        }
       >
         <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
-          <div className="b2-table-scroll b2-landscape">
+          <div
+            className={onHome ? "b2-table-scroll studio-matrix" : "b2-table-scroll b2-landscape"}
+          >
             <table>
               <thead>
                 <tr>
                   <th>Representative</th>
-                  <th>Development focus</th>
+                  {!onHome && <th>Development focus</th>}
                   {core.map((key) => (
                     <th key={key} data-behavior={key}>
                       <BehaviorIcon behavior={key} />
@@ -106,46 +138,86 @@ export function TeamLandscape({ days: period }: { days?: number }) {
                         {p.name}
                       </button>
                     </th>
-                    <td data-label="Development focus">
-                      {summary.isPending
-                        ? "Checking…"
-                        : summary.error
-                          ? "Unavailable"
-                          : focusFor(p.id)}
-                    </td>
-                    {core.map((key) => (
-                      <td key={key} data-label={behaviorLabels[key]}>
-                        <button
-                          className="b2-cell-button"
-                          aria-label={`${p.name}, ${behaviorLabels[key]}`}
-                          aria-haspopup="dialog"
-                          aria-expanded={selected?.repId === p.id && selected.behavior === key}
-                          disabled={samples[i]?.isPending}
-                          onClick={(event) =>
-                            setSelected({
-                              repId: p.id,
-                              behavior: key,
-                              trigger: event.currentTarget,
-                            })
-                          }
-                        >
-                          {samples[i]?.isPending ? (
-                            <span>Loading…</span>
-                          ) : samples[i]?.error ? (
-                            <span>Unavailable</span>
-                          ) : (
-                            <Position
-                              value={landscapeFingerprint(samples[i]?.data)[key]}
-                              color={key}
-                              comparison={(() => {
-                                const current = landscapeFingerprint(team.data)[key];
-                                return current ? current.observed / current.eligible : undefined;
-                              })()}
-                            />
-                          )}
-                        </button>
+                    {!onHome && (
+                      <td data-label="Development focus">
+                        {summary.isPending
+                          ? "Checking…"
+                          : summary.error
+                            ? "Unavailable"
+                            : focusFor(p.id)}
                       </td>
-                    ))}
+                    )}
+                    {core.map((key) => {
+                      const row = samples[i]?.data?.find((item) => item.behavior === key);
+                      const current = row?.current;
+                      const rate = current?.eligible ? current.observed / current.eligible : null;
+                      const delta =
+                        row?.comparable && row.previous.eligible && rate !== null
+                          ? Math.round((rate - row.previous.observed / row.previous.eligible) * 100)
+                          : null;
+                      return (
+                        <td key={key} data-label={behaviorLabels[key]}>
+                          <button
+                            className="b2-cell-button"
+                            data-tone={
+                              onHome &&
+                              rate !== null &&
+                              current?.rateAvailable &&
+                              current.eligible >= 15 &&
+                              current.calls >= 3
+                                ? rate >= 0.8
+                                  ? "strong"
+                                  : rate < 0.5
+                                    ? "focus"
+                                    : "neutral"
+                                : undefined
+                            }
+                            aria-label={`${p.name}, ${behaviorLabels[key]}`}
+                            aria-haspopup="dialog"
+                            aria-expanded={selected?.repId === p.id && selected.behavior === key}
+                            disabled={samples[i]?.isPending}
+                            onClick={(event) =>
+                              setSelected({
+                                repId: p.id,
+                                behavior: key,
+                                trigger: event.currentTarget,
+                              })
+                            }
+                          >
+                            {samples[i]?.isPending ? (
+                              <span>Loading…</span>
+                            ) : samples[i]?.error ? (
+                              <span>Unavailable</span>
+                            ) : onHome ? (
+                              !current?.eligible ? (
+                                "—"
+                              ) : measure === "Volume" ? (
+                                countsForMatrix(current)
+                              ) : measure === "Change" ? (
+                                delta === null ? (
+                                  "—"
+                                ) : (
+                                  `${delta > 0 ? "+" : ""}${delta} pp`
+                                )
+                              ) : rate === null || !current.rateAvailable ? (
+                                "—"
+                              ) : (
+                                `${Math.round(rate * 100)}%`
+                              )
+                            ) : (
+                              <Position
+                                value={landscapeFingerprint(samples[i]?.data)[key]}
+                                color={key}
+                                comparison={(() => {
+                                  const current = landscapeFingerprint(team.data)[key];
+                                  return current ? current.observed / current.eligible : undefined;
+                                })()}
+                              />
+                            )}
+                          </button>
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -169,7 +241,11 @@ export function TeamLandscape({ days: period }: { days?: number }) {
           {visible < matchingPeople.length && (
             <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
           )}
-          <p className="b2-meta">The dot shows the rep’s rate. The tick shows the team’s rate.</p>
+          <p className="b2-meta">
+            {onHome
+              ? "Small samples are excluded from comparisons."
+              : "The dot shows the rep’s rate. The tick shows the team’s rate."}
+          </p>
         </QueryState>
         {selected && selectedIndex >= 0 && (
           <HomeBehaviorInspector
@@ -184,4 +260,8 @@ export function TeamLandscape({ days: period }: { days?: number }) {
       </Section>
     </>
   );
+}
+
+function countsForMatrix(value: { observed: number; eligible: number }) {
+  return `${value.observed}/${value.eligible}`;
 }

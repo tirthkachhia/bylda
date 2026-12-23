@@ -184,6 +184,8 @@ export type UploadStatus =
 export type UploadItem = {
   file: File;
   status: UploadStatus;
+  importId?: string;
+  audioUploaded?: boolean;
   progress?: number;
   callId?: string;
   message?: string;

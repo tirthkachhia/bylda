@@ -248,7 +248,8 @@ function ConnectModal({
         );
         if (result.conversation_warning) toast.warning(result.conversation_warning);
       } else {
-        const result = await syncSalesforce();
+        if (!currentOrgId) throw new Error("Select a workspace before syncing Salesforce.");
+        const result = await syncSalesforce(currentOrgId);
         toast.success(
           `Salesforce synced: ${result.contacts_imported} contacts and ${result.opportunities_imported} opportunities`,
         );
