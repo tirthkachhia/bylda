@@ -11,12 +11,14 @@ export function CallRecording({
   seekRequest = 0,
   playOnSeek = true,
   onPositionChange,
+  onDuration,
 }: {
   path: string | null;
   recordingUrl?: string | null;
   seekSeconds: number | null;
   seekRequest?: number;
   playOnSeek?: boolean;
+  onDuration?: (seconds: number) => void;
   onPositionChange?: (seconds: number) => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -85,6 +87,8 @@ export function CallRecording({
             src={src}
             preload="metadata"
             onLoadedMetadata={() => {
+              const length = audio.current?.duration;
+              if (length && length > 0 && Number.isFinite(length)) onDuration?.(length);
               setDuration(
                 Number.isFinite(audio.current?.duration) ? audio.current!.duration : null,
               );
