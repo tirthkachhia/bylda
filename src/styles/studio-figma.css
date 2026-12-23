@@ -214,7 +214,7 @@
   .b2-figma .studio-page-title h1 {
     margin: 0;
     font: 680 clamp(26px, 2.9vw, 42px)/1.16 var(--display);
-    letter-spacing: -0.075em;
+    letter-spacing: -0.028em;
   }
   .b2-figma .studio-page-title p {
     color: var(--dim);
@@ -227,7 +227,7 @@
   }
   .b2-figma .studio-home h2 {
     font: 620 clamp(15px, 1.5vw, 21px)/1.25 var(--display);
-    letter-spacing: -0.07em;
+    letter-spacing: -0.028em;
     margin: 0;
   }
   .studio-title-actions,
@@ -299,7 +299,7 @@
   .b2-figma .studio-manager-focus .ed-lead h3 {
     display: block;
     font: 650 clamp(17px, 1.65vw, 25px)/1.2 var(--display);
-    letter-spacing: -0.065em;
+    letter-spacing: -0.028em;
   }
   .b2-figma .studio-manager-focus .ed-lead h3 :is(.ed-missed-count, .ed-missed-label, .ed-finding) {
     display: inline;
