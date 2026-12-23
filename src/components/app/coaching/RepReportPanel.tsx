@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { initials } from "@/lib/coaching/calls";
 import { requestCallSource } from "@/lib/coaching/source-navigation";
 import { reportCitationSeconds } from "@/lib/coaching/behavior";
+import { readablePublication } from "@/lib/coaching/report-views";
 import { ReportCallEvidence } from "./ReportCallEvidence";
 import { BehaviorManagerBrief } from "./BehaviorManagerBrief";
 import {
@@ -219,7 +220,7 @@ export function RepReportPanel({
                 {selected.error_message ||
                   "This report could not be generated. Generate a new report to retry."}
               </p>
-            ) : selected?.report ? (
+            ) : selected && readablePublication(selected.report) ? (
               <>
                 {permission.data && (
                   <div className="my-4 flex items-center gap-3">
@@ -268,7 +269,7 @@ export function RepReportPanel({
               </>
             ) : (
               <p className="mt-6 text-sm text-neutral-500">
-                {selectedId
+                {selectedId || selected
                   ? "The requested report is unavailable for this rep. Choose another report from history."
                   : "Generate a report once this rep has scored and analyzed calls in the period. Reports include coaching patterns, evidence and a practice drill."}
               </p>

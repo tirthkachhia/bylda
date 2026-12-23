@@ -166,7 +166,8 @@ function ExistingPlaybooks() {
   return (
     <>
       <Notice>
-        These playbooks define how calls are evaluated. Guidance is reviewed separately.
+        {!c.manager && "Read-only. "}These playbooks define how calls are evaluated. Guidance is
+        reviewed separately.
       </Notice>
       {c.manager ? (
         <PlaybooksPanel />

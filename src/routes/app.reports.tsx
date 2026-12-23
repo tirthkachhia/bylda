@@ -15,5 +15,12 @@ export const Route = createFileRoute("/app/reports")({
 
 function ReportsPage() {
   const { focus, period, report } = Route.useSearch();
-  return <ReportsIndex key={period} focusId={focus} cadence={period} reportId={report} />;
+  return (
+    <ReportsIndex
+      key={`${period}:${report ?? ""}`}
+      focusId={focus}
+      cadence={period}
+      reportId={report}
+    />
+  );
 }

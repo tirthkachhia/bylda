@@ -1,12 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ calls: vi.fn(), ask: vi.fn(), history: vi.fn(), rpc: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
+const mocks = vi.hoisted(() => ({
+  calls: vi.fn(),
+  ask: vi.fn(),
+  history: vi.fn(),
+  rpc: vi.fn(),
+  link: vi.fn(),
+  filter: vi.fn().mockReturnThis(),
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: mocks.rpc,
+    from: (table: string) => {
+      expect(table).toBe("reps");
+      return { select: () => ({ eq: mocks.filter, maybeSingle: mocks.link }) };
+    },
+  },
+}));
 vi.mock("@/lib/coaching/calls", () => ({ loadCoachingCallsPage: mocks.calls }));
 vi.mock("@/lib/coaching/ask-workspace", () => ({
   askWorkspace: mocks.ask,
   askHistoryQuery: (...args: unknown[]) => ({ queryFn: () => mocks.history(...args) }),
 }));
 import { createLiveService } from "./live-service";
+import { contextScope } from "./ask-scope";
 describe("live frontend compatibility", () => {
   beforeEach(() => vi.clearAllMocks());
   it("fails closed without an authorized representative", async () => {
@@ -122,6 +138,40 @@ describe("live source preservation", () => {
 describe("live integration regressions", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("uses the same selected representative for Calls history and questions, and clears it for wider views", async () => {
+    const own = "00000000-0000-4000-8000-000000000001";
+    const peer = "00000000-0000-4000-8000-000000000002";
+    mocks.ask.mockResolvedValue({ answer: "Evidence", citations: [] });
+    mocks.history.mockResolvedValue([]);
+    const service = createLiveService("org", own, true, "manager");
+    for (const rep of [peer, own, undefined]) {
+      const scope = contextScope("manager", own, "calls", undefined, rep);
+      await service.restoreConversation!(scope);
+      await service.ask([], scope);
+      expect(mocks.history).toHaveBeenLastCalledWith("org", "manager", { kind: "calls" }, rep);
+      expect(mocks.ask).toHaveBeenLastCalledWith("org", "", { kind: "calls" }, rep, undefined);
+    }
+    await service.ask([], "workspace · Last 30 days");
+    expect(mocks.ask).toHaveBeenLastCalledWith(
+      "org",
+      "",
+      { kind: "workspace" },
+      undefined,
+      undefined,
+    );
+    await service.ask([], contextScope("manager", own, "call", "recording", peer));
+    expect(mocks.ask).toHaveBeenLastCalledWith(
+      "org",
+      "",
+      { kind: "call", id: "recording" },
+      undefined,
+      undefined,
+    );
+    await expect(service.ask([], "calls:invalid")).rejects.toThrow("valid representative");
+    await createLiveService("org", own, false).ask([], "calls:" + peer);
+    expect(mocks.ask).toHaveBeenLastCalledWith("org", "", { kind: "personal" }, own, undefined);
+  });
+
   it("preserves a manager's own rep filter in personal Ask and its history", async () => {
     mocks.ask.mockResolvedValue({ answer: "Own evidence", citations: [], sources_searched: 0 });
     mocks.history.mockResolvedValue([]);
@@ -132,7 +182,34 @@ describe("live integration regressions", () => {
     expect(mocks.history).toHaveBeenCalledWith("org", "user", { kind: "personal" }, "own-rep");
   });
 
+  it("resolves a linked manager's own profile only on demand when the workspace supplies no rep", async () => {
+    const service = createLiveService("org", null, true, "manager");
+    mocks.ask.mockResolvedValue({ answer: "Answer", citations: [] });
+    mocks.history.mockResolvedValue([]);
+    await service.ask([], "calls:00000000-0000-4000-8000-000000000002");
+    expect(mocks.link).not.toHaveBeenCalled();
+    mocks.link.mockResolvedValue({ data: { id: "linked" } });
+    await service.ask([], "personal:");
+    await service.restoreConversation!("personal:");
+    expect(mocks.filter).toHaveBeenCalledWith("organization_id", "org");
+    expect(mocks.filter).toHaveBeenCalledWith("user_id", "manager");
+    expect(mocks.ask).toHaveBeenLastCalledWith(
+      "org",
+      "",
+      { kind: "personal" },
+      "linked",
+      undefined,
+    );
+    expect(mocks.history).toHaveBeenLastCalledWith(
+      "org",
+      "manager",
+      { kind: "personal" },
+      "linked",
+    );
+  });
+
   it("does not broaden an unlinked manager's personal Ask to the workspace", async () => {
+    mocks.link.mockResolvedValue({ data: null });
     const service = createLiveService("org", null, true, "user");
     await expect(service.ask([], "personal")).rejects.toThrow("linked personal representative");
     await expect(service.restoreConversation!("personal")).rejects.toThrow(

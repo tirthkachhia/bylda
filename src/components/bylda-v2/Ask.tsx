@@ -20,9 +20,8 @@ import { FingerprintView, EvidenceTimeline, Position } from "./visualizations";
 import { measure } from "@/lib/bylda-v2/fixtures";
 export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: string }) {
   const { service, role, location, notify, personalId, data, go } = useWorkspace();
-  const [scope, setScope] = useState(() =>
-    contextScope(role, personalId, location.area, location.id),
-  );
+  const currentScope = contextScope(role, personalId, location.area, location.id, location.repId);
+  const [scope, setScope] = useState(currentScope);
   const subject = scope.split(" · ")[0].split(":")[0];
   const scopeLabel =
     (
@@ -86,7 +85,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     scroller = useRef<HTMLDivElement>(null),
     request = useRef<AbortController | null>(null);
   useEffect(() => {
-    const initialScope = contextScope(role, personalId, location.area, location.id);
+    const initialScope = currentScope;
     setScope(initialScope);
     setDraft("");
     setScopeOpen(false);
@@ -140,9 +139,9 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     }
     setRestored(true);
     return () => request.current?.abort();
-    // Scope changes keep this conversation; history is restored once per identity/service.
+    // Explicit menu changes keep the conversation. A different view restores its own history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [service, storageKey]);
+  }, [service, storageKey, currentScope]);
   useEffect(() => {
     if (restored && service.mode === "demo")
       try {
@@ -276,7 +275,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     <div className="b2-ask-scope">
       <Action
         onClick={() => {
-          setScope(contextScope(role, personalId, location.area, location.id));
+          setScope(currentScope);
           setScopeOpen(false);
         }}
       >

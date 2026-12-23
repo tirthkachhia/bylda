@@ -93,19 +93,27 @@ Deno.serve(async (req) => {
   const user = userData?.user;
   if (userError || !user) return json({ error: "Unauthorized" }, 401);
 
+  const body = await req.json().catch(() => null);
+  const requestedOrg = body?.org_id;
+  if (
+    typeof requestedOrg !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedOrg)
+  )
+    return json({ error: "Select a workspace before syncing Salesforce." }, 400);
+
   const admin = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
-  const { data: membership } = await admin
+  const { data: membership, error: membershipError } = await admin
     .from("organization_members")
     .select("organization_id")
     .eq("user_id", user.id)
-    .order("created_at", { ascending: true })
-    .limit(1)
+    .eq("organization_id", requestedOrg)
     .maybeSingle();
+  if (membershipError) return json({ error: "Workspace access could not be checked" }, 503);
   const orgId = membership?.organization_id as string | undefined;
-  if (!orgId) return json({ error: "No Bylda organization found" }, 400);
+  if (!orgId) return json({ error: "Workspace membership required" }, 403);
 
   const encryptionKey = Deno.env.get("INTEGRATIONS_ENCRYPTION_KEY");
   if (!encryptionKey) return json({ error: "Integration storage is not configured" }, 503);

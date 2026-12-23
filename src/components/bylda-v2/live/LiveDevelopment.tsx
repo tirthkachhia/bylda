@@ -23,7 +23,8 @@ import { LiveMonitors } from "./LiveMonitors";
 
 export function LiveDevelopment() {
   const { service, location, go } = useWorkspace(),
-    c = service.context!;
+    c = service.context!,
+    qc = useQueryClient();
   const presetBehavior = behaviorKeys.find((key) => location.view === `create:${key}`);
   const tab =
     location.view === "methodology" && c.manager
@@ -121,9 +122,10 @@ export function LiveDevelopment() {
         <ObjectivePlanner
           presetBehavior={presetBehavior}
           presetRepId={presetBehavior ? location.id : undefined}
-          onSaved={() => {
+          onSaved={async () => {
+            // Navigation remounts this view and cancels its in-flight reads.
+            await qc.invalidateQueries({ queryKey: ["v2-objectives", c.organizationId] });
             setCreating(false);
-            void q.refetch();
           }}
         />
       </Modal>
@@ -136,7 +138,7 @@ function ObjectivePlanner({
   presetBehavior,
   presetRepId,
 }: {
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
   presetBehavior?: BehaviorKey;
   presetRepId?: string;
 }) {
@@ -202,7 +204,7 @@ function ObjectivePlanner({
         },
         action.current.key,
       );
-      onSaved();
+      await onSaved();
     } catch (e) {
       setUncertain(e instanceof ActionOutcomeError && e.outcome === "uncertain");
       setError(e instanceof Error ? e.message : "Objective could not save.");
@@ -215,7 +217,7 @@ function ObjectivePlanner({
     try {
       const receipt = await checkCoachingWrite(c.organizationId, action.current.key);
       if (receipt?.status === "success") {
-        onSaved();
+        await onSaved();
         return;
       }
       setUncertain(false);

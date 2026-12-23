@@ -1,3 +1,4 @@
+import { readablePublication } from "@/lib/coaching/report-views";
 import type { RepReport, RepReportRow, ReportCitation } from "@/lib/coaching/types";
 import { reportCitationSeconds } from "@/lib/coaching/behavior";
 import { callsSearchFromSource } from "@/lib/coaching/calls-search";
@@ -52,29 +53,6 @@ export function ReportCallCount({ count }: { count: number }) {
   return `${count} ${count === 1 ? "call" : "calls"}`;
 }
 
-function validCitation(c: ReportCitation) {
-  return (
-    !!c &&
-    typeof c.call_id === "string" &&
-    c.call_id.length > 0 &&
-    Number.isInteger(c.exchange_index) &&
-    typeof c.rep_text === "string" &&
-    [c.at, c.situation, c.why_it_matters, c.what_to_say_instead].every(
-      (v) => v == null || typeof v === "string",
-    ) &&
-    (c.customer_text == null || typeof c.customer_text === "string") &&
-    (!c.canonical_source ||
-      (typeof c.canonical_source.run_id === "string" &&
-        typeof c.canonical_source.event_id === "string" &&
-        Number.isInteger(c.canonical_source.turn_id) &&
-        c.canonical_source.turn_id >= 0)) &&
-    (!c.behavior_source ||
-      (typeof c.behavior_source.run_id === "string" &&
-        typeof c.behavior_source.event_id === "string" &&
-        Number.isInteger(c.behavior_source.turn_id) &&
-        c.behavior_source.turn_id >= 0))
-  );
-}
 export function StoredPublication({
   row,
   org,
@@ -84,28 +62,8 @@ export function StoredPublication({
   org: string;
   format: string;
 }) {
-  const report = row.report!;
-  if (
-    !report ||
-    typeof report.headline !== "string" ||
-    !Array.isArray(report.patterns) ||
-    !report.drill ||
-    typeof report.drill.focus !== "string" ||
-    typeof report.drill.line_to_practice !== "string" ||
-    report.patterns.some(
-      (p) =>
-        !p ||
-        typeof p.title !== "string" ||
-        typeof p.what_happened !== "string" ||
-        !Array.isArray(p.cited) ||
-        !p.cited.every(validCitation),
-    ) ||
-    (report.strength &&
-      (typeof report.strength.title !== "string" ||
-        typeof report.strength.what_happened !== "string" ||
-        !Array.isArray(report.strength.cited) ||
-        !report.strength.cited.every(validCitation)))
-  )
+  const report = row.report;
+  if (!readablePublication(report))
     return (
       <p role="alert">
         The stored publication format is unavailable. No replacement content was substituted.

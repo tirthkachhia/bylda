@@ -54,6 +54,30 @@ async function submit() {
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 }
+it("returns from Team workspace to the selected Calls representative and resets when the filter clears", async () => {
+  const ask = vi
+    .fn()
+    .mockResolvedValue({ id: "a", role: "assistant", content: "Answer", evidenceIds: [] });
+  const restoreConversation = vi.fn().mockResolvedValue([]);
+  const service = { mode: "live", ask, restoreConversation } as unknown as FrontendService;
+  await render(service, { area: "calls", repId: "selected" });
+  const initial = restoreConversation.mock.calls[0][0];
+  expect(initial).toMatch(/^calls:selected /);
+  for (const label of ["Team workspace", "My conversations", "Current view"]) {
+    act(() => host.querySelector<HTMLButtonElement>(".ed-scope > button")!.click());
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>(".b2-ask-scope button")]
+        .find((b) => b.textContent === label)!
+        .click(),
+    );
+  }
+  fill("Quote the selected call");
+  await submit();
+  expect(ask.mock.calls[0][1]).toBe(initial);
+  await render(service, { area: "calls" });
+  expect(restoreConversation.mock.calls[1][0]).toMatch(/^calls ·/);
+  expect(host.querySelector(".ed-answer")).toBeNull();
+});
 it("blocks keyboard submissions until history restores, then preserves the question after failure", async () => {
   let finish!: (messages: AskMessage[]) => void;
   const ask = vi.fn().mockRejectedValue(new Error("Provider unavailable"));

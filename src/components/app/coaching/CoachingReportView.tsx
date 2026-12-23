@@ -76,7 +76,7 @@ export function CoachingReportView({
   headingLevel = 1,
 }: {
   rows: SavedReport[];
-  period: ReportPeriod;
+  period: ReportPeriod | "custom";
   team?: boolean;
   names?: ReadonlyMap<string, string>;
   headingLevel?: 1 | 2;
@@ -118,9 +118,13 @@ export function CoachingReportView({
   const opportunities = findings.filter((finding) => !finding.strength);
   const trends = team ? [] : comparableTrends(first);
   const improved = trends.filter((trend) => (trend.change ?? 0) > 0);
-  const scores = team
-    ? []
-    : (first.adherence ?? []).filter((item) => item.followed + item.partial + item.missed > 0);
+  const scores =
+    team || !Array.isArray(first.adherence)
+      ? []
+      : first.adherence.filter(
+          (item) =>
+            typeof item?.guideline === "string" && item.followed + item.partial + item.missed > 0,
+        );
   const focus = rows.flatMap((row) => {
     const drill = row.report?.drill;
     return drill?.focus || drill?.line_to_practice
@@ -136,6 +140,7 @@ export function CoachingReportView({
     ).values(),
   ];
   const Heading = headingLevel === 1 ? "h1" : "h2";
+  const cadence = period === "daily" ? "Daily" : period === "weekly" ? "Weekly" : "Saved";
 
   function openCall(
     row: SavedReport,
@@ -144,6 +149,18 @@ export function CoachingReportView({
     citation: ReportCitation,
   ) {
     if (!currentOrgId) return;
+    const canonical = citation.canonical_source;
+    if (canonical) {
+      void navigate({
+        to: "/app/v2",
+        search: {
+          area: "call",
+          id: callId,
+          view: `canonical:${canonical.run_id}:${canonical.turn_id}`,
+        },
+      });
+      return;
+    }
     const source = citation.behavior_source;
     try {
       const target = parseCallSourceTarget({
@@ -174,15 +191,9 @@ export function CoachingReportView({
     >
       <header className="page30-final-top">
         <div>
-          <p className="page30-label">
-            Bylda / {period === "daily" ? "Daily report" : "Weekly report"}
-          </p>
+          <p className="page30-label">Bylda / {cadence} report</p>
           <Heading>
-            {team
-              ? "Weekly Team Report"
-              : period === "daily"
-                ? "Daily Rep Report"
-                : "Weekly Rep Report"}
+            {team ? "Weekly Team Report" : `${cadence} Rep Report`}
             {summaryOnly ? " – Summary" : " – Full Analysis"}
           </Heading>
           <p className="page30-final-muted">
@@ -202,7 +213,7 @@ export function CoachingReportView({
       <section className="page30-final-card page30-final-summary">
         <div>
           <SectionHeading icon={ClipboardList}>
-            {team ? "Team summary" : period === "daily" ? "Daily summary" : "Weekly summary"}
+            {team ? "Team summary" : `${cadence} summary`}
           </SectionHeading>
           {team ? (
             <ul>
@@ -223,7 +234,9 @@ export function CoachingReportView({
               ? "Team coaching focus"
               : period === "daily"
                 ? "Your focus for the next call"
-                : "Your focus for next week"}
+                : period === "weekly"
+                  ? "Your focus for next week"
+                  : "Your coaching focus"}
           </SectionHeading>
           {team ? (
             <p>
@@ -313,8 +326,9 @@ export function CoachingReportView({
                 <p className="page30-final-muted">
                   {team
                     ? "Team-level change is unavailable. Open a rep’s saved report for their comparable results."
-                    : (first.report.since_last?.limitation ??
-                      "This report has no supported improvements across comparable periods.")}
+                    : typeof first.report.since_last?.limitation === "string"
+                      ? first.report.since_last.limitation
+                      : "This report has no supported improvements across comparable periods."}
                 </p>
               )}
             </section>
