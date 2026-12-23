@@ -258,7 +258,7 @@ export function LiveHome() {
             <h1>{c.manager ? "Team intelligence" : "Your development"}</h1>
             <p>
               {!c.manager && name && <>{name} · </>}
-              {q.data?.totalCalls ?? 0} analyzed conversations
+              {q.data?.eligibleCalls ?? 0} conversations with behavioral evidence
               {!c.manager && personalSample?.eligible
                 ? ` · ${personalSample.eligible} eligible opportunities`
                 : ""}
