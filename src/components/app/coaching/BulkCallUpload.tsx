@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { importRecording, validateImportFile, type ImportDeps } from "@/lib/coaching/import-one";
+import { importRecording, queueRecordings, type ImportDeps } from "@/lib/coaching/import-one";
 import type { UploadItem } from "@/lib/coaching/types";
 import { UploadRows } from "./UploadRows";
 import { uploadCallAudio } from "@/lib/coaching/upload-audio";
@@ -36,30 +36,26 @@ export function BulkCallUpload({
   const [items, setItems] = useState<UploadItem[]>([]);
   const [consent, setConsent] = useState(false);
   const [running, setRunning] = useState(false);
+  const [selecting, setSelecting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
   const updateItem = (index: number, patch: Partial<UploadItem>) =>
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
-  function choose(files: FileList | File[] | null) {
-    const next = Array.from(files ?? []).map<UploadItem>((file) => {
-      try {
-        validateImportFile(file);
-        return { file, status: "queued" };
-      } catch (error) {
-        return {
-          file,
-          status: "failed",
-          message: error instanceof Error ? error.message : "Invalid file",
-        };
-      }
-    });
-    setItems((prev) => [...prev, ...next]);
+  async function choose(files: FileList | null) {
+    if (running || selecting || !files?.length) return;
+    const selection = Array.from(files);
     if (fileInput.current) fileInput.current.value = "";
+    setSelecting(true);
+    try {
+      setItems(await queueRecordings(items, selection));
+    } finally {
+      setSelecting(false);
+    }
   }
 
   async function start() {
-    if (running || !consent) return;
+    if (running || selecting || !consent) return;
     setRunning(true);
     for (let i = 0; i < items.length; i++) {
       if (items[i].status !== "queued") continue;
@@ -68,6 +64,9 @@ export function BulkCallUpload({
         const result = await importRecording(
           {
             file: items[i].file,
+            importId: items[i].importId,
+            audioUploaded: items[i].audioUploaded,
+            onAudioUploaded: () => updateItem(i, { audioUploaded: true }),
             organizationId,
             userId,
             repId,
@@ -93,7 +92,7 @@ export function BulkCallUpload({
   }
 
   const queued = items.filter((item) => item.status === "queued").length;
-  const canStart = consent && queued > 0 && !running;
+  const canStart = consent && queued > 0 && !running && !selecting;
 
   return (
     <section className="page30-glass page30-setup-panel">
@@ -108,13 +107,13 @@ export function BulkCallUpload({
         className={`mt-5 flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center text-[13px] ${dragActive ? "border-by-text-primary bg-by-surface-sidebar" : "border-by-border-control bg-by-surface-hover"}`}
         onDragOver={(event) => {
           event.preventDefault();
-          if (!running) setDragActive(true);
+          if (!running && !selecting) setDragActive(true);
         }}
         onDragLeave={() => setDragActive(false)}
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);
-          if (!running) choose(event.dataTransfer.files);
+          void choose(event.dataTransfer.files);
         }}
       >
         <Upload size={24} className="text-by-text-secondary" />
@@ -130,13 +129,19 @@ export function BulkCallUpload({
           aria-label="Choose call recordings"
           type="file"
           multiple
-          disabled={running}
+          disabled={running || selecting}
           accept=".mp3,.mp4,.m4a,.wav,.webm,.ogg,.flac,.txt"
-          onChange={(event) => choose(event.target.files)}
+          onChange={(event) => void choose(event.target.files)}
         />
       </label>
       <div className="mt-4">
         <UploadRows items={items} />
+        {selecting && <p role="status">Checking selected recordings…</p>}
+        {items.some((item) => item.status === "failed" && item.importId) && (
+          <p className="text-xs">
+            Choose a failed file again to retry it. Clear the list first to start a separate import.
+          </p>
+        )}
       </div>
       {items.some((item) => item.callId) && (
         <div role="status" className="page30-status-card">
@@ -171,7 +176,7 @@ export function BulkCallUpload({
             ? "Processing…"
             : `Upload ${queued || ""} ${queued === 1 ? "recording" : "recordings"}`}
         </button>
-        {!running && items.length > 0 && (
+        {!running && !selecting && items.length > 0 && (
           <button type="button" className="text-sm underline" onClick={() => setItems([])}>
             Clear list
           </button>

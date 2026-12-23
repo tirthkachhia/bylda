@@ -3,7 +3,7 @@ import { BehaviorIcon } from "../visualizations";
 import { SlidersHorizontal, RefreshCw } from "lucide-react";
 import { Rate } from "../insights";
 import { callName, lengthLabel } from "@/lib/bylda-v2/call-display";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
@@ -19,12 +19,14 @@ import { ReviewFindings } from "./ReviewFindings";
 import {
   callOutcome,
   loadCoachingCallsPage,
+  reviewOutcomesQuery,
   coachingCallQuery,
   formatWhen,
 } from "@/lib/coaching/calls";
 import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
+import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
 import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
@@ -68,6 +70,7 @@ export function LiveCalls() {
     staleTime: Infinity,
   });
   const [inspecting, setInspecting] = useState(false);
+  const importTrigger = useRef<HTMLButtonElement>(null);
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
   const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
@@ -112,6 +115,10 @@ export function LiveCalls() {
     review: { until, behavior, result: queue, order },
   };
   const unavailable = !c.manager && !!location.repId && location.repId !== rep;
+  const choices = useQuery({
+    ...reviewOutcomesQuery(scope),
+    enabled: filters && !unavailable,
+  });
   const q = useInfiniteQuery({
     queryKey: ["v2-calls", c.organizationId, scope],
     enabled: !unavailable,
@@ -146,7 +153,7 @@ export function LiveCalls() {
   );
   const inProgress = current && profile(current.id)?.reviewState === "processing";
   const moments = prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
-  const outcomes = [...new Set([outcome, ...rows.map((x) => x.disposition ?? "")].filter(Boolean))];
+  const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
   useEffect(() => {
     setChecked([]);
   }, [query, outcome, behavior, rep, queue, sourceFilter?.days]);
@@ -187,7 +194,7 @@ export function LiveCalls() {
         <Action disabled={compared.length !== 2} onClick={() => setCompare(true)}>
           Compare ({compared.length}/2)
         </Action>
-        <Action primary onClick={() => setImporting(true)}>
+        <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
           <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
           Import
         </Action>
@@ -220,14 +227,24 @@ export function LiveCalls() {
               </option>
             ))}
           </select>
-          <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-            <option value="">Any outcome</option>
+          <select
+            aria-label="Outcome"
+            value={outcome}
+            disabled={choices.isPending && !outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+          >
+            <option value="">{choices.isPending ? "Loading outcomes…" : "Any outcome"}</option>
             {outcomes.map((o) => (
               <option key={o} value={o}>
                 {o.replaceAll("_", " ")}
               </option>
             ))}
           </select>
+          {choices.isError && (
+            <p role="alert">
+              Outcomes could not load. <Action onClick={() => void choices.refetch()}>Retry</Action>
+            </p>
+          )}
           <select aria-label="Call order" value={order} onChange={(e) => setOrder(e.target.value)}>
             {["Worth reviewing", "Newest", "Oldest"].map((x) => (
               <option key={x}>{x}</option>
@@ -488,6 +505,7 @@ export function LiveCalls() {
         title="Import conversations"
         description="Upload recordings or TXT transcripts."
         open={importing}
+        returnFocus={importTrigger}
         onClose={() => setImporting(false)}
       >
         <LiveImport onImported={() => setUntil(new Date().toISOString())} />
@@ -582,7 +600,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
         )}
         {rep ? (
           <BulkCallUpload
-            key={rep.id}
+            key={`${c.organizationId}:${c.userId}:${rep.id}`}
             organizationId={c.organizationId}
             userId={c.userId}
             repId={rep.id}
@@ -724,7 +742,16 @@ export function LiveCallReview() {
               }
               tab={tab}
               onTab={setTab}
-              behaviorSupplement={<ReviewFindings call={call} />}
+              behaviorSupplement={
+                <>
+                  <ScopedRecordedOutcomes
+                    organizationId={c.organizationId}
+                    repId={c.manager ? call.rep_id : c.representativeId}
+                    callId={call.id}
+                  />
+                  <ReviewFindings call={call} />
+                </>
+              }
               canAssign={c.manager}
               onReanalyze={
                 c.manager

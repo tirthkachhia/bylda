@@ -150,6 +150,49 @@ async function as(user: string, role = "authenticated") {
 }
 
 describe.sequential("manager and agent database boundaries", () => {
+  it("includes deep dispositions from the authorized review set without including peer outcomes", async () => {
+    await db.exec("reset role; begin");
+    try {
+      await db.exec(`
+        alter table calls add column disposition text, add column started_at timestamptz,
+          add column created_at timestamptz default '2026-11-15';
+        update calls set disposition = case when id='${call}' then 'placed' else 'peer' end;
+        insert into calls(id, organization_id, rep_id, user_id, disposition, created_at)
+          select gen_random_uuid(), '${org}', '${rep}', '${agent}', 'follow_up', '2026-11-20'
+          from generate_series(1,50);
+        create table coaching_current_canonical_observations(
+          organization_id uuid, call_id uuid, observed boolean, behavior_key text
+        );
+        create function coaching_search_calls(uuid,text) returns setof calls
+          language sql as $$select * from calls where organization_id=$1 and id::text=$2$$;
+        create function coaching_review_state(calls) returns text language sql as $$select 'complete'$$;
+      `);
+      const review = readFileSync(
+        "supabase/migrations/20261215000002_verified_call_state.sql",
+        "utf8",
+      );
+      await db.exec(
+        review.slice(review.indexOf("create or replace function public.coaching_review_calls(")),
+      );
+      await db.exec(
+        readFileSync("supabase/migrations/20261223000002_review_call_outcomes.sql", "utf8"),
+      );
+      for (const user of [manager, agent]) {
+        await as(user);
+        const choices = async (search: string) =>
+          (
+            await db.query<{ outcomes: string[] }>(
+              "select coaching_review_outcomes($1,'2026-11-01','2026-12-01',$2,null,'All calls',$3) outcomes",
+              [org, user === manager ? null : rep, search],
+            )
+          ).rows[0].outcomes;
+        expect(await choices("")).toEqual(["follow_up", "placed"]);
+        expect(await choices(call)).toEqual(["placed"]);
+      }
+    } finally {
+      await db.exec("rollback");
+    }
+  });
   it("backfills explicit agent login identities", async () => {
     await as(owner);
     expect(

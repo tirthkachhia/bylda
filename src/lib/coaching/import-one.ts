@@ -1,4 +1,5 @@
 import { validateCallFile } from "@/lib/call-upload";
+import type { UploadItem } from "./types";
 
 type InvokeResponse = { data: Record<string, unknown> | null; error: unknown };
 
@@ -14,6 +15,9 @@ export type ImportDeps = {
 
 export type ImportInput = {
   file: File;
+  importId?: string;
+  audioUploaded?: boolean;
+  onAudioUploaded?: () => void;
   organizationId: string;
   userId: string;
   repId: string;
@@ -38,7 +42,7 @@ function failureMessage(response: InvokeResponse, fallback: string) {
  */
 export async function importRecording(input: ImportInput, deps: ImportDeps): Promise<ImportResult> {
   const type = validateImportFile(input.file);
-  const importId = crypto.randomUUID();
+  const importId = input.importId ?? crypto.randomUUID();
   const body: Record<string, unknown> = {
     organization_id: input.organizationId,
     import_id: importId,
@@ -53,11 +57,14 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     body.transcript = transcript;
   } else {
     const path = `${input.organizationId}/${input.userId}/${importId}.${type.extension}`;
-    const { error: uploadError } = input.onProgress
-      ? await deps.upload(path, input.file, type.contentType, input.onProgress)
-      : await deps.upload(path, input.file, type.contentType);
-    if (uploadError && !uploadError.message.toLowerCase().includes("already exists"))
-      throw new Error(uploadError.message);
+    if (!input.audioUploaded) {
+      const { error: uploadError } = input.onProgress
+        ? await deps.upload(path, input.file, type.contentType, input.onProgress)
+        : await deps.upload(path, input.file, type.contentType);
+      if (uploadError && !uploadError.message.toLowerCase().includes("already exists"))
+        throw new Error(uploadError.message);
+      input.onAudioUploaded?.();
+    }
     body.audio_path = path;
     body.content_type = type.contentType;
   }
@@ -73,6 +80,52 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
       "Saved, but analysis could not be queued. Open the call to retry its saved transcript.",
     );
   return { callId: importId, status: "queued_analysis" };
+}
+
+// A newly selected File can have a different timestamp. Compare only retry
+// candidates, in bounded chunks, so an edited file gets a separate identity.
+async function sameRecording(previous: File, next: File) {
+  if (previous.name !== next.name || previous.size !== next.size) return false;
+  const chunk = 1024 * 1024;
+  for (let i = 0; i < next.size; i += chunk) {
+    const [left, right] = await Promise.all(
+      [previous, next].map(
+        async (file) => new Uint8Array(await file.slice(i, i + chunk).arrayBuffer()),
+      ),
+    );
+    if (left.some((byte, index) => byte !== right[index])) return false;
+  }
+  return true;
+}
+
+/** Only an unfinished row in this uploader can be resumed, once per selection. */
+export async function queueRecordings(current: UploadItem[], files: File[]): Promise<UploadItem[]> {
+  const items = [...current];
+  for (const file of files) {
+    try {
+      validateImportFile(file);
+      let retry = -1;
+      for (const [index, item] of items.entries()) {
+        if (item.status === "failed" && item.importId && (await sameRecording(item.file, file))) {
+          retry = index;
+          break;
+        }
+      }
+      if (retry === -1) {
+        items.push({ file, status: "queued", importId: crypto.randomUUID() });
+      } else {
+        const { importId, audioUploaded } = items[retry];
+        items[retry] = { file, status: "queued", importId, audioUploaded };
+      }
+    } catch (error) {
+      items.push({
+        file,
+        status: "failed",
+        message: error instanceof Error ? error.message : "Invalid file",
+      });
+    }
+  }
+  return items;
 }
 
 /** Text imports use the supplied-transcript API, never the audio bucket. */

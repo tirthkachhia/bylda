@@ -1,13 +1,22 @@
-import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useWorkspace, type Destination } from "./context";
 export function Action({
+  ref,
   children,
   onClick,
   primary = false,
   disabled = false,
   type = "button",
 }: {
+  ref?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
   onClick?: () => void;
   primary?: boolean;
@@ -16,6 +25,7 @@ export function Action({
 }) {
   return (
     <button
+      ref={ref}
       type={type}
       className={`b2-button ${primary ? "b2-primary" : ""}`}
       onClick={onClick}
@@ -114,12 +124,14 @@ export function Tabs({
 export function Modal({
   title,
   description,
+  returnFocus,
   open,
   onClose,
   children,
 }: {
   title: string;
   description?: string;
+  returnFocus?: RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -131,7 +143,15 @@ export function Modal({
         if (!v) onClose();
       }}
     >
-      <DialogContent className="b2-modal">
+      <DialogContent
+        className="b2-modal"
+        onCloseAutoFocus={(event) => {
+          const target = returnFocus?.current;
+          if (!target?.isConnected) return;
+          event.preventDefault();
+          target.focus({ preventScroll: true });
+        }}
+      >
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
         {children}

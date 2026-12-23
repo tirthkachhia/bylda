@@ -1,5 +1,6 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { importRecording, type ImportDeps } from "../coaching/import-one";
+import { importRecording, queueRecordings, type ImportDeps } from "../coaching/import-one";
 
 const input = {
   file: new File(["audio"], "call.mp3"),
@@ -19,6 +20,85 @@ function makeDeps(overrides: Partial<ImportDeps> = {}): ImportDeps {
     ...overrides,
   };
 }
+
+function transcript(text = "Rep: Hello", name = "call.txt") {
+  return new File([text], name);
+}
+
+describe("bulk recording recovery", () => {
+  it.each([true, false])(
+    "retries only the unfinished selection after an interruption (committed=%s)",
+    async (committed) => {
+      const records = new Set<unknown>();
+      let requests = 0;
+      const deps = makeDeps({
+        invoke: async (name, body) => {
+          if (name === "import-call") {
+            const interrupt = ++requests === 2;
+            if (!interrupt || committed) records.add(body.import_id);
+            if (interrupt) return { error: new Error("lost receipt"), data: null };
+          }
+          return { error: null, data: { transcript_available: true } };
+        },
+      });
+      const batch = await queueRecordings(
+        [],
+        [transcript("first", "first.txt"), transcript(), new File(["bad"], "bad.bmp")],
+      );
+      expect(batch.map((item) => item.status)).toEqual(["queued", "queued", "failed"]);
+      const first = await importRecording({ ...input, ...batch[0] }, deps);
+      expect(first.status).toBe("queued_analysis");
+      batch[0].status = "queued_analysis";
+      await expect(importRecording({ ...input, ...batch[1] }, deps)).rejects.toThrow(
+        "Import failed",
+      );
+      batch[1].status = "failed";
+      const retry = await queueRecordings(batch, [transcript()]);
+      expect(retry.map((item) => item.status)).toEqual(["queued_analysis", "queued", "failed"]);
+      expect(retry[1].importId).toBe(batch[1].importId);
+      await importRecording({ ...input, ...retry[1] }, deps);
+      expect(records).toEqual(new Set([first.callId, batch[1].importId]));
+      expect(requests).toBe(3);
+      retry[1].status = "queued_analysis";
+      const separate = await queueRecordings(retry, [transcript()]);
+      expect(separate[3].importId).not.toBe(retry[1].importId);
+      await importRecording({ ...input, ...separate[3] }, deps);
+      expect(records.size).toBe(3);
+    },
+  );
+
+  it("keeps intentional duplicates and same-size edits separate from failed selections", async () => {
+    const batch = await queueRecordings([], [transcript(), transcript()]);
+    expect(batch[0].importId).not.toBe(batch[1].importId);
+    batch[0].status = "failed";
+    const edited = await queueRecordings(batch, [transcript("Rep: Hallo")]);
+    expect(edited).toHaveLength(3);
+    expect(edited[2].importId).not.toBe(batch[0].importId);
+    const fresh = await queueRecordings([], [transcript()]);
+    expect(fresh[0].importId).not.toBe(batch[0].importId);
+  });
+
+  it("reuses the confirmed audio object and call ID when only the import receipt is lost", async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.invoke).mockResolvedValueOnce({ data: null, error: new Error("lost receipt") });
+    const attempt = { ...input, importId: crypto.randomUUID(), audioUploaded: false };
+    await expect(
+      importRecording(
+        {
+          ...attempt,
+          onAudioUploaded: () => {
+            attempt.audioUploaded = true;
+          },
+        },
+        deps,
+      ),
+    ).rejects.toThrow("Import failed");
+    expect((await importRecording(attempt, deps)).callId).toBe(attempt.importId);
+    expect(deps.upload).toHaveBeenCalledTimes(1);
+    const calls = vi.mocked(deps.invoke).mock.calls;
+    expect(calls[1]).toEqual(calls[0]);
+  });
+});
 
 describe("importRecording", () => {
   it("uploads and imports, then durably queues analysis without claiming it is already complete", async () => {

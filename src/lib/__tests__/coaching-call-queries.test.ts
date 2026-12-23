@@ -64,7 +64,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     };
   })(),
 }));
-import { coachingCallQuery, loadCoachingCallsPage, repCallCountsQuery } from "../coaching/calls";
+import {
+  coachingCallQuery,
+  loadCoachingCallsPage,
+  repCallCountsQuery,
+  reviewOutcomesQuery,
+} from "../coaching/calls";
 beforeEach(() => {
   state.tables = {
     calls: Array.from({ length: 51 }, (_, i) => ({
@@ -144,6 +149,31 @@ describe("call hydration and exact-source reads", () => {
 });
 
 describe("server search and cancellation", () => {
+  it("requests outcomes for the same review scope independently of page, sort and selected outcome", async () => {
+    const scope = {
+      organizationId: "org",
+      repId: "rep",
+      since: "2026-10-01",
+      search: "  buyer  ",
+      outcome: "placed",
+      review: { until: "2026-11-01", behavior: "discovery", result: "Missed", order: "Oldest" },
+    };
+    const signal = new AbortController().signal;
+    await reviewOutcomesQuery(scope).queryFn!({ signal } as never);
+    expect(state.rpcArgs).toEqual([
+      "coaching_review_outcomes",
+      {
+        p_org: "org",
+        p_rep: "rep",
+        p_since: scope.since,
+        p_until: scope.review.until,
+        p_behavior: "discovery",
+        p_result: "Missed",
+        p_search: "buyer",
+      },
+    ]);
+    expect(state.signals).toEqual([signal]);
+  });
   it("searches on the server and retains organization, personal and outcome filters", async () => {
     state.tables.search_results = [
       { ...state.tables.calls[0], disposition: "meeting" },

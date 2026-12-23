@@ -187,16 +187,15 @@ export function ByldaWorkspace({
         e.preventDefault();
         setAskOpen((v) => !v);
       }
-      if (e.key === "Escape") {
-        setAskOpen(false);
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        if (askOpen) closeAsk();
         setAccount(false);
         setNotifications(false);
-        askTrigger.current?.focus();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [askOpen, closeAsk]);
   const area = effectiveLocation.area,
     entry = area === "access" || area === "onboarding",
     stateDestination: Destination | null =

@@ -24,16 +24,18 @@ export function LiveReportSchedules() {
   const { service, go } = useWorkspace(),
     c = service.context!;
   const q = useQuery({
-      queryKey: ["report-schedules", c.organizationId],
+      queryKey: ["report-schedules", c.organizationId, c.manager ? null : c.representativeId],
       queryFn: async ({ signal }): Promise<Schedule[]> => {
         const rows: Schedule[] = [];
         for (let offset = 0; ; offset += 500) {
-          const { data, error } = await db
+          let query = db
             .from("coaching_report_schedules")
             .select(
               "id,rep_id,days,cadence,time_zone,next_run_at,enabled,last_error,last_report_id,version",
             )
-            .eq("organization_id", c.organizationId)
+            .eq("organization_id", c.organizationId);
+          if (!c.manager) query = query.eq("rep_id", c.representativeId);
+          const { data, error } = await query
             .order("next_run_at")
             .order("id")
             .range(offset, offset + 499)
@@ -88,6 +90,7 @@ export function LiveReportSchedules() {
         08:00. Report source windows remain rolling UTC periods.
       </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        {q.data?.length === 0 && <p>No report schedules yet.</p>}
         {q.data?.map((s) => (
           <article key={s.id} className="b2-card">
             <h3>

@@ -11,7 +11,9 @@ const state = vi.hoisted(() => ({
   go: vi.fn(),
   refetch: vi.fn(),
   reportCalls: 1,
+  hasSchedule: false,
 }));
+vi.mock("@/components/app/coaching/DeliveryChannels", () => ({ DeliveryChannels: () => null }));
 const call: CoachingCall = {
   id: "live-call",
   rep_id: "rep",
@@ -94,6 +96,29 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "v2-review-outcomes") data = ["follow_up", "placed"];
+    if (key === "recorded-outcomes" && (opts.queryKey[3] === call.id || opts.queryKey[3] === null))
+      data = [
+        {
+          id: "saved",
+          call_id: call.id,
+          outcome: "approved",
+          occurred_at: "2026-12-01",
+          source_reference: "CSV record",
+        },
+      ];
+    if (key === "report-schedules" && state.hasSchedule)
+      data = [
+        {
+          id: "schedule",
+          rep_id: "rep",
+          cadence: "weekly",
+          days: 7,
+          time_zone: "UTC",
+          next_run_at: "2026-12-08T10:00:00Z",
+          enabled: true,
+        },
+      ];
     if (key === "v2-report")
       data = {
         ...report,
@@ -297,6 +322,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   call.coaching_stage = "analyzed";
   state.scopes = [];
+  state.hasSchedule = false;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -342,6 +368,83 @@ function render(
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it.each([true, false])("distinguishes empty and saved schedules for manager=%s", (manager) => {
+    render("reports", manager, "schedule");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("No report schedules yet.");
+    expect(dialog.textContent?.includes("Create schedule")).toBe(manager);
+    expect(state.scopes).toContainEqual(["report-schedules", "org", manager ? null : "rep"]);
+    state.hasSchedule = true;
+    render("reports", manager, "schedule");
+    expect(dialog.textContent).not.toContain("No report schedules yet.");
+    expect(dialog.textContent).toContain("7-day report · Enabled");
+    expect(dialog.textContent?.includes("Pause schedule")).toBe(manager);
+  });
+  it.each([true, false])(
+    "scopes imported outcomes and retains call provenance for manager=%s",
+    (manager) => {
+      render("prospects", manager);
+      expect(host.textContent).toContain("Recorded outcomes");
+      expect(host.querySelector("details a")?.getAttribute("href")).toBe(
+        "/app/v2?area=call&id=live-call",
+      );
+      expect(host.querySelector("details")?.textContent).toContain("CSV record");
+      expect(state.scopes).toContainEqual([
+        "recorded-outcomes",
+        "org",
+        manager ? null : "rep",
+        null,
+      ]);
+      render("call", manager, undefined, call.id);
+      expect(state.scopes).toContainEqual(["recorded-outcomes", "org", "rep", call.id]);
+      expect(host.textContent).toContain("Manager-recorded outcomes");
+      expect(host.textContent).toContain("approved");
+      expect(host.textContent).toContain("CSV record");
+      expect(host.textContent).toContain("follow up");
+      expect(host.querySelector('input[type="file"]')).toBeNull();
+    },
+  );
+  it.each([true, false])(
+    "restores Calls import focus after Escape for manager=%s",
+    async (manager) => {
+      render("calls", manager);
+      const trigger = [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Import",
+      )!;
+      trigger.focus();
+      act(() => trigger.click());
+      expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(
+        true,
+      );
+      act(() =>
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        ),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
+  it.each([true, false])(
+    "allows off-page outcomes before loading more calls for manager=%s",
+    (manager) => {
+      render("calls", manager);
+      const select = host.querySelector<HTMLSelectElement>('[aria-label="Outcome"]')!;
+      expect(select.querySelector('option[value="placed"]')).not.toBeNull();
+      act(() => {
+        select.value = "placed";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(state.scopes).toContainEqual([
+        "v2-calls",
+        "org",
+        expect.objectContaining({ outcome: "placed", repId: manager ? null : "rep" }),
+      ]);
+    },
+  );
   it("links Studio billing to the plan tab and retains the Rep gate", () => {
     render("admin", true, "billing");
     const link = [...host.querySelectorAll("a")].find(
