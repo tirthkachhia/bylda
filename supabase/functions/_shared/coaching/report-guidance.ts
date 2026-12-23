@@ -1,20 +1,22 @@
 // Coaching prompts are suggestions, kept separate from transcript evidence.
 export const reportGuidance = {
   discovery: {
+    benefit:
+      "An open question gives the buyer room to explain what a useful solution would change for them.",
     priority: "Find the buyer’s priority before recommending a solution",
     missed: "The rep did not ask a question to explore the buyer’s needs",
     why: "A pitch can cover the right features and still miss the buyer’s reason for considering a change.",
     action:
       "Ask one open question. Use the buyer’s answer to decide which benefit to explain first.",
     line: "What would you most like to change about how things work today?",
-    repeat:
-      "Listen for the question that gave the buyer room to describe their situation. Which words could you reuse?",
+    repeat: "Which words from the question would you reuse with another buyer?",
     win: "The rep asked a question about the buyer’s needs",
     question: "Which detail in the buyer’s answer would change what you recommend?",
     check:
       "On the next 5 opportunities to recommend a solution, count how often you asked about the buyer’s needs first.",
   },
   clarification: {
+    benefit: "Checking the concern helps the rep decide which part of the offer to explain.",
     priority: "Clarify the concern before answering",
     missed: "The rep responded to a concern without asking what was behind it",
     why: "The same objection can have several causes. A quick answer may miss the concern the buyer actually wants resolved.",
@@ -29,6 +31,8 @@ export const reportGuidance = {
       "For the next 5 objections, count how often a clarifying question came before your answer.",
   },
   listening: {
+    benefit:
+      "Reflecting a specific point gives the buyer a chance to confirm or correct the rep’s understanding.",
     priority: "Check that you heard the buyer correctly",
     missed: "The rep continued without reflecting the buyer’s point and checking it with them",
     why: "A quick acknowledgment can leave a misunderstanding in place. A short recap gives the buyer a chance to correct it.",
@@ -43,6 +47,8 @@ export const reportGuidance = {
       "For the next 5 needs or concerns the buyer shares, count how often you summarized the point and checked it.",
   },
   "next-step": {
+    benefit:
+      "Explicit agreement gives both sides a shared expectation for what happens after the call.",
     priority: "Make the follow-up explicit",
     missed: "The exchange ended without a clear agreement on the next action",
     why: "If the action or owner is unclear, each side may be waiting for the other to move first.",

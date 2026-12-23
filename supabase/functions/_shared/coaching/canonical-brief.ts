@@ -75,6 +75,11 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
   const win = [focus, ...ranked.filter((g) => g !== focus).reverse()]
     .map((group) => ({ group, example: group.done.find((i) => !declined(i)) }))
     .find((w) => w.example);
+  // With no misses, show how the same skill was used on two different calls when possible.
+  const secondWin =
+    !focus.missed.length && win?.example
+      ? win.group.done.find((i) => i.call_id !== win.example?.call_id && !declined(i))
+      : undefined;
   const missesByCall = new Map(focus.missed.map((i) => [i.call_id, i]));
   const refusalExample = focus.missed.find(declined);
   if (refusalExample) missesByCall.delete(refusalExample.call_id);
@@ -113,10 +118,13 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
       ? {
           title: "What worked · " + win.group.label,
           what_happened:
-            win.group === focus
-              ? guide.repeat
-              : reportGuidance[win.group.key].win + " in " + win.group.count + ".",
-          cited: [citation(win.example)],
+            (win.group === focus
+              ? ""
+              : reportGuidance[win.group.key].win + " in " + win.group.count + ". ") +
+            reportGuidance[win.group.key].benefit +
+            " " +
+            reportGuidance[win.group.key].repeat,
+          cited: secondWin ? [citation(win.example), citation(secondWin)] : [citation(win.example)],
         }
       : null,
     patterns: clips.length

@@ -126,3 +126,11 @@ it("retains a refusal even if it occurs after the third call", () => {
   expect(brief.drill.check).toContain("refusals");
   expect(brief.patterns[0].say_instead).toContain("close the conversation");
 });
+
+it("shows distinct positive examples across calls without creating a missed pattern", () => {
+  const done = { ...sample, observed: true };
+  const brief = buildCanonicalBrief([done, done, { ...done, call_id: "second" }])!;
+  expect(brief.strength?.cited.map((c) => c.call_id)).toEqual(["call", "second"]);
+  expect(brief.strength?.what_happened).toContain("Checking the concern");
+  expect(brief.patterns).toEqual([]);
+});

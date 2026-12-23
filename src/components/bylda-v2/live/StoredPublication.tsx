@@ -259,7 +259,9 @@ export function StoredPublication({
           </table>
           <p className="b2-report-note">
             Each count uses only opportunities for that skill. Rates require at least 15
-            opportunities across 3 calls.
+            opportunities across 3 calls.{" "}
+            {measures.some((m) => m.eligible === 0) &&
+              "“No chances” means the calls lacked a verified opportunity to assess that skill. It does not count as a miss."}
           </p>
         </section>
       )}
