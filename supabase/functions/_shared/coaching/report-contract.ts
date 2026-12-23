@@ -13,7 +13,17 @@ import type { SinceLast, StripRow } from "./report-trend.ts";
 
 export type ReportCitation = CitedMoment;
 
+export type ReportMeasure = {
+  key: string;
+  label: string;
+  observed: number;
+  eligible: number;
+  calls: number;
+  adequate: boolean;
+};
+
 export type ReportPattern = {
+  why_it_matters?: string;
   title: string;
   guideline: string | null;
   what_happened: string;
@@ -22,6 +32,7 @@ export type ReportPattern = {
 };
 
 export type RepReport = {
+  measures?: ReportMeasure[];
   recheck?: string;
   focus_key?: string;
   headline: string;
@@ -30,6 +41,8 @@ export type RepReport = {
   drill: {
     focus: string;
     line_to_practice: string;
+    review_question?: string;
+    check?: string;
     /** The guideline code this drill practices (from the checklist), or null. */
     guideline_code: string | null;
   };

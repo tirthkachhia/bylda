@@ -70,3 +70,67 @@ it("ignores tiny, unknown and legacy inverse rates and requires adequacy in both
   expect(list.find((row) => adequate(row.current))?.behavior).toBe("clarification");
   expect(list.some(comparable)).toBe(false);
 });
+
+it("links the actual opportunity to the response and compares a success on the same skill", () => {
+  const miss = {
+    ...sample,
+    opportunity: "The buyer questioned the fee.",
+    evidence: {
+      ...sample.evidence,
+      buyer: [{ ...rep, speaker: "customer" as const, turn_id: 1, text: "Why that fee?" }],
+    },
+  };
+  const brief = buildCanonicalBrief([
+    miss,
+    { ...sample, id: "other", behavior_key: "listening", observed: true },
+    { ...sample, id: "same", call_id: "second", observed: true },
+  ])!;
+  expect(brief.measures).toHaveLength(4);
+  expect(brief.measures?.find((m) => m.key === "clarification")).toMatchObject({
+    observed: 1,
+    eligible: 2,
+    calls: 2,
+    adequate: false,
+  });
+  expect(brief.measures?.find((m) => m.key === "discovery")?.eligible).toBe(0);
+  expect(brief.strength?.cited[0].canonical_source?.event_id).toBe("same");
+  const p = brief.patterns[0];
+  expect(p.what_happened).toContain("1 of 2 eligible exchanges across one call");
+  expect(p.cited[0]).toMatchObject({
+    situation: miss.opportunity,
+    buyer_first: true,
+    customer_text: "Why that fee?",
+    rep_text: rep.text,
+  });
+  expect(p.why_it_matters).toContain("concern");
+  expect(p.say_instead).toContain("Pause");
+  expect(brief.drill.review_question).toContain("objection");
+  expect(brief.drill.check).toContain("next 5 objections");
+});
+it("does not manufacture gaps when every opportunity is observed", () => {
+  const brief = buildCanonicalBrief([{ ...sample, behavior_key: "next-step", observed: true }])!;
+  expect(brief.patterns).toEqual([]);
+  expect(brief.strength?.cited).toHaveLength(1);
+  expect(brief.headline).toContain("1 of 1 opportunity");
+  expect(brief.drill.check).toContain("proposed follow-ups");
+});
+it("retains a refusal even if it occurs after the third call", () => {
+  const rows = Array.from({ length: 4 }, (_, i) => ({ ...sample, call_id: String(i) }));
+  rows[3].evidence = {
+    ...sample.evidence,
+    context: [{ ...rep, speaker: "customer", text: "Don't contact me." }],
+  };
+  const brief = buildCanonicalBrief(rows)!;
+  expect(brief.patterns[0].cited[0].call_id).toBe("3");
+  expect(brief.patterns[0].what_happened).toContain("4 calls");
+  expect(brief.drill.check).toContain("refusals");
+  expect(brief.patterns[0].say_instead).toContain("close the conversation");
+});
+
+it("shows distinct positive examples across calls without creating a missed pattern", () => {
+  const done = { ...sample, observed: true };
+  const brief = buildCanonicalBrief([done, done, { ...done, call_id: "second" }])!;
+  expect(brief.strength?.cited.map((c) => c.call_id)).toEqual(["call", "second"]);
+  expect(brief.strength?.what_happened).toContain("Checking the concern");
+  expect(brief.patterns).toEqual([]);
+});

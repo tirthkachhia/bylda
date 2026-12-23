@@ -288,12 +288,20 @@ export function LiveReportReader() {
               <nav className="b2-report-contents" aria-label="Report contents">
                 <strong>CONTENTS</strong>
                 <a href={`#publication-${q.data.id}`}>Summary</a>
+                {!!q.data.report.measures?.length && (
+                  <a href={"#publication-" + q.data.id + "-coverage"}>Skills across calls</a>
+                )}
                 {(Array.isArray(q.data.report.patterns) ? q.data.report.patterns : []).map(
                   (p, i) => (
                     <a key={i} href={`#publication-${q.data!.id}-pattern-${i}`}>
                       {p.title}
                     </a>
                   ),
+                )}
+                {q.data.report.strength && (
+                  <a href={"#publication-" + q.data.id + "-strength"}>
+                    {q.data.report.strength.title}
+                  </a>
                 )}
                 <a href={`#publication-${q.data.id}-focus`}>Practice this week</a>
               </nav>
