@@ -27,7 +27,7 @@ export function LiveReports() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const reps = useQuery(repsQuery(c.organizationId));
-  const [kind, setKind] = useState("all");
+  const [kind, setKind] = useState(c.manager && location.view === "team" ? "team" : "all");
   const generationKey = useRef(crypto.randomUUID());
   const q = useInfiniteQuery({
     queryKey: ["v2-reports", c.organizationId, rep],
@@ -66,7 +66,12 @@ export function LiveReports() {
   }
   return (
     <>
-      <h1 className="sr-only">Reports</h1>
+      <header className="studio-page-title">
+        <div>
+          <h1>Reports</h1>
+          <p>Saved coaching reports and the calls behind them.</p>
+        </div>
+      </header>
       <div className="b2-toolbar b2-report-controls">
         <select aria-label="Report type" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="all">All reports</option>

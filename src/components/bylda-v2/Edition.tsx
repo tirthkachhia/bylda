@@ -44,15 +44,17 @@ export function Imprint({
   total,
   orb = false,
   busy = false,
+  dense = false,
 }: {
   missed: number;
   total: number;
   orb?: boolean;
   busy?: boolean;
+  dense?: boolean;
 }) {
   const id = useId().replace(/:/g, "");
   const [over, hover] = useState(-1);
-  const n = orb ? 39 : Math.max(1, Math.min(total, 72));
+  const n = orb ? 39 : dense ? 72 : Math.max(1, Math.min(total, 72));
   const split = orb ? n : Math.round((n * missed) / Math.max(total, 1));
   return (
     <svg

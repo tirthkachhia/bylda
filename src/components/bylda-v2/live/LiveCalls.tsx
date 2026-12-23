@@ -165,6 +165,16 @@ export function LiveCalls() {
   const total = q.data?.pages[0]?.total;
   return (
     <>
+      <header className="studio-page-title">
+        <div>
+          <h1>Calls</h1>
+          <p>Find the behavior, then hear the exchange.</p>
+        </div>
+        <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
+          <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
+          Import calls
+        </Action>
+      </header>
       <div className="b2-toolbar ph-tools">
         <input
           type="search"
@@ -196,10 +206,6 @@ export function LiveCalls() {
         <span className="b2-spacer" />
         <Action disabled={compared.length !== 2} onClick={() => setCompare(true)}>
           Compare ({compared.length}/2)
-        </Action>
-        <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
-          <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
-          Import
         </Action>
       </div>
       <div id="ph-filters" hidden={!filters}>

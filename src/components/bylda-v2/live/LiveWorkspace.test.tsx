@@ -444,7 +444,7 @@ describe("PR #11 layout with the live backend", () => {
     async (manager) => {
       render("calls", manager);
       const trigger = [...host.querySelectorAll("button")].find(
-        (button) => button.textContent === "Import",
+        (button) => button.textContent === "Import calls",
       )!;
       trigger.focus();
       act(() => trigger.click());
@@ -571,10 +571,11 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
-    expect(host.querySelector("h1")?.textContent).toContain(
+    expect(host.querySelector("h1")?.textContent).toBe("Team intelligence");
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
       "20 missed chances to check understanding",
     );
-    expect(host.querySelector(".b2-landscape")).toBeNull();
+    expect(host.querySelector(".studio-matrix")).not.toBeNull();
     expect(host.textContent).not.toContain("What changed");
     act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
@@ -582,7 +583,7 @@ describe("PR #11 layout with the live backend", () => {
   it("switches the brief, graphic, and call filter together", () => {
     render("home");
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next behavior"]')!.click());
-    expect(host.querySelector("h1")?.textContent).toContain(
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
       "15 missed chances to clarify objections",
     );
     expect(host.querySelector(".ed-imprint")?.getAttribute("aria-label")).toContain(
@@ -593,7 +594,9 @@ describe("PR #11 layout with the live backend", () => {
       behavior: "clarification",
     });
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous behavior"]')!.click());
-    expect(host.querySelector("h1")?.textContent).toContain("check understanding");
+    expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
+      "check understanding",
+    );
   });
   it("keeps coaching tabs in the URL", () => {
     render("development");
@@ -696,7 +699,8 @@ describe("PR #11 layout with the live backend", () => {
   });
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);
-    expect(host.textContent).toContain("My progress");
+    expect(host.querySelector("h1")?.textContent).toBe("Your development");
+    expect(host.textContent).toContain("Observed behavioral rates");
     expect(host.textContent).toContain("Live company");
     expect(host.textContent).not.toContain("Jordan Richards");
   });
