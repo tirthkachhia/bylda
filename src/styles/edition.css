@@ -13,21 +13,23 @@
 @media screen {
   .b2-root.b2-live,
   .b2-modal {
-    --paper: #f8f7f2;
+    --paper: #f5f5f4;
     --ink: #20211c;
     --accent: #8d2436;
     --accent-deep: #691a2b;
     --accent-on-dark: #ee98a7;
     --dim: #676860;
-    --line: #d7d6cd;
+    --line: #d6d3d1;
+    --mist: #e7e5e4;
     --b2-shell: var(--paper);
     --b2-line: var(--line);
-    --b2-border: #cccac0;
+    --b2-border: var(--line);
     --b2-secondary: var(--dim);
     --b2-text: var(--ink);
     --b2-action: var(--ink);
     --b2-blue: var(--accent-deep);
-    --b2-selected: #eeeae0;
+    --b2-selected: var(--mist);
+    --b2-glass: var(--paper);
     --b2-focus: var(--accent);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
@@ -483,7 +485,7 @@
     letter-spacing: -0.02em;
   }
   .ed-stat:hover:not(:disabled) {
-    background: #efeee8;
+    background: var(--mist);
   }
   .ed-stat strong {
     text-align: right;
@@ -498,7 +500,7 @@
   }
   .ed-ticks i {
     width: 2px;
-    background: #d8d7ce;
+    background: var(--line);
   }
   .ed-ticks i[data-on="true"] {
     background: currentColor;
@@ -1175,10 +1177,10 @@
     background: var(--paper);
   }
   .b2-live .b2-surface .b2-button:not(.b2-primary):enabled:hover {
-    background: #eae9e0;
+    background: var(--mist);
   }
   .b2-live .b2-surface .b2-table-scroll thead th {
-    background: #eeede6;
+    background: var(--mist);
     color: var(--dim);
   }
   .b2-live .b2-surface .b2-table-scroll input[type="checkbox"] {
@@ -1188,14 +1190,14 @@
   .b2-live .b2-surface .b2-rep-spread button,
   .b2-live .b2-surface .b2-finding .b2-speech,
   .b2-live .b2-surface .b2-call-review [aria-label="Call recording"] {
-    background: #eeede5;
+    background: var(--mist);
     color: var(--ink);
     border-color: var(--line);
     box-shadow: none;
     border-radius: 5px;
   }
   .b2-live .b2-surface .b2-rep-spread button:hover {
-    background: #e3ded2;
+    background: var(--line);
   }
   .b2-live .b2-surface .b2-call-review .page30-transcript-line[aria-current="true"] {
     background: #f6e0e5 !important;
@@ -1278,8 +1280,8 @@
     gap: 22px;
     border-radius: 2px;
     box-shadow:
-      -8px 8px 0 -1px #eeede5,
-      -16px 16px 0 -1px #deddd2,
+      -8px 8px 0 -1px var(--mist),
+      -16px 16px 0 -1px var(--line),
       0 16px 40px #34211222;
     transition: transform 0.35s;
   }
@@ -1287,7 +1289,7 @@
     transform: rotate(0);
   }
   .b2-live .ph-paper span i {
-    background: linear-gradient(108deg, var(--ink) var(--end, 63%), #e9e8df var(--end, 63%));
+    background: linear-gradient(108deg, var(--ink) var(--end, 63%), var(--mist) var(--end, 63%));
     border-radius: 0;
   }
   .b2-live .ph-paper span:nth-of-type(2) i {
@@ -1307,7 +1309,7 @@
     padding-right: 30px;
   }
   .b2-live .ed-plan .ph-initials {
-    background: #eae7de;
+    background: var(--mist);
     color: var(--ink);
   }
 }
