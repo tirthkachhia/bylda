@@ -1,5 +1,5 @@
 import { ReportArchiveRow } from "../ReportArchiveRow";
-import { StoredPublication } from "./StoredPublication";
+import { ReportCallCount, StoredPublication } from "./StoredPublication";
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
@@ -312,7 +312,8 @@ export function LiveReportReader() {
                 <p className="b2-meta">SAVED REPORT</p>
                 <h2>Coverage and sources</h2>
                 <p>
-                  {q.data.call_count} calls · {q.data.period_start} – {q.data.period_end}
+                  <ReportCallCount count={q.data.call_count} /> · {q.data.period_start} –{" "}
+                  {q.data.period_end}
                 </p>
                 <Notice>
                   Every source link opens the retained evidence behind this publication. A newer

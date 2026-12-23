@@ -6,7 +6,12 @@ import type { CoachingCall } from "@/lib/coaching/calls";
 import { emptyWorkspace } from "@/lib/bylda-v2/types";
 import { WorkspaceContext, type Destination } from "../context";
 
-const state = vi.hoisted(() => ({ scopes: [] as unknown[], go: vi.fn(), refetch: vi.fn() }));
+const state = vi.hoisted(() => ({
+  scopes: [] as unknown[],
+  go: vi.fn(),
+  refetch: vi.fn(),
+  reportCalls: 1,
+}));
 const call: CoachingCall = {
   id: "live-call",
   rep_id: "rep",
@@ -89,6 +94,25 @@ vi.mock("@tanstack/react-query", async () => {
     state.scopes.push(opts.queryKey);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "v2-report")
+      data = {
+        ...report,
+        created_at: "2026-12-01",
+        call_count: state.reportCalls,
+        report: {
+          ...report.report,
+          patterns: [],
+          drill: { focus: "Practice", line_to_practice: "Example" },
+        },
+      };
+    if (key === "v2-notifications")
+      data = [true, false].map((read, i) => ({
+        id: String(i),
+        type: "coaching_report",
+        message: `Saved report ${i}`,
+        created_at: "2026-12-01",
+        read,
+      }));
     if (key === "coaching-call") data = call;
     if (key === "canonical-call-profiles")
       data = [
@@ -266,7 +290,7 @@ vi.mock("./use-live-evidence", () => ({
     summary: { usable: [], families: [] },
   }),
 }));
-import { LiveWorkspacePage } from "./LiveWorkspace";
+import { LiveNotifications, LiveWorkspacePage } from "./LiveWorkspace";
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => {
@@ -282,7 +306,7 @@ afterEach(() => {
   host.remove();
 });
 function render(
-  area: Destination,
+  area: Destination | "inbox",
   manager = true,
   view?: string,
   id?: string,
@@ -300,7 +324,7 @@ function render(
         representativeId: manager ? null : "rep",
       },
     } as FrontendService,
-    location: { area, view, id },
+    location: { area: area === "inbox" ? ("home" as const) : area, view, id },
     sourceFilter: setRepId ? { repId: "rep", days: 60, setDays: vi.fn(), setRepId } : undefined,
     go: state.go,
     notify: vi.fn(),
@@ -312,12 +336,51 @@ function render(
   act(() =>
     root.render(
       <WorkspaceContext.Provider value={context}>
-        <LiveWorkspacePage />
+        {area === "inbox" ? <LiveNotifications /> : <LiveWorkspacePage />}
       </WorkspaceContext.Provider>,
     ),
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it("links Studio billing to the plan tab and retains the Rep gate", () => {
+    render("admin", true, "billing");
+    const link = [...host.querySelectorAll("a")].find(
+      (a) => a.textContent === "Open billing and invoices",
+    );
+    expect(link?.getAttribute("href")).toBe("/app/settings?tab=plan");
+    render("admin", false, "billing");
+    expect(host.textContent).toContain("Manager access is required");
+    expect(host.textContent).not.toContain("Open billing and invoices");
+  });
+  it.each([true, false])("identifies saved notification states for manager=%s", (manager) => {
+    render("inbox", manager);
+    expect(state.scopes).toContainEqual(["v2-notifications", "actor", "org"]);
+    const articles = [...host.querySelectorAll("article")];
+    expect(articles).toHaveLength(2);
+    for (const [i, label] of ["Read", "Unread"].entries()) {
+      expect(articles[i].getAttribute("aria-label")).toContain(label);
+      expect(articles[i].textContent).toContain(label);
+      expect(articles[i].querySelector("p")?.textContent).toBe(`Saved report ${i}`);
+    }
+  });
+  it.each([
+    [1, "1 call"],
+    [7, "7 calls"],
+  ] as const)("renders %s calls consistently in every report format", (count, label) => {
+    state.reportCalls = count;
+    render("report", true, undefined, report.id);
+    expect(host.querySelector("aside")?.textContent).toContain(`${label} ·`);
+    const format = host.querySelector<HTMLSelectElement>('[aria-label="Report presentation"]')!;
+    for (const value of ["reader", "email", "print"]) {
+      act(() => {
+        format.value = value;
+        format.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(host.querySelector(`.b2-publication-${value}`)?.textContent).toContain(
+        ` · ${label} · saved`,
+      );
+    }
+  });
   it("shows one review with transcript evidence, a practice line and a check", () => {
     render("call", true, undefined, call.id);
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;

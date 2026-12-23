@@ -48,6 +48,10 @@ function coachingNote(pattern: RepReport["patterns"][number], focus?: string) {
   return guideFor(focus)?.why;
 }
 
+export function ReportCallCount({ count }: { count: number }) {
+  return `${count} ${count === 1 ? "call" : "calls"}`;
+}
+
 function validCitation(c: ReportCitation) {
   return (
     !!c &&
@@ -202,8 +206,7 @@ export function StoredPublication({
         <span>Coaching report</span>
       </header>
       <p>
-        {row.period_start} – {row.period_end} · {row.call_count}{" "}
-        {row.call_count === 1 ? "call" : "calls"} · saved{" "}
+        {row.period_start} – {row.period_end} · <ReportCallCount count={row.call_count} /> · saved{" "}
         {new Date(row.completed_at ?? row.created_at).toLocaleDateString()}
       </p>
       {row.window_start && row.window_end && (

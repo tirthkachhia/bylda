@@ -5,7 +5,7 @@ export function ProfilePhoto() {
   const { user, profile, refreshProfile } = useAuth();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const photo = (profile as { avatar_url?: string | null } | null)?.avatar_url;
+  const photo = profile?.avatar_url;
   async function save(file: File) {
     if (!user) return;
     setBusy(true);

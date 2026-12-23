@@ -9,7 +9,7 @@ type Profile = {
   email: string | null;
   full_name: string | null;
   onboarding_complete: boolean;
-  avatar_url?: string | null;
+  avatar_url: string | null;
 };
 
 type OrgSummary = { id: string; name: string; owner_id: string };
@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [profileResult, memberResult] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id, email, full_name, onboarding_complete")
+        .select("id, email, full_name, onboarding_complete, avatar_url")
         .eq("id", userId)
         .maybeSingle(),
       supabase
