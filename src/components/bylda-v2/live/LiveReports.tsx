@@ -66,12 +66,7 @@ export function LiveReports() {
   }
   return (
     <>
-      <header className="studio-page-title">
-        <div>
-          <h1>Reports</h1>
-          <p>Saved coaching reports and the calls behind them.</p>
-        </div>
-      </header>
+      <h1 className="sr-only">Reports</h1>
       <div className="b2-toolbar b2-report-controls">
         <select aria-label="Report type" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="all">All reports</option>
@@ -103,39 +98,11 @@ export function LiveReports() {
       {kind !== "team" && (
         <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
           {!rows.length ? (
-            <section className="ph-card ph-report">
-              <div>
-                <h2>
-                  {rep
-                    ? "No saved reports for this rep"
-                    : c.manager
-                      ? "Build your first coaching report"
-                      : "No reports yet"}
-                </h2>
-                <p>
-                  {c.manager
-                    ? "Review a rep’s progress and supporting calls. Save reports for the same dates to build a team summary."
-                    : "Reports shared with you will appear here."}
-                </p>
-                {c.manager && (
-                  <div className="b2-actions">
-                    <Action primary onClick={() => setGenerate(true)}>
-                      Create first report
-                    </Action>
-                    <Action onClick={() => setSchedules(true)}>Schedule a brief</Action>
-                  </div>
-                )}
-              </div>
-              <div className="ph-paper">
-                <strong>Report preview</strong>
-                {["Behavior summary", "Supporting calls", "Coaching priorities"].map((t) => (
-                  <span key={t}>
-                    {t}
-                    <i />
-                  </span>
-                ))}
-              </div>
-            </section>
+            <Empty title="No saved reports yet">
+              {c.manager
+                ? "Generate a report for a rep or schedule a Monday brief."
+                : "Reports shared with you will appear here."}
+            </Empty>
           ) : (
             <div className="b2-report-archive">
               <p className="b2-meta">
@@ -157,7 +124,13 @@ export function LiveReports() {
                   title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Rep"} · coaching report`}
                   start={r.period_start}
                   end={r.period_end}
-                  audience={`${r.publication_cadence ?? "Report"} · ${r.status}`}
+                  audience={[
+                    r.publication_cadence ?? "Report",
+                    r.status,
+                    r.publication_version && "v" + r.publication_version,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                   calls={r.call_count}
                   headline={
                     r.report?.headline ??
@@ -309,6 +282,9 @@ export function LiveReportReader() {
                   </a>
                 )}
                 <a href={`#publication-${q.data.id}-focus`}>Practice this week</a>
+                {!!q.data.report.call_reviews?.length && (
+                  <a href={"#publication-" + q.data.id + "-calls"}>Call by call</a>
+                )}
               </nav>
             )}
             <StoredPublication row={q.data} org={c.organizationId} format={format} />

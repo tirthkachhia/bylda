@@ -134,3 +134,57 @@ it("shows distinct positive examples across calls without creating a missed patt
   expect(brief.strength?.what_happened).toContain("Checking the concern");
   expect(brief.patterns).toEqual([]);
 });
+
+it("links the nearest buyer turns in order and keeps skill totals specific to each call", () => {
+  const buyer = (turn_id: number, text: string) => ({
+    ...rep,
+    speaker: "customer" as const,
+    turn_id,
+    text,
+  });
+  const price = {
+    ...sample,
+    explanation: "A concern went unanswered.",
+    opportunity: "The buyer asked about price.",
+    evidence: {
+      ...sample.evidence,
+      buyer: [buyer(4, "I see."), buyer(0, "Hello"), buyer(1, "What about the cost?")],
+    },
+  };
+  const brief = buildCanonicalBrief([
+    price,
+    { ...sample, id: "second", behavior_key: "listening", observed: true },
+    { ...sample, call_id: "other", id: "third", observed: true },
+  ])!;
+  expect(brief.call_reviews?.map((c) => c.skills.length)).toEqual([2, 1]);
+  const first = brief.call_reviews![0].skills[0];
+  expect(first).toMatchObject({
+    observed: 0,
+    eligible: 1,
+    example_observed: false,
+    example: {
+      customer_text: "What about the cost?",
+      buyer_reply: "I see.",
+      reason: price.explanation,
+    },
+  });
+  expect(first.practice).toContain("cost");
+  expect(brief.coverage_note).toContain("follow-up");
+});
+it("respects buyer refusal in the extra examples and keeps period totals beyond the example limit", () => {
+  const items = Array.from({ length: 17 }, (_, i) => ({
+    ...sample,
+    id: String(i),
+    call_id: String(i),
+    evidence: {
+      ...sample.evidence,
+      buyer: [{ ...rep, speaker: "customer" as const, text: "Stop calling me." }],
+    },
+  }));
+  const brief = buildCanonicalBrief(items)!;
+  expect(brief.call_reviews).toHaveLength(12);
+  expect(brief.measures?.find((m) => m.key === "clarification")?.eligible).toBe(17);
+  expect(brief.call_reviews?.every((c) => c.skills[0].practice.includes("end the pitch"))).toBe(
+    true,
+  );
+});

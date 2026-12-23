@@ -31,7 +31,22 @@ export type ReportPattern = {
   cited: ReportCitation[];
 };
 
+export type CallReview = {
+  call_id: string;
+  occurred_at?: string;
+  skills: Array<{
+    label: string;
+    observed: number;
+    eligible: number;
+    example_observed: boolean;
+    example: ReportCitation;
+    practice: string;
+  }>;
+};
+
 export type RepReport = {
+  call_reviews?: CallReview[];
+  coverage_note?: string;
   measures?: ReportMeasure[];
   recheck?: string;
   focus_key?: string;

@@ -11,14 +11,7 @@ export function QueryState({
   retry: () => unknown;
   children: ReactNode;
 }) {
-  if (pending)
-    return (
-      <div role="status" className="ph-loading">
-        Loading…
-        <i />
-        <i />
-      </div>
-    );
+  if (pending) return <p role="status">Loading…</p>;
   if (error)
     return (
       <Empty

@@ -1,3 +1,4 @@
+import { ReportCallBreakdown, ReportDialogue } from "@/components/app/coaching/ReportCallBreakdown";
 import { readablePublication } from "@/lib/coaching/report-views";
 import type { RepReport, RepReportRow, ReportCitation } from "@/lib/coaching/types";
 import { reportCitationSeconds } from "@/lib/coaching/behavior";
@@ -116,12 +117,6 @@ export function StoredPublication({
     const href = source(x);
     const repeat = seen.has(href);
     seen.add(href);
-    const buyer = x.customer_text && (
-      <p>
-        <strong>Buyer</strong> {x.customer_text}
-      </p>
-    );
-
     return (
       <div className="b2-report-exchange" key={index}>
         <a className="b2-link" href={href}>
@@ -131,13 +126,7 @@ export function StoredPublication({
         {!repeat && (
           <>
             {x.situation && <p>{x.situation}</p>}
-            <blockquote>
-              {x.buyer_first && buyer}
-              <p>
-                <strong>Rep</strong> {x.rep_text}
-              </p>
-              {!x.buyer_first && buyer}
-            </blockquote>
+            <ReportDialogue citation={x} />
           </>
         )}
         {x.why_it_matters && (
@@ -194,6 +183,7 @@ export function StoredPublication({
       {measures.length > 0 && (
         <section className="b2-report-chapter" id={"publication-" + row.id + "-coverage"}>
           <h2>Skills across calls</h2>
+          {report.coverage_note && <p>{report.coverage_note}</p>}
           <table className="b2-report-measures">
             <thead>
               <tr>
@@ -275,6 +265,16 @@ export function StoredPublication({
           <strong>Check progress</strong> {prompts.check}
         </p>
       </section>
+      {!!report.call_reviews?.length && (
+        <section className="b2-report-chapter" id={"publication-" + row.id + "-calls"}>
+          <h2>Call by call</h2>
+          <ReportCallBreakdown
+            report={report}
+            total={row.call_count}
+            expand={format !== "reader"}
+          />
+        </section>
+      )}
       <footer>
         <p>These counts describe the calls reviewed. Speaker labels and times are estimates.</p>
       </footer>

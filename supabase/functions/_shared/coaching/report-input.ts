@@ -61,6 +61,8 @@ export type CitedMoment = {
   start_s?: number | null;
   situation?: string;
   buyer_first?: boolean;
+  buyer_reply?: string;
+  reason?: string;
   canonical_source?: { run_id: string; turn_id: number; event_id: string };
   behavior_source?: { run_id: string; turn_id: number; event_id: string };
   observation_context?: {
