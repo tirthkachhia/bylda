@@ -31,7 +31,11 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
   });
   const key = core.find((k) => k === location.behavior);
   const list = prioritize(q.data?.pages.flatMap((p) => p.items) ?? [], key);
-  const primary = list.find((m) => !m.observed) ?? list[0];
+  const primary =
+    list.find((m) => !m.observed && m.behavior_key === key) ??
+    list.find((m) => m.behavior_key === key) ??
+    list.find((m) => !m.observed) ??
+    list[0];
   const win = list.find((m) => m.observed);
   const first = c.manager ? primary : (win ?? primary);
   const ordered = [...new Set([first, primary, win, ...list])].filter(
@@ -47,7 +51,7 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
   const markers = timed
     .filter((t, i) => timed.slice(0, i).every((other) => Math.abs(other.at - t.at) > end * 0.19))
     .sort((a, b) => a.at - b.at);
-  const [limit, setLimit] = useState(3),
+  const [limit, setLimit] = useState(1),
     [message, setMessage] = useState("");
   const retry = async () => {
     try {
@@ -162,10 +166,17 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
       </header>
       <div className="b2-coach-grid">
         <div>
-          <h3>What happened</h3>
+          <h3>Call evidence</h3>
           <ul className="b2-finding-summary">
             <li>{item.observed ? info.win : info.question}</li>
-            <li>{clean(item.explanation)}</li>
+            {item.explanation && (
+              <li>
+                <details>
+                  <summary>AI interpretation</summary>
+                  <p>{clean(item.explanation)}</p>
+                </details>
+              </li>
+            )}
           </ul>
           {info.turns.map((t) => (
             <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>
@@ -188,7 +199,7 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
           {!item.observed && <p className="b2-secondary">{info.alternative}</p>}
           <h3>{primary ? "Try next" : "Practice option"}</h3>
           <p>{info.action}</p>
-          <h3>How we’ll check</h3>
+          <h3>Practice check</h3>
           <p>{info.check}</p>
           {primary && item.rep_id && (
             <Go area="development" view={"create:" + item.behavior_key} id={item.rep_id}>

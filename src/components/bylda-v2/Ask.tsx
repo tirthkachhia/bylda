@@ -1,3 +1,13 @@
+import { Signature, Imprint, Voice, Contours } from "./Edition";
+import {
+  AudioLines,
+  ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
+  ArrowLeft,
+  ArrowRight,
+  X,
+} from "lucide-react";
 import { askSpecimen } from "@/lib/bylda-v2/ask-specimens";
 import { useEffect, useRef, useState } from "react";
 import type { AskMessage, ActionConfirmation } from "@/lib/bylda-v2/types";
@@ -13,6 +23,58 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   const [scope, setScope] = useState(() =>
     contextScope(role, personalId, location.area, location.id),
   );
+  const subject = scope.split(" · ")[0].split(":")[0];
+  const scopeLabel =
+    (
+      {
+        personal: "My conversations",
+        call: "This call",
+        report: "This report",
+        reports: "Reports",
+        calls: "Calls",
+        workspace: "Team workspace",
+      } as Record<string, string>
+    )[subject] ?? "Workspace";
+  const prompts =
+    subject === "call"
+      ? [
+          "Where could the rep have clarified a concern?",
+          "Show the buyer’s exact words",
+          "What should the rep try next?",
+        ]
+      : subject === "report" || subject === "reports"
+        ? [
+            "What changed in the latest report?",
+            "Which calls support the findings?",
+            "What should I cover in the next one-on-one?",
+          ]
+        : location.area === "development"
+          ? [
+              "Which coaching plans need follow-up?",
+              "How has performance changed?",
+              "Show examples to practice",
+            ]
+          : role === "manager" && subject !== "personal"
+            ? [
+                "Who needs coaching first?",
+                "Show a missed objection",
+                "Which behaviors are improving?",
+              ]
+            : [
+                "What should I practice next?",
+                "Show clarification evidence",
+                "Review a coaching objective",
+              ];
+  const room = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState<number | null>(null);
+  const [clip, setClip] = useState(0);
+  useEffect(() => {
+    const el = room.current;
+    el?.showModal?.();
+    setPage(null);
+    setClip(0);
+    return () => el?.close?.();
+  }, [service]);
   const storageKey = `bylda-v2:demo:chat:${role}:${personalId}`;
   const [messages, setMessages] = useState<AskMessage[]>([]),
     [draft, setDraft] = useState(""),
@@ -26,6 +88,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   useEffect(() => {
     const initialScope = contextScope(role, personalId, location.area, location.id);
     setScope(initialScope);
+    setDraft("");
+    setScopeOpen(false);
     setBusy(false);
     setError("");
     setMessages([]);
@@ -88,22 +152,25 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       }
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "instant" });
   }, [messages, restored, service.mode, storageKey]);
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if (!draft.trim() || busy || !restored || (request.current && !request.current.signal.aborted))
+  async function send(e?: React.FormEvent, prompt = draft) {
+    e?.preventDefault();
+    if (!prompt.trim() || busy || !restored || (request.current && !request.current.signal.aborted))
       return;
-    if (draft.trim().length > 2000) {
+    if (prompt.trim().length > 2000) {
       setError("Keep your question to 2,000 characters.");
       return;
     }
     const message: AskMessage = {
         id: crypto.randomUUID(),
         role: "user",
-        content: draft.trim(),
+        content: prompt.trim(),
         scope,
         evidenceIds: [],
       },
       thread = [...messages, message];
+    setPage(null);
+    setClip(0);
+    setScopeOpen(false);
     setMessages(thread);
     setDraft("");
     setBusy(true);
@@ -152,6 +219,274 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       setError(e instanceof Error ? e.message : "Action failed.");
     }
   }
+  const reviewAction = (message: AskMessage) =>
+    message.action && (
+      <section className="b2-action-review">
+        <p className="b2-meta">ACTION · {message.action.status}</p>
+        <h3>{message.action.summary}</h3>
+        {message.action.status === "review" ? (
+          <>
+            <p>Review the scope and participants before confirming.</p>
+            <Action primary onClick={() => void execute(message.id, message.action!)}>
+              {service.mode === "demo" ? "Confirm demonstration action" : "Confirm action"}
+            </Action>
+          </>
+        ) : message.action.status === "uncertain" ? (
+          <Notice tone="warning">
+            The server has not confirmed this action. Check its status before retrying; the same
+            idempotency key must be used.
+            <Action
+              onClick={() => {
+                const action = message.action!;
+                if (!service.checkAction) return;
+                void service
+                  .checkAction(action)
+                  .then((result) =>
+                    setMessages((v) =>
+                      v.map((m) => (m.id === message.id ? { ...m, action: result } : m)),
+                    ),
+                  )
+                  .catch((e) =>
+                    setError(
+                      e instanceof Error ? e.message : "The action status is still unknown.",
+                    ),
+                  );
+              }}
+            >
+              Check status
+            </Action>
+          </Notice>
+        ) : message.action.status === "failed" ? (
+          <Notice tone="error">
+            No success is confirmed. Return to the objective and verify its state.
+          </Notice>
+        ) : message.action.status === "success" ? (
+          <Notice>
+            {service.mode === "demo"
+              ? "Demonstration completed. No objective was assigned or monitor created."
+              : "Saved and confirmed by the server."}
+          </Notice>
+        ) : (
+          <p role="status">Executing…</p>
+        )}
+      </section>
+    );
+  const scopeMenu = scopeOpen && (
+    <div className="b2-ask-scope">
+      <Action
+        onClick={() => {
+          setScope(contextScope(role, personalId, location.area, location.id));
+          setScopeOpen(false);
+        }}
+      >
+        Current view
+      </Action>
+      <Action
+        onClick={() => {
+          setScope(`personal:${personalId} · own and shared evidence`);
+          setScopeOpen(false);
+        }}
+      >
+        My conversations
+      </Action>
+      {role === "manager" && (
+        <Action
+          onClick={() => {
+            setScope("workspace · Last 30 days");
+            setScopeOpen(false);
+          }}
+        >
+          Team workspace
+        </Action>
+      )}
+    </div>
+  );
+  if (service.mode === "live") {
+    const pages = messages.flatMap<{ question: string; answer?: AskMessage }>((m, i) => {
+      if (m.role === "assistant")
+        return [
+          { question: messages[i - 1]?.role === "user" ? messages[i - 1].content : "", answer: m },
+        ];
+      if (messages[i + 1]?.role === "assistant") return [];
+      return [{ question: m.content, answer: undefined }];
+    });
+    const index = page ?? pages.length - 1;
+    const current = pages[index];
+    const answer = current?.answer;
+    const sources = answer?.sources ?? [];
+    const source = sources[clip];
+    const reading = !!current;
+    return (
+      <dialog
+        ref={room}
+        className="ed-room"
+        aria-label="Ask Bylda conversation"
+        data-reading={reading}
+        onCancel={onClose}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
+        <header>
+          <button onClick={onClose} aria-label="Return to workspace">
+            <Signature />
+          </button>
+          <div className="ed-scope">
+            <button aria-expanded={scopeOpen} onClick={() => setScopeOpen((v) => !v)}>
+              {scopeLabel} <ChevronDown size={15} />
+            </button>
+            {scopeMenu}
+          </div>
+          {pages.length > 0 && (
+            <button
+              disabled={busy}
+              className="ed-revisit"
+              onClick={() => {
+                setPage(reading ? -1 : null);
+                setClip(0);
+                setScopeOpen(false);
+                composer.current?.focus();
+              }}
+            >
+              {reading ? "Ask another" : "Latest answer"}
+            </button>
+          )}
+          <button onClick={onClose} aria-label="Close">
+            <kbd>esc</kbd>
+            <X size={21} />
+          </button>
+        </header>
+        <div className="ed-room-body">
+          {reading ? (
+            <div key={index} className="ed-answer">
+              <section>
+                <div className="ed-caption">
+                  <Voice /> Ask Bylda
+                  {pages.length > 1 && (
+                    <select
+                      aria-label="Question history"
+                      disabled={busy}
+                      value={index}
+                      onChange={(e) => {
+                        setPage(Number(e.target.value));
+                        setClip(0);
+                      }}
+                    >
+                      {pages.map((p, i) => (
+                        <option key={i} value={i}>
+                          {String(i + 1).padStart(2, "0")} / {String(pages.length).padStart(2, "0")}{" "}
+                          · {p.question || "Answer"}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                {current.question && <h2>{current.question}</h2>}
+                <div aria-live="polite">
+                  {answer ? (
+                    <>
+                      <p>{answer.content}</p>
+                      {reviewAction(answer)}
+                    </>
+                  ) : busy ? (
+                    <p role="status">Reading available evidence…</p>
+                  ) : (
+                    <p>No answer available.</p>
+                  )}
+                </div>
+              </section>
+              <aside>
+                {source ? (
+                  <>
+                    <div className="ed-caption">
+                      Call evidence{" "}
+                      <span>
+                        {clip + 1} / {sources.length}
+                      </span>
+                      {sources.length > 1 && (
+                        <div className="ed-step">
+                          <button
+                            aria-label="Previous excerpt"
+                            onClick={() => setClip((clip + sources.length - 1) % sources.length)}
+                          >
+                            <ArrowLeft size={16} />
+                          </button>
+                          <button
+                            aria-label="Next excerpt"
+                            onClick={() => setClip((clip + 1) % sources.length)}
+                          >
+                            <ArrowRight size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      className="b2-evidence-reference"
+                      key={source.id}
+                      onClick={() =>
+                        go(
+                          "call",
+                          (source.runKind === "canonical" ? "canonical" : "source") +
+                            ":" +
+                            source.runId +
+                            ":" +
+                            source.turnId,
+                          source.conversationId,
+                        )
+                      }
+                    >
+                      <span>
+                        <AudioLines size={17} /> {time(source.seconds)} · {source.speaker}
+                      </span>
+                      <q>{source.text}</q>
+                      <span>
+                        Open in call <ArrowUpRight size={17} />
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <Imprint orb busy={busy} total={0} missed={0} />
+                )}
+              </aside>
+            </div>
+          ) : (
+            <div className="ed-intro">
+              <div className="ed-aura" data-active={!!draft}>
+                <Contours />
+                <Imprint orb total={0} missed={0} busy={!!draft} />
+              </div>
+              <h2>Ask Bylda</h2>
+            </div>
+          )}
+          <div className="ed-input">
+            {error && <Notice tone="error">{error}</Notice>}
+            <form onSubmit={send}>
+              <input
+                ref={composer}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={reading ? "Ask a follow-up…" : "Ask about your calls…"}
+                aria-label="Message to Ask Bylda"
+                maxLength={2000}
+              />
+              <button aria-label="Send" type="submit" disabled={busy || !restored || !draft.trim()}>
+                <ArrowUp size={22} />
+              </button>
+            </form>
+            {!reading && (
+              <div className="ed-prompts">
+                {prompts.map((t) => (
+                  <button key={t} disabled={!restored} onClick={() => void send(undefined, t)}>
+                    {t} <ArrowUpRight size={14} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </dialog>
+    );
+  }
   return (
     <section
       className="b2-ask-panel"
@@ -167,48 +502,15 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         <h2>Ask Bylda</h2>
         <Action onClick={onClose}>Close</Action>
         <span className="b2-meta">{scope}</span>
-        <Action onClick={() => setScopeOpen((v) => !v)}>Change scope</Action>
+        <Action onClick={() => setScopeOpen((v) => !v)}>Change source</Action>
       </header>
-      {scopeOpen && (
-        <div className="b2-ask-scope">
-          <Action
-            onClick={() => {
-              setScope(contextScope(role, personalId, location.area, location.id));
-              setScopeOpen(false);
-            }}
-          >
-            Current view
-          </Action>
-          <Action
-            onClick={() => {
-              setScope(`personal:${personalId} · own and shared evidence`);
-              setScopeOpen(false);
-            }}
-          >
-            My conversations
-          </Action>
-          {role === "manager" && (
-            <Action
-              onClick={() => {
-                setScope("workspace · Last 30 days");
-                setScopeOpen(false);
-              }}
-            >
-              Team workspace
-            </Action>
-          )}
-        </div>
-      )}
+      {scopeMenu}{" "}
       <div className="b2-ask-messages" ref={scroller} role="log" aria-live="polite">
         {!messages.length && (
           <div className="b2-ask-welcome">
             <h2>What would you like to understand?</h2>
-            <p>Ask about a behavior, inspect evidence, or review a development objective.</p>
-            {[
-              "What should I practice next?",
-              "Show clarification evidence",
-              "Review a coaching objective",
-            ].map((t) => (
+            <p>Ask about a call, compare behaviors or prepare for coaching.</p>
+            {prompts.map((t) => (
               <button
                 className="b2-list-row"
                 key={t}
@@ -283,59 +585,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                 </Go>
               </div>
             )}
-            {message.action && (
-              <section className="b2-action-review">
-                <p className="b2-meta">ACTION · {message.action.status}</p>
-                <h3>{message.action.summary}</h3>
-                {message.action.status === "review" ? (
-                  <>
-                    <p>Review the scope and participants before confirming.</p>
-                    <Action primary onClick={() => void execute(message.id, message.action!)}>
-                      {service.mode === "demo" ? "Confirm demonstration action" : "Confirm action"}
-                    </Action>
-                  </>
-                ) : message.action.status === "uncertain" ? (
-                  <Notice tone="warning">
-                    The server has not confirmed this action. Check its status before retrying; the
-                    same idempotency key must be used.
-                    <Action
-                      onClick={() => {
-                        const action = message.action!;
-                        if (!service.checkAction) return;
-                        void service
-                          .checkAction(action)
-                          .then((result) =>
-                            setMessages((v) =>
-                              v.map((m) => (m.id === message.id ? { ...m, action: result } : m)),
-                            ),
-                          )
-                          .catch((e) =>
-                            setError(
-                              e instanceof Error
-                                ? e.message
-                                : "The action status is still unknown.",
-                            ),
-                          );
-                      }}
-                    >
-                      Check status
-                    </Action>
-                  </Notice>
-                ) : message.action.status === "failed" ? (
-                  <Notice tone="error">
-                    No success is confirmed. Return to the objective and verify its state.
-                  </Notice>
-                ) : message.action.status === "success" ? (
-                  <Notice>
-                    {service.mode === "demo"
-                      ? "Demonstration completed. No objective was assigned or monitor created."
-                      : "Saved and confirmed by the server."}
-                  </Notice>
-                ) : (
-                  <p role="status">Executing…</p>
-                )}
-              </section>
-            )}
+            {reviewAction(message)}{" "}
           </article>
         ))}
         {busy && <p role="status">Reading available evidence…</p>}
@@ -346,7 +596,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
           ref={composer}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Ask a follow-up…"
+          placeholder={messages.length ? "Ask a follow-up…" : "Ask Bylda…"}
           aria-label="Message to Ask Bylda"
           maxLength={2000}
         />

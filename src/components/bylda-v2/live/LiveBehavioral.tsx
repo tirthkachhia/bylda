@@ -1,3 +1,4 @@
+import { Rate } from "../insights";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isAskUuid } from "../../../../supabase/functions/_shared/coaching/ask-context";
@@ -76,7 +77,7 @@ export function BehaviorTable({
         <div>
           <Section
             title="Behavioral landscape"
-            meta="Done out of total chances · lowest rate first"
+            meta="Success rate · lowest first"
             action={spread ? <Go area="people">By rep</Go> : undefined}
           >
             <div className="b2-behavior-table" role="table" aria-label="Behavioral landscape">
@@ -86,7 +87,7 @@ export function BehaviorTable({
                   "Done",
                   "Calls",
                   ...(hasChange ? ["Previous"] : []),
-                  ...(spread ? ["Spread across reps"] : []),
+                  ...(spread ? ["By rep"] : []),
                 ].map((name) => (
                   <span role="columnheader" key={name}>
                     {name}
@@ -122,7 +123,8 @@ export function BehaviorTable({
                           openCalls(row.behavior);
                         }}
                       >
-                        {counts(current)}
+                        <Rate value={current} />
+                        <small>{counts(current)}</small>
                       </button>
                     </div>
                     <span role="cell" data-label="Calls">
@@ -130,11 +132,18 @@ export function BehaviorTable({
                     </span>
                     {hasChange && (
                       <span role="cell" data-label="Previous">
-                        {comparable(row) ? counts(row.previous) : "—"}
+                        {comparable(row) ? (
+                          <>
+                            <Rate value={row.previous} />
+                            <small>{counts(row.previous)}</small>
+                          </>
+                        ) : (
+                          "—"
+                        )}
                       </span>
                     )}
                     {spread && (
-                      <div role="cell" data-label="Spread across reps">
+                      <div role="cell" data-label="By rep">
                         <div className="b2-rep-spread">
                           {row.spread
                             .filter((r) => r.eligible)
@@ -145,12 +154,13 @@ export function BehaviorTable({
                                 aria-label={
                                   r.name + " · " + behaviorLabels[row.behavior] + " · " + counts(r)
                                 }
-                                style={{ left: (100 * r.observed) / r.eligible + "%" }}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   go("people", "dossier", r.rep_id, { repId: r.rep_id });
                                 }}
-                              />
+                              >
+                                {r.name} {Math.round((100 * r.observed) / r.eligible)}%
+                              </button>
                             ))}
                         </div>
                       </div>
@@ -160,8 +170,8 @@ export function BehaviorTable({
               })}
             </div>
             <p className="b2-meta">
-              {spread ? "Each dot represents a rep. " : ""}One call can include several chances.
-              Changes need the same reps and at least 15 chances across 3 calls in each period.
+              One call can include several chances. Changes need the same reps and at least 15
+              chances across 3 calls in each period.
             </p>
             {!rows.length && <p>No behaviors measured in the last {days} days.</p>}
           </Section>
@@ -224,10 +234,8 @@ export function BehaviorTable({
               <>
                 <h3>What happened</h3>
                 <p>
-                  Done in {counts(selected.current)} chances.{" "}
-                  {selected.current.eligible > selected.current.observed
-                    ? guide.alternative
-                    : guide.win}
+                  {selected.current.eligible - selected.current.observed} missed out of{" "}
+                  {selected.current.eligible} opportunities.
                 </p>
                 {!selected.current.sampleAdequate && (
                   <p className="b2-secondary">This sample is too small to establish a trend.</p>
@@ -251,7 +259,7 @@ export function BehaviorTable({
                         )
                       }
                     >
-                      See a successful exchange ›
+                      See an example ›
                     </button>
                   )}
                 </div>

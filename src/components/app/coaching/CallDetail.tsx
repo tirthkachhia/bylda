@@ -1,3 +1,4 @@
+import { callName } from "@/lib/bylda-v2/call-display";
 import { Link } from "@tanstack/react-router";
 import { FigmaCallTimeline } from "./FigmaCallTimeline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -6,7 +7,6 @@ import { RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   callOutcome,
-  callTitle,
   formatDuration,
   formatWhen,
   segmentLines,
@@ -31,6 +31,7 @@ export function CallDetail({
   tab,
   onTab,
   onReanalyze,
+  onDuration,
   onDelete,
   canAssign = true,
   seekSeconds = null,
@@ -51,6 +52,7 @@ export function CallDetail({
   call: CoachingCall;
   tab: DetailTab;
   onTab: (tab: DetailTab) => void;
+  onDuration?: (seconds: number) => void;
   onReanalyze?: (id: string) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   canAssign?: boolean;
@@ -295,13 +297,13 @@ export function CallDetail({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="break-words text-xl">
-              {workspace ? callTitle(call) : (call.dealName ?? call.contactName)}
+              {workspace ? callName(call) : (call.dealName ?? call.contactName)}
             </h1>
             <p className="mt-2 text-xs leading-6 text-by-text-secondary">
               {[
                 call.repName ?? "Unassigned rep",
-                (!workspace || !callTitle(call).startsWith("Call · ")) &&
-                  formatWhen(call.started_at ?? call.created_at),
+
+                formatWhen(call.started_at ?? call.created_at),
                 call.duration != null && formatDuration(call.duration),
                 call.direction,
               ]
@@ -568,6 +570,7 @@ export function CallDetail({
         recordingUrl={call.recording_url}
         seekSeconds={localSeek}
         seekRequest={request}
+        onDuration={onDuration}
         onPositionChange={setPlaybackPosition}
       />
       {!workspace && (

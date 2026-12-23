@@ -129,14 +129,20 @@ export function TeamLandscape({ days: period }: { days?: number }) {
                             })
                           }
                         >
-                          <Position
-                            value={landscapeFingerprint(samples[i]?.data)[key]}
-                            color={key}
-                            comparison={(() => {
-                              const current = landscapeFingerprint(team.data)[key];
-                              return current ? current.observed / current.eligible : undefined;
-                            })()}
-                          />
+                          {samples[i]?.isPending ? (
+                            <span>Loading…</span>
+                          ) : samples[i]?.error ? (
+                            <span>Unavailable</span>
+                          ) : (
+                            <Position
+                              value={landscapeFingerprint(samples[i]?.data)[key]}
+                              color={key}
+                              comparison={(() => {
+                                const current = landscapeFingerprint(team.data)[key];
+                                return current ? current.observed / current.eligible : undefined;
+                              })()}
+                            />
+                          )}
                         </button>
                       </td>
                     ))}

@@ -1,6 +1,9 @@
 import { RepresentativeFilter } from "./WorkspaceScopeControls";
 import { BehaviorIcon } from "../visualizations";
-import { useEffect, useState } from "react";
+import { SlidersHorizontal, RefreshCw } from "lucide-react";
+import { Rate } from "../insights";
+import { callName, lengthLabel } from "@/lib/bylda-v2/call-display";
+import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
@@ -14,11 +17,9 @@ import {
 } from "@/lib/bylda-v2/canonical";
 import { ReviewFindings } from "./ReviewFindings";
 import {
-  callTitle,
   callOutcome,
   loadCoachingCallsPage,
   coachingCallQuery,
-  formatDuration,
   formatWhen,
 } from "@/lib/coaching/calls";
 import { time } from "@/lib/bylda-v2/format";
@@ -30,9 +31,43 @@ import { coachingProcessingState } from "../../../../supabase/functions/_shared/
 import { behaviorRunSourceQuery } from "@/lib/coaching/behavior";
 import { resolveBehaviorSource, type CallSourceTarget } from "@/lib/coaching/source-navigation";
 
+function ResponsivePreview({
+  open,
+  close,
+  children,
+}: {
+  open: boolean;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 1120px)");
+    const resize = () => setSmall(query.matches);
+    resize();
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  return small ? (
+    <Modal title="Call overview" open={open} onClose={close}>
+      {children}
+    </Modal>
+  ) : (
+    <>{children}</>
+  );
+}
 export function LiveCalls() {
   const { service, go, location, sourceFilter, callView } = useWorkspace(),
     c = service.context!;
+  // Keep observed lengths in this identity's QueryClient. Never preload private audio just to populate the list.
+  const lengths = useQuery<Record<string, number>>({
+    queryKey: ["v2-playback-lengths", c.organizationId],
+    queryFn: () => ({}),
+    enabled: false,
+    staleTime: Infinity,
+  });
+  const [inspecting, setInspecting] = useState(false);
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
   const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
@@ -40,6 +75,7 @@ export function LiveCalls() {
     callView.current?.rep === rep && callView.current.lens === (behavior ?? "")
       ? callView.current
       : null;
+  const [filters, setFilters] = useState(remembered?.filters ?? false);
   const [search, setSearch] = useState(location.q ?? remembered?.q ?? ""),
     [query, setQuery] = useState(search),
     [outcome, setOutcome] = useState(remembered?.outcome ?? ""),
@@ -64,9 +100,9 @@ export function LiveCalls() {
       checked,
       lens: behavior ?? "",
       density: "Compact",
-      filters: false,
+      filters,
     };
-  }, [rep, search, outcome, order, queue, selected, checked, behavior, callView]);
+  }, [rep, search, outcome, order, queue, selected, checked, behavior, callView, filters]);
   const scope = {
     organizationId: c.organizationId,
     repId: rep || null,
@@ -92,7 +128,11 @@ export function LiveCalls() {
         ? 10000
         : false,
   });
-  const rows = q.data?.pages.flatMap((p) => p.calls) ?? [];
+  const reps = useQuery(repsQuery(c.organizationId));
+  const rows = (q.data?.pages.flatMap((p) => p.calls) ?? []).map((call) =>
+    call.duration || !lengths.data?.[call.id] ? call : { ...call, duration: lengths.data[call.id] },
+  );
+  const hasDuration = rows.some((x) => x.duration && x.duration > 0);
   const current = rows.find((x) => x.id === selected) ?? rows[0];
   const profiles = useQuery(
     canonicalProfilesQuery(c.organizationId, [...rows.map((x) => x.id), ...checked]),
@@ -115,56 +155,87 @@ export function LiveCalls() {
   const total = q.data?.pages[0]?.total;
   return (
     <>
-      <div className="b2-toolbar b2-calls-toolbar">
-        <select
-          aria-label="Call source period"
-          value={sourceFilter?.days ?? 60}
-          onChange={(e) => sourceFilter?.setDays(Number(e.target.value))}
+      <div className="b2-toolbar ph-tools">
+        <input
+          type="search"
+          className="b2-search"
+          aria-label="Search calls"
+          placeholder="Search calls…"
+          maxLength={200}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button
+          className="b2-button"
+          aria-expanded={filters}
+          aria-controls="ph-filters"
+          onClick={() => setFilters(!filters)}
         >
-          {[30, 60, 90].map((d) => (
-            <option key={d} value={d}>
-              Last {d} days
-            </option>
-          ))}
-        </select>
-        {c.manager && <RepresentativeFilter label="Representative" />}
-        <select
-          aria-label="Behavior"
-          value={behavior ?? ""}
-          onChange={(e) =>
-            go("calls", undefined, undefined, { behavior: e.target.value || undefined })
-          }
+          <SlidersHorizontal size={16} /> Filters
+          {rep || behavior || outcome || order !== "Worth reviewing" || sourceFilter?.days !== 60
+            ? " •"
+            : ""}
+        </button>
+        <button
+          className="b2-button"
+          aria-label="Refresh calls"
+          onClick={() => setUntil(new Date().toISOString())}
         >
-          <option value="">All behaviors</option>
-          {core.map((k) => (
-            <option key={k} value={k}>
-              {behaviorLabels[k]}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-          <option value="">Any outcome</option>
-          {outcomes.map((o) => (
-            <option key={o} value={o}>
-              {o.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Call order" value={order} onChange={(e) => setOrder(e.target.value)}>
-          {["Worth reviewing", "Newest", "Oldest"].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
+          <RefreshCw size={16} />
+        </button>
         <span className="b2-spacer" />
         <Action disabled={compared.length !== 2} onClick={() => setCompare(true)}>
           Compare ({compared.length}/2)
         </Action>
-        <Action onClick={() => setImporting(true)}>
+        <Action primary onClick={() => setImporting(true)}>
           <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
           Import
         </Action>
       </div>
-      <div className="b2-toolbar">
+      <div id="ph-filters" hidden={!filters}>
+        <div className="b2-toolbar b2-calls-toolbar">
+          <select
+            aria-label="Call source period"
+            value={sourceFilter?.days ?? 60}
+            onChange={(e) => sourceFilter?.setDays(Number(e.target.value))}
+          >
+            {[30, 60, 90].map((d) => (
+              <option key={d} value={d}>
+                Last {d} days
+              </option>
+            ))}
+          </select>
+          {c.manager && <RepresentativeFilter label="Representative" />}
+          <select
+            aria-label="Behavior"
+            value={behavior ?? ""}
+            onChange={(e) =>
+              go("calls", undefined, undefined, { behavior: e.target.value || undefined })
+            }
+          >
+            <option value="">All behaviors</option>
+            {core.map((k) => (
+              <option key={k} value={k}>
+                {behaviorLabels[k]}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+            <option value="">Any outcome</option>
+            {outcomes.map((o) => (
+              <option key={o} value={o}>
+                {o.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Call order" value={order} onChange={(e) => setOrder(e.target.value)}>
+            {["Worth reviewing", "Newest", "Oldest"].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="b2-toolbar ph-queues">
         <Tabs
           items={[
             "All calls",
@@ -178,16 +249,6 @@ export function LiveCalls() {
           value={queue}
           onChange={setQueue}
         />
-        <input
-          type="search"
-          className="b2-search"
-          aria-label="Search calls"
-          placeholder="Search calls…"
-          maxLength={200}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Action onClick={() => setUntil(new Date().toISOString())}>Refresh</Action>
       </div>
       <QueryState
         pending={q.isPending}
@@ -197,13 +258,12 @@ export function LiveCalls() {
           void profiles.refetch();
         }}
       >
-        <p className="b2-meta">
+        <p className="b2-meta ph-result-count">
           {total ?? rows.length} {total === 1 ? "call" : "calls"}
-          {behavior
-            ? " · " +
-              behaviorLabels[behavior] +
-              " · Each call appears once, even when it has multiple chances."
-            : ""}
+          {" · Last " + (sourceFilter?.days ?? 60) + " days"}
+          {rep && " · " + (reps.data?.find((r) => r.id === rep)?.name ?? "Selected rep")}
+          {outcome && " · " + outcome.replaceAll("_", " ")}
+          {behavior ? " · " + behaviorLabels[behavior] : ""}
         </p>
         {!rows.length ? (
           <Empty
@@ -227,18 +287,10 @@ export function LiveCalls() {
           <div className="b2-library">
             <div>
               <div className="b2-table-scroll">
-                <table className="b2-library-table">
+                <table className="b2-library-table" data-length={hasDuration}>
                   <thead>
                     <tr>
-                      {[
-                        "Prospect",
-                        "Rep",
-                        "Date",
-                        "Length",
-                        "Outcome",
-                        "Key finding",
-                        "Review state",
-                      ].map((h) => (
+                      {["Prospect", "Length", "Outcome", "Key finding", "Review"].map((h) => (
                         <th key={h}>{h}</th>
                       ))}
                     </tr>
@@ -270,13 +322,22 @@ export function LiveCalls() {
                         <tr
                           key={x.id}
                           data-selected={x.id === current?.id}
-                          onClick={() => setSelected(x.id)}
+                          onClick={() => {
+                            setSelected(x.id);
+                            setInspecting(true);
+                          }}
                         >
                           <td data-label="Prospect">
                             <div className="b2-call-name">
                               <input
                                 type="checkbox"
-                                aria-label={"Compare " + callTitle(x)}
+                                aria-label={
+                                  "Compare " +
+                                  callName(x) +
+                                  " " +
+                                  x.id.replaceAll("-", "").slice(-6)
+                                }
+                                onClick={(event) => event.stopPropagation()}
                                 checked={checked.includes(x.id)}
                                 disabled={!checked.includes(x.id) && checked.length >= 2}
                                 onChange={(e) =>
@@ -287,21 +348,31 @@ export function LiveCalls() {
                                   )
                                 }
                               />
-                              <button className="b2-text-button" onClick={() => setSelected(x.id)}>
-                                {callTitle(x).startsWith("Call · ")
-                                  ? "Call · " + x.repName
-                                  : callTitle(x)}
+                              <button
+                                className="b2-text-button"
+                                title={callName(x)}
+                                onClick={() => {
+                                  setSelected(x.id);
+                                  setInspecting(true);
+                                }}
+                              >
+                                <strong>{callName(x)}</strong>
+                                <small>
+                                  {x.repName ?? "Unassigned"} ·{" "}
+                                  {formatWhen(x.started_at ?? x.created_at)}
+                                </small>
                               </button>
                             </div>
                           </td>
-                          <td data-label="Rep">{x.repName}</td>
-                          <td data-label="Date">{formatWhen(x.started_at ?? x.created_at)}</td>
-                          <td data-label="Length">{formatDuration(x.duration)}</td>
-                          <td data-label="Outcome">{callOutcome(x)}</td>
+                          <td data-label="Length">{lengthLabel(x)}</td>
+                          <td data-label="Outcome">
+                            <span className="ph-outcome" title={callOutcome(x)}>
+                              {callOutcome(x)}
+                            </span>
+                          </td>
                           <td data-label="Key finding">
                             {lead ? (
                               <span className="b2-key-finding">
-                                <BehaviorIcon behavior={lead.behavior} />
                                 <span>
                                   {behaviorLabels[lead.behavior]} ·{" "}
                                   <span className="b2-meta">{counts(lead.current)}</span>
@@ -313,7 +384,11 @@ export function LiveCalls() {
                               "—"
                             )}
                           </td>
-                          <td data-label="Review state">
+                          <td
+                            data-label="Review"
+                            data-state={state}
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <Go area="call" id={x.id}>
                               {profiles.isPending ? "Checking…" : state}
                             </Go>
@@ -330,73 +405,81 @@ export function LiveCalls() {
               {!!checked.length && <Action onClick={() => setChecked([])}>Clear selection</Action>}
             </div>
             {current && (
-              <aside className="b2-audit-panel b2-call-preview">
-                <p className="b2-meta">CONVERSATION INTELLIGENCE</p>
-                <h1>{callTitle(current)}</h1>
-                <p className="b2-meta">
-                  {[
-                    current.repName,
-                    !callTitle(current).startsWith("Call · ") &&
+              <ResponsivePreview open={inspecting} close={() => setInspecting(false)}>
+                <aside className="b2-audit-panel b2-call-preview">
+                  <p className="b2-meta">Call overview</p>
+                  <h1>{callName(current)}</h1>
+                  <p className="b2-meta">
+                    {[
+                      current.repName,
                       formatWhen(current.started_at ?? current.created_at),
-                    current.duration && formatDuration(current.duration),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <p>{callOutcome(current)}</p>
-                <div className="b2-actions">
-                  <Action primary onClick={() => go("call", undefined, current.id)}>
-                    Open call review
-                  </Action>
-                  <Go area="call" view="transcript" id={current.id}>
-                    Read transcript
-                  </Go>
-                </div>
-                <Section title="Why review this call?">
-                  <QueryState
-                    pending={sources.isPending}
-                    error={sources.error}
-                    retry={sources.refetch}
-                  >
-                    {moments[0] && (
-                      <div className="b2-selected-finding">
-                        <h3 data-behavior={moments[0].behavior_key}>
-                          <BehaviorIcon behavior={moments[0].behavior_key} />{" "}
-                          {behaviorLabels[moments[0].behavior_key]}
-                        </h3>
-                        <p className="b2-short-reason">{clean(moments[0].explanation)}</p>
-                        <h3>Key moments</h3>
-                      </div>
-                    )}
-                    {moments.slice(0, 3).map((item) => (
-                      <div className="b2-moment" key={item.id}>
-                        <Go
-                          area="call"
-                          view={
-                            "canonical:" +
-                            item.run_id +
-                            ":" +
-                            (item.evidence.rep[0]?.turn_id ?? item.anchor)
-                          }
-                          id={item.call_id}
-                        >
-                          {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
-                          {behaviorLabels[item.behavior_key]} · {item.observed ? "Done" : "Missed"}
-                        </Go>
-                      </div>
-                    ))}
-                    {!moments.length && (
-                      <p>
-                        {inProgress
-                          ? "Analysis is in progress"
-                          : profile(current.id)?.reviewState === "complete"
-                            ? "This behavior didn’t come up."
-                            : "No verified finding available yet."}
-                      </p>
-                    )}
-                  </QueryState>
-                </Section>
-              </aside>
+                      current.duration ? lengthLabel(current) : "Length unavailable",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <p>{callOutcome(current)}</p>
+                  <div className="b2-actions">
+                    <Action primary onClick={() => go("call", undefined, current.id)}>
+                      Open call review
+                    </Action>
+                    <Go area="call" view="transcript" id={current.id}>
+                      Read transcript
+                    </Go>
+                  </div>
+                  <Section title="Why review this call?">
+                    <QueryState
+                      pending={sources.isPending}
+                      error={sources.error}
+                      retry={sources.refetch}
+                    >
+                      {moments[0] && (
+                        <div className="b2-selected-finding">
+                          <h3 data-behavior={moments[0].behavior_key}>
+                            <BehaviorIcon behavior={moments[0].behavior_key} />{" "}
+                            {behaviorLabels[moments[0].behavior_key]}
+                          </h3>
+                          {moments[0].evidence.rep[0] && (
+                            <blockquote>{moments[0].evidence.rep[0].text}</blockquote>
+                          )}
+                          <details>
+                            <summary>AI interpretation</summary>
+                            <p>{clean(moments[0].explanation)}</p>
+                          </details>
+                          <h3>Key moments</h3>
+                        </div>
+                      )}
+                      {moments.slice(0, 3).map((item) => (
+                        <div className="b2-moment" key={item.id}>
+                          <Go
+                            area="call"
+                            view={
+                              "canonical:" +
+                              item.run_id +
+                              ":" +
+                              (item.evidence.rep[0]?.turn_id ?? item.anchor)
+                            }
+                            id={item.call_id}
+                          >
+                            {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
+                            {behaviorLabels[item.behavior_key]} ·{" "}
+                            {item.observed ? "Done" : "Missed"}
+                          </Go>
+                        </div>
+                      ))}
+                      {!moments.length && (
+                        <p>
+                          {inProgress
+                            ? "Analysis is in progress"
+                            : profile(current.id)?.reviewState === "complete"
+                              ? "This behavior didn’t come up."
+                              : "No verified finding available yet."}
+                        </p>
+                      )}
+                    </QueryState>
+                  </Section>
+                </aside>
+              </ResponsivePreview>
             )}
           </div>
         )}
@@ -415,24 +498,52 @@ export function LiveCalls() {
         open={compare}
         onClose={() => setCompare(false)}
       >
-        <div className="b2-two-columns">
-          {compared.map((x) => (
-            <Section key={x.id} title={callTitle(x)}>
-              <p>
-                {x.repName} · {callOutcome(x)}
-              </p>
-              {profile(x.id)
-                ?.rows.filter((r) => r.behavior !== "premature")
-                .map((r) => (
-                  <p key={r.behavior}>
-                    {behaviorLabels[r.behavior]} · {counts(r.current)}
-                  </p>
-                ))}
-              <Go area="call" id={x.id}>
+        <div className="ph-compare">
+          <div>
+            <strong>Prospect</strong>
+            {compared.map((x) => (
+              <div key={x.id}>
+                <strong>{callName(x)}</strong>
+                <small>
+                  {x.repName} · #{x.id.replaceAll("-", "").slice(-6)}
+                </small>
+              </div>
+            ))}
+          </div>
+          <div>
+            <strong>Outcome</strong>
+            {compared.map((x) => (
+              <span key={x.id}>{callOutcome(x)}</span>
+            ))}
+          </div>
+          {core.map((k) => (
+            <div key={k}>
+              <strong>{behaviorLabels[k]}</strong>
+              {compared.map((x) => {
+                const value = profile(x.id)?.rows.find((r) => r.behavior === k)?.current;
+                return (
+                  <div key={x.id}>
+                    {value ? (
+                      <>
+                        <Rate value={value} />
+                        {value.eligible > 0 && <small>{counts(value)}</small>}
+                      </>
+                    ) : (
+                      "Unavailable"
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          <div>
+            <span />
+            {compared.map((x) => (
+              <Go key={x.id} area="call" id={x.id}>
                 Review call
               </Go>
-            </Section>
-          ))}
+            ))}
+          </div>
         </div>
       </Modal>
     </>
@@ -588,6 +699,12 @@ export function LiveCallReview() {
               </Section>
             ) : null}
             <CallDetail
+              onDuration={(seconds) =>
+                qc.setQueryData<Record<string, number>>(
+                  ["v2-playback-lengths", c.organizationId],
+                  (previous) => ({ ...previous, [call.id]: seconds }),
+                )
+              }
               presentation="workspace"
               workspaceSource={canonicalSource ? "canonical" : "source"}
               openShare={shareRequested && !!canonicalTurn}

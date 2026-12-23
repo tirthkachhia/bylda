@@ -23,10 +23,13 @@ export const comparable = (row: CanonicalExplorerRow) =>
   row.comparable && adequate(row.current) && adequate(row.previous);
 export const clean = (value: string) =>
   value
+    .replace(/\b(?:at|in|on|during|from)\s+\(?turns?\s*#?\d+(?:\s*[-–,]\s*\d+)*\)?\s*,?\s*/gi, " ")
     .replace(/\s*\(?\bturns?\s*#?\d+(?:\s*[-–,]\s*\d+)*\)?/gi, "")
     .replace(/\b(?:without hesitation|immediately)\b/gi, "")
     .replace(/\s+([.,])/g, "$1")
-    .trim();
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[a-z]/, (letter) => letter.toUpperCase());
 export const guidance = {
   discovery: {
     question: "Did the rep ask about the buyer’s needs before recommending something?",
