@@ -309,6 +309,9 @@
   .b2-figma .studio-manager-focus .ed-lead h3 .ed-missed-count {
     color: var(--accent);
   }
+  .b2-figma .studio-manager-focus .ed-lead h3 .ed-finding {
+    padding-inline-start: 6px;
+  }
   .b2-figma .studio-manager-focus .ed-lead p {
     margin: 9px 0;
     font-size: 13px;
