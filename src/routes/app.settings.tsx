@@ -18,6 +18,7 @@ import { getStripeEnvironment } from "@/lib/stripe";
 import { FigmaField, FigmaRow, Inactive } from "@/components/app/FigmaPrimitives";
 import { initials } from "@/lib/coaching/calls";
 import { FeatureSettings, AnalysisPreferences } from "@/components/app/coaching/FeatureSettings";
+import { AgentRoster } from "@/components/app/coaching/AgentRoster";
 import { AccountSecurity } from "@/components/app/AccountSecurity";
 import { WorkspaceToolsNav } from "@/components/app/WorkspaceToolsNav";
 import { ProfilePhoto } from "@/components/app/ProfilePhoto";
@@ -428,6 +429,12 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
       <p className="mt-2 text-xs text-by-text-secondary">
         Workspace access uses the roles supported by your account.
       </p>
+      {!rolesOnly && currentOrgId && user && (manage || mine?.role === "manager") && (
+        <div className="mt-4">
+          <AgentRoster key={currentOrgId} org={currentOrgId} userId={user.id} />
+          <h2 className="mt-6">Workspace access</h2>
+        </div>
+      )}
       {manage && !rolesOnly && (
         <form
           className="my-6 flex flex-wrap items-end gap-3"
@@ -519,7 +526,7 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
                         disabled={busy}
                         onClick={() => void change(m, null)}
                       >
-                        Remove
+                        Remove access
                       </button>
                     )}
                   </td>

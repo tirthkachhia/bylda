@@ -1712,11 +1712,20 @@ export const repsQuery = (orgId: string, includeArchived = false) =>
       if (isGuest()) return [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
-      let query = db.from("reps").select("*").eq("organization_id", orgId);
-      if (!includeArchived) query = query.eq("status", "active");
-      const { data, error } = await query.order("name");
-      if (error) throw error;
-      return (data ?? []) as Rep[];
+      // Load the entire authorized roster, including names beyond the API row cap.
+      const roster: Rep[] = [];
+      const pageSize = 500;
+      for (;;) {
+        let query = db.from("reps").select("*").eq("organization_id", orgId);
+        if (!includeArchived) query = query.eq("status", "active");
+        const { data, error } = await query
+          .order("name")
+          .order("id")
+          .range(roster.length, roster.length + pageSize - 1);
+        if (error) throw error;
+        roster.push(...(data ?? []));
+        if (!data || data.length < pageSize) return roster;
+      }
     },
   });
 
@@ -1740,15 +1749,50 @@ export const repByIdQuery = (orgId: string, repId: string | null) =>
   });
 
 export async function createRep(orgId: string, userId: string, name: string) {
+  const trimmed = name.trim();
+  if (!orgId || !userId) throw new Error("Sign in to your workspace to add a representative.");
+  if (!trimmed || trimmed.length > 120)
+    throw new Error("Enter a name between 1 and 120 characters.");
+  // The read policy checks the stored row, which is not visible during INSERT RETURNING.
+  // Generate the id here and let the roster refresh read it after the write commits.
+  const rep = { id: crypto.randomUUID(), name: trimmed };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const db = supabase as any;
-  const { data, error } = await db
+  const { error } = await (supabase as any)
     .from("reps")
-    .insert({ organization_id: orgId, created_by: userId, name: name.trim() })
-    .select()
-    .single();
-  if (error) throw error;
-  return data as Rep;
+    .insert({ ...rep, organization_id: orgId, created_by: userId });
+  if (error) {
+    if (error.code === "42501" || error.code === "PGRST301")
+      throw new Error("Sign in again and check that you have manager access to this workspace.");
+    if (error.code === "23514") throw new Error("Enter a name between 1 and 120 characters.");
+    if (error.code === "23505")
+      throw new Error("This profile already exists. Refresh the representative list.");
+    throw new Error(
+      "Couldn’t confirm the save. Check your connection and refresh the list before retrying.",
+    );
+  }
+  return rep;
+}
+
+/** Change roster visibility without deleting identity, team history, calls or reports. */
+export async function setAgentStatus(orgId: string, rep: Rep, next: Rep["status"]) {
+  if (!orgId || rep.organization_id !== orgId || !rep.id || !rep.updated_at || next === rep.status)
+    throw new Error("Refresh the representative list and try again.");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any)
+    .from("reps")
+    .update({ status: next })
+    .eq("organization_id", orgId)
+    .eq("id", rep.id)
+    .eq("status", rep.status)
+    .eq("updated_at", rep.updated_at)
+    .select("id,status")
+    .maybeSingle();
+  if (error && error.code !== "42501")
+    throw new Error("Couldn’t confirm the change. Refresh the list before trying again.");
+  if (error || data?.id !== rep.id || data.status !== next)
+    throw new Error(
+      "The profile changed or you no longer manage it. Refresh the list and try again.",
+    );
 }
 
 export async function assignRepPlaybook(repId: string, playbookId: string | null) {

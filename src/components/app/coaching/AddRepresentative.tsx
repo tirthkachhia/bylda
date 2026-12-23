@@ -1,89 +1,130 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createRep } from "@/lib/queries";
-import type { Rep } from "@/lib/coaching/types";
 
-/** A recording identity can exist before its owner is invited to sign in. */
+type CreatedRep = Awaited<ReturnType<typeof createRep>>;
+
+/** Profiles are for recordings. Login invitations are a separate, explicit action. */
 export function AddRepresentative({
   organizationId,
   userId,
   onCreated,
+  onCancel,
+  onSaved,
 }: {
   organizationId: string;
   userId: string;
-  onCreated?: (rep: Rep) => void;
+  onCreated?: (rep: CreatedRep) => void;
+  /** In a dialog, open directly on the name field and close the parent on cancel. */
+  onCancel?: () => void;
+  onSaved?: (rep: CreatedRep) => void;
 }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false),
-    [name, setName] = useState("");
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const [open, setOpen] = useState(!!onCancel);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
   const submitting = useRef(false);
-  async function save(event: React.FormEvent) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open && !busy) input.current?.focus();
+  }, [open, busy]);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || !name.trim()) return;
+    const another =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "another";
     submitting.current = true;
     setBusy(true);
     setError("");
+    setSaved("");
     try {
       const rep = await createRep(organizationId, userId, name.trim());
       await qc.invalidateQueries({ queryKey: ["reps", organizationId] });
       setName("");
-      setOpen(false);
-      onCreated?.(rep);
+      setSaved(`${rep.name} added. You can assign recordings now.`);
+      onSaved?.(rep);
+      if (!another) {
+        setOpen(false);
+        onCreated?.(rep);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Representative could not be added.");
+      setError(e instanceof Error ? e.message : "Check your connection and try again.");
     } finally {
       submitting.current = false;
       setBusy(false);
     }
   }
   return (
-    <section aria-label="Add representative" className="space-y-3">
+    <section aria-label="Add representative" className="b2-add-rep">
       {!open ? (
-        <button className="figma-button" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className="b2-button"
+          onClick={() => {
+            setOpen(true);
+            setSaved("");
+          }}
+        >
           Add representative
         </button>
       ) : (
-        <form onSubmit={(event) => void save(event)} className="space-y-3 rounded-xl border p-4">
-          <label className="figma-field">
+        <form onSubmit={(event) => void save(event)}>
+          <label className="b2-field">
             Representative name
             <input
-              autoFocus
+              ref={input}
               required
               maxLength={120}
+              placeholder="Full name"
+              autoComplete="off"
               value={name}
               disabled={busy}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError("");
+              }}
             />
           </label>
-          <p className="text-xs">
-            Create a profile to assign recordings, analysis and reports. Invite them to sign in
-            separately in Teams.
-          </p>
+          {!onCancel && (
+            <p>Add as many recording profiles as you need. No invitation will be sent.</p>
+          )}
           {error && (
-            <p role="alert" className="text-xs text-red-700">
+            <p role="alert" className="text-red-700">
               {error}
             </p>
           )}
-          <div className="flex gap-2">
-            <button className="figma-button" disabled={busy || !name.trim()}>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="b2-button b2-primary" disabled={busy || !name.trim()}>
               {busy ? "Adding…" : "Save representative"}
             </button>
             <button
+              type="submit"
+              value="another"
+              className="b2-button"
+              disabled={busy || !name.trim()}
+            >
+              Save and add another
+            </button>
+            <button
               type="button"
-              className="figma-button"
+              className="b2-button"
               disabled={busy}
               onClick={() => {
                 setOpen(false);
+                setName("");
                 setError("");
+                onCancel?.();
               }}
             >
-              Cancel
+              {saved && !name ? "Done" : "Cancel"}
             </button>
           </div>
         </form>
       )}
+      {saved && <p role="status">{saved}</p>}
     </section>
   );
 }

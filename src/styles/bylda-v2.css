@@ -4041,3 +4041,105 @@
     display: block;
   }
 }
+
+.b2-modal:has(> .b2-add-rep) {
+  width: min(510px, calc(100vw - 32px)) !important;
+}
+.b2-add-rep,
+.b2-add-rep form,
+.b2-team-roster {
+  display: grid;
+  gap: 12px;
+  font:
+    400 13px/19px Inter,
+    sans-serif;
+  min-width: 0;
+}
+.b2-add-rep > button,
+.b2-team-roster > input {
+  justify-self: start;
+}
+.b2-add-rep .b2-field {
+  margin: 0;
+}
+.b2-add-rep input {
+  width: 100%;
+  min-width: 0;
+}
+.b2-add-rep form p:not([role]),
+.b2-team-roster > p,
+.b2-team-roster li span {
+  font-size: 12px;
+  color: var(--b2-secondary, #58646f);
+}
+.b2-add-rep [role="status"] {
+  color: #126041;
+  overflow-wrap: anywhere;
+}
+.b2-team-roster {
+  padding: 16px;
+  border: 1px solid var(--b2-line, #d3d6d9);
+  border-radius: 8px;
+}
+.b2-team-roster ul {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.b2-team-roster li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--b2-line, #d3d6d9);
+}
+
+.b2-team-roster .b2-link {
+  color: var(--b2-blue, #0059b8);
+}
+.b2-team-roster input {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--b2-border, #c9cccf);
+  border-radius: 4px;
+  background: #fff;
+  padding: 7px 10px;
+}
+.b2-team-roster li > :first-child {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.b2-team-roster summary {
+  cursor: pointer;
+  color: var(--b2-secondary, #58646f);
+  padding-block: 6px;
+}
+.b2-button.agent-remove {
+  color: #a02e24;
+}
+.b2-button.agent-remove:hover:not(:disabled) {
+  background: #fff1ed;
+  border-color: #dca9a0;
+}
+.b2-modal.agent-confirm {
+  width: min(440px, calc(100vw - 32px)) !important;
+  overflow-wrap: anywhere;
+}
+.b2-modal.agent-confirm .agent-remove {
+  background: #a02e24;
+  border-color: #a02e24;
+  color: #fff;
+}
+.b2-modal.agent-confirm .agent-remove:hover:not(:disabled) {
+  background: #842119;
+}
+@media (max-width: 599px) {
+  .b2-team-roster li > span {
+    display: none;
+  }
+  .b2-modal.agent-confirm button {
+    min-height: 40px;
+  }
+}

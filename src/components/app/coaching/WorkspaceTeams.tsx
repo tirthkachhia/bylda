@@ -10,8 +10,8 @@ import {
 } from "@/lib/queries";
 import { teamsQuery, saveTeam, type Team } from "@/lib/coaching/workspace";
 import { ManagerAgents } from "./ManagerAgents";
-import { AddRepresentative } from "./AddRepresentative";
-export function WorkspaceTeams() {
+import { AgentRoster } from "./AgentRoster";
+export function WorkspaceTeams({ onRemoved }: { onRemoved?: (id: string) => void } = {}) {
   const { currentOrgId, user } = useAuth(),
     org = currentOrgId ?? "";
   const q = useQuery(teamsQuery(org)),
@@ -20,6 +20,7 @@ export function WorkspaceTeams() {
     members = useQuery(organizationMembersQuery(org)),
     permission = useQuery(coachingManagerPermissionQuery(org, user?.id ?? "")),
     qc = useQueryClient();
+  const active = new Map(reps.data?.map((rep) => [rep.id, rep]));
   const [editing, setEditing] = useState<Team | undefined>(),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
@@ -70,11 +71,20 @@ export function WorkspaceTeams() {
           </button>
         )}
       </div>
-      {permission.data && user && !q.isPending && !q.error && (
-        <>
-          <AddRepresentative key={`rep-${org}`} organizationId={org} userId={user.id} />
-          <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
-        </>
+      {permission.data && user && (
+        <AgentRoster
+          key={`roster-${org}`}
+          org={org}
+          userId={user.id}
+          onSaved={(rep) => {
+            if (form) setRepIds((ids) => [...ids, rep.id]);
+          }}
+          onRemoved={(id) => {
+            if (!editing?.rep_ids.includes(id))
+              setRepIds((ids) => ids.filter((current) => current !== id));
+            onRemoved?.(id);
+          }}
+        />
       )}
       {form && (
         <section className="rounded-xl border p-4 space-y-3">
@@ -144,6 +154,9 @@ export function WorkspaceTeams() {
           </button>
         </section>
       )}
+      {permission.data && user && !q.isPending && !q.error && (
+        <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
+      )}
       {error && (
         <p role="alert" className="text-red-700">
           {error}
@@ -162,24 +175,24 @@ export function WorkspaceTeams() {
             <p className="mt-2 text-xs">
               {members.data?.find((m) => m.user_id === team.manager_id)?.full_name ??
                 "Manager unassigned"}{" "}
-              · {team.rep_ids.length} reps ·{" "}
+              · {team.rep_ids.filter((id) => active.has(id)).length} active reps ·{" "}
               {books.data?.find((b) => b.id === team.playbook_id)?.name ??
                 "No reference methodology"}
             </p>
             <div className="my-3 flex flex-wrap gap-3">
-              {team.rep_ids.map((id) => (
-                <Link
-                  key={id}
-                  className="text-xs underline"
-                  to="/app/crm/calls"
-                  search={{ view: "people", repId: id }}
-                >
-                  {reps.data?.find((r) => r.id === id)?.name ?? "Archived rep"}
-                  {reps.data?.find((r) => r.id === id)?.user_id
-                    ? " · Login linked"
-                    : " · No login yet"}
-                </Link>
-              ))}
+              {team.rep_ids
+                .filter((id) => active.has(id))
+                .map((id) => (
+                  <Link
+                    key={id}
+                    className="text-xs underline"
+                    to="/app/crm/calls"
+                    search={{ view: "people", repId: id }}
+                  >
+                    {active.get(id)?.name}
+                    {active.get(id)?.user_id ? " · Login linked" : " · No login yet"}
+                  </Link>
+                ))}
             </div>
             {permission.data && (
               <button

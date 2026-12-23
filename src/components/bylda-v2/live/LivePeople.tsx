@@ -1,3 +1,4 @@
+import { AgentStatusButton } from "@/components/app/coaching/AgentRoster";
 import { TeamLandscape } from "./TeamLandscape";
 import { BehaviorTable } from "./LiveBehavioral";
 import { useState } from "react";
@@ -72,6 +73,14 @@ export function LivePeople() {
             <div className="b2-toolbar">
               <h1>{person.name}</h1>
               {c.manager && (
+                <AgentStatusButton
+                  key={person.id}
+                  org={c.organizationId}
+                  rep={person}
+                  onRemoved={() => go("people", undefined, undefined, { repId: undefined })}
+                />
+              )}
+              {c.manager && (
                 <button
                   className="b2-link"
                   onClick={() => go("people", undefined, undefined, { repId: undefined })}
@@ -89,13 +98,14 @@ export function LivePeople() {
       </QueryState>
       <Modal
         title="Add representative"
-        description="Create a representative to assign recordings."
+        description="Add as many recording profiles as you need. No invitation will be sent."
         open={adding && c.manager}
         onClose={() => setAdding(false)}
       >
         <AddRepresentative
           organizationId={c.organizationId}
           userId={c.userId}
+          onCancel={() => setAdding(false)}
           onCreated={(rep) => {
             setAdding(false);
             go("people", "dossier", rep.id, { repId: rep.id });
