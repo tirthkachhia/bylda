@@ -1,17 +1,14 @@
 import type { Evidence } from "./behavior-intelligence.ts";
 import { isBuyerRefusal, respectRefusal } from "./refusal.ts";
 import type { RepReport } from "./report-contract.ts";
-const behaviors = {
-  discovery: ["Asks about needs", "What would you most like to change about the current process?"],
-  clarification: ["Clarifies before answering", "Which part of that concerns you most?"],
-  listening: ["Checks understanding", "Let me check that I understood. Is that the main issue?"],
-  "next-step": ["Confirms next step", "If that works for you, who will do what, and when?"],
-};
+import { canonicalRules, type CanonicalKey } from "./canonical-behaviors.ts";
+import { reportGuidance } from "./report-guidance.ts";
 export type BriefFinding = {
   id: string;
   call_id: string;
   run_id: string;
-  behavior_key: keyof typeof behaviors;
+  behavior_key: CanonicalKey;
+  opportunity?: string;
   observed: boolean;
   anchor: number;
   evidence: { rep: Evidence[]; context: Evidence[]; buyer: Evidence[] };
@@ -29,6 +26,8 @@ const citation = (item: BriefFinding) => {
           String(Math.floor(turn.start_s % 60)).padStart(2, "0"),
     start_s: turn.start_s,
     canonical_source: { run_id: item.run_id, turn_id: turn.turn_id, event_id: item.id },
+    situation: item.opportunity?.trim(),
+    buyer_first: item.evidence.buyer[0]?.turn_id < turn.turn_id,
     rep_text: turn.text,
     customer_text: item.evidence.buyer[0]?.text ?? null,
     why_it_matters: null,
@@ -37,7 +36,7 @@ const citation = (item: BriefFinding) => {
 };
 // Derive the brief directly from reviewed IDs. No generated quotes or inferred outcomes.
 export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): RepReport | null {
-  const groups = (Object.keys(behaviors) as Array<keyof typeof behaviors>).map((key) => {
+  const groups = canonicalRules.map(({ key, label }) => {
     const chances = items.filter((i) => i.behavior_key === key && i.evidence.rep.length);
     const done = chances.filter((i) => i.observed);
     const missed = chances.filter((i) => !i.observed);
@@ -49,8 +48,12 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
       missed,
       calls,
       adequate: chances.length >= 15 && calls >= 3,
-      label: behaviors[key][0],
-      count: done.length + " of " + chances.length + " chances",
+      label,
+      count:
+        done.length +
+        " of " +
+        chances.length +
+        (chances.length === 1 ? " opportunity" : " opportunities"),
     };
   });
   const ranked = groups
@@ -64,51 +67,93 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
   const focus = ranked.find((g) => g.missed.length) ?? ranked[0];
   if (!focus) return null;
   const prior = groups.find((g) => g.key === lastFocus);
-  const win = ranked
-    .filter((g) => g.done.length)
-    .sort((a, b) => b.done.length / b.chances.length - a.done.length / a.chances.length)[0];
-  const clips = [...new Map(focus.missed.map((i) => [i.call_id, i])).values()].slice(0, 3);
-  const refusal = clips.some((i) =>
-    [...i.evidence.context, ...i.evidence.buyer].some(
+  const declined = (item: BriefFinding) =>
+    [...item.evidence.context, ...item.evidence.buyer].some(
       (t) => t.speaker === "customer" && isBuyerRefusal(t.text),
-    ),
-  );
+    );
+  // Prefer a successful example of the same skill for a side-by-side review.
+  const win = [focus, ...ranked.filter((g) => g !== focus).reverse()]
+    .map((group) => ({ group, example: group.done.find((i) => !declined(i)) }))
+    .find((w) => w.example);
+  const missesByCall = new Map(focus.missed.map((i) => [i.call_id, i]));
+  const refusalExample = focus.missed.find(declined);
+  if (refusalExample) missesByCall.delete(refusalExample.call_id);
+  const clips = [...(refusalExample ? [refusalExample] : []), ...missesByCall.values()].slice(0, 3);
+  const refusal = !!refusalExample || (!focus.missed.length && !win && focus.done.some(declined));
+  const guide = reportGuidance[focus.key];
+  const missedCalls = new Set(focus.missed.map((i) => i.call_id)).size;
+  const callSpan = (n: number) => (n === 1 ? "one call" : n + " calls");
+  const summary = focus.missed.length ? guide.priority : "Keep doing this · " + focus.label;
+  const drillFocus = refusal ? "Respect a clear refusal" : summary;
   return {
     headline:
-      focus.label + " — done in " + focus.count + (focus.adequate ? "." : " (small sample)."),
+      (refusal
+        ? "Respect a clear refusal. " + focus.label + " · "
+        : focus.missed.length
+          ? guide.priority + ". The rep did this in "
+          : guide.win + " in ") +
+      focus.count +
+      (focus.adequate ? "." : " (small sample)."),
     focus_key: focus.key,
+    measures: groups.map((g) => ({
+      key: g.key,
+      label: g.label,
+      observed: g.done.length,
+      eligible: g.chances.length,
+      calls: g.calls,
+      adequate: g.adequate,
+    })),
     recheck: prior
       ? "Previous focus · " +
         prior.label +
         " — " +
         (prior.chances.length ? prior.count + " this period." : "no recorded chances this period.")
       : undefined,
-    strength: win
+    strength: win?.example
       ? {
-          title: "Keep doing · " + win.label,
-          what_happened: "Done in " + win.count + ".",
-          cited: [citation(win.done[0])],
+          title: "What worked · " + win.group.label,
+          what_happened:
+            win.group === focus
+              ? guide.repeat
+              : reportGuidance[win.group.key].win + " in " + win.group.count + ".",
+          cited: [citation(win.example)],
         }
       : null,
     patterns: clips.length
       ? [
           {
-            title: "Review · " + focus.label,
+            title: "Where to focus · " + focus.label,
             what_happened:
-              "Missed in " +
+              guide.missed +
+              " in " +
               focus.missed.length +
               " of " +
               focus.chances.length +
-              " chances. Review these exchanges together.",
+              " eligible " +
+              (focus.chances.length === 1 ? "exchange" : "exchanges") +
+              " across " +
+              callSpan(missedCalls) +
+              ".",
+            why_it_matters: refusal
+              ? "The evidence includes a refusal. A clear no is a reason to stop the pitch."
+              : guide.why,
             cited: clips.map(citation),
             guideline: null,
-            say_instead: "",
+            say_instead: refusal
+              ? "When the buyer declines, thank them and close the conversation."
+              : guide.action,
           },
         ]
       : [],
     drill: {
-      focus: focus.label,
-      line_to_practice: refusal ? respectRefusal : behaviors[focus.key][1],
+      focus: drillFocus,
+      line_to_practice: refusal ? respectRefusal : guide.line,
+      review_question: refusal
+        ? "Where did the buyer decline, and how did the rep close the conversation?"
+        : guide.question,
+      check: refusal
+        ? "On the next 5 clear refusals, count how often the pitch stopped at the first no."
+        : guide.check,
       guideline_code: null,
     },
     since_last: null,

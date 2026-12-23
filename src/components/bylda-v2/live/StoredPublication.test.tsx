@@ -76,3 +76,51 @@ describe("stored publication presentations", () => {
     expect(render({ ...row, report: null })).toContain("stored publication format is unavailable");
   });
 });
+
+it("groups shared evidence, coaching notes and next steps without modifying the original", () => {
+  const saved = structuredClone(row);
+  const r = saved.report!;
+  r.patterns[0].title = "Flat reply while buyer was still engaged";
+  r.patterns.push({ ...r.patterns[0], title: "No firm next step" });
+  r.drill.focus = "Agree on a next step";
+  const before = structuredClone(saved);
+  const html = render(saved);
+  expect(html.match(/Exact retained words/g)).toHaveLength(1);
+  expect(html.match(/Open exchange/g)).toHaveLength(2);
+  expect(html).toContain("Pick one detail");
+  expect(html).toContain("next 5 proposed follow-ups");
+  expect(html).not.toContain("Skills across calls");
+  expect(saved).toEqual(before);
+});
+it("shows rates only for adequate samples and keeps the dialogue in turn order", () => {
+  const saved = structuredClone(row);
+  const r = saved.report!;
+  r.measures = [
+    { key: "discovery", label: "Discovery", eligible: 15, observed: 9, calls: 3, adequate: true },
+    {
+      key: "clarification",
+      label: "Clarification",
+      eligible: 2,
+      observed: 1,
+      calls: 1,
+      adequate: false,
+    },
+    { key: "listening", label: "Listening", eligible: 0, observed: 0, calls: 0, adequate: false },
+  ];
+  r.patterns[0].cited[0].buyer_first = true;
+  r.patterns[0].cited[0].situation = "A question about <price>";
+  r.patterns[0].why_it_matters = "The concern may remain open.";
+  r.drill.check = "Count the next five.";
+  r.drill.review_question = "What was the concern?";
+  for (const format of ["reader", "email", "print"]) {
+    const html = render(saved, format);
+    expect(html).toContain("60%");
+    expect(html).not.toContain("50%");
+    expect(html).toContain("No chances");
+    expect(html).toContain("A question about &lt;price&gt;");
+    expect(html.indexOf("Buyer words")).toBeLessThan(html.indexOf("Exact retained words"));
+    expect(html).toContain("The concern may remain open.");
+    expect(html).toContain("Count the next five.");
+    expect(html).toContain("What was the concern?");
+  }
+});

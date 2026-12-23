@@ -8,6 +8,7 @@ import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Notice, Section } from "../primitives";
 import { QueryState } from "./QueryState";
 import { ReportArchiveRow } from "../ReportArchiveRow";
+import { guideFor } from "../../../../supabase/functions/_shared/coaching/report-guidance";
 import { StoredPublication } from "./StoredPublication";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -225,21 +226,36 @@ export function LiveTeamReportReader() {
                 behavior rates are unavailable.
               </Notice>
             )}
-            {q.data.behaviorSnapshot.map((x) => (
-              <section key={x.behavior}>
-                <h2>
-                  {x.label} · definition v{x.definitionVersion}
-                </h2>
-                <p>
-                  {x.measurement.observed}/{x.measurement.eligible} eligible selected events across{" "}
-                  {x.measurement.calls} calls.{" "}
-                  {x.measurement.rateAvailable
-                    ? "The configured evidence minimum is met."
-                    : "A comparable rate is unavailable."}
-                </p>
-                <p>{x.measurement.limitation}</p>
-              </section>
-            ))}
+            <h2>Team coaching agenda</h2>
+            <p>
+              Review the examples below with each rep. Choose one skill to rehearse, then listen for
+              it in the next five relevant exchanges.
+            </p>
+            {q.data.behaviorSnapshot.map((x) => {
+              const guide = guideFor(x.behavior);
+              const missed = x.measurement.eligible - x.measurement.observed;
+              return (
+                <section key={x.behavior}>
+                  <h2>
+                    {x.label} · definition v{x.definitionVersion}
+                  </h2>
+                  <p>
+                    {x.measurement.observed}/{x.measurement.eligible} eligible selected events
+                    across {x.measurement.calls} calls.{" "}
+                    {x.measurement.rateAvailable
+                      ? "The configured evidence minimum is met."
+                      : "A comparable rate is unavailable."}
+                  </p>
+                  {guide && x.measurement.eligible > 0 && (
+                    <p>
+                      <strong>{missed > 0 ? "Discuss together" : "What to repeat"}</strong>{" "}
+                      {missed > 0 ? guide.question : guide.action}
+                    </p>
+                  )}
+                  <p>{x.measurement.limitation}</p>
+                </section>
+              );
+            })}
             {q.data.reports.map((r) => (
               <section key={r.id}>
                 <h2>
