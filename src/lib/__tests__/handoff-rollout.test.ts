@@ -29,7 +29,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@/lib/invokeEdge", () => ({ invokeEdge: vi.fn() }));
 import { askHistoryQuery } from "../coaching/ask-workspace";
-import { loadCoachingInvitations } from "../coaching/invitations";
+import { loadCoachingInvitations, pendingInvitationsQuery } from "../coaching/invitations";
 beforeEach(() => {
   mocks.responses = [];
   mocks.fields = [];
@@ -37,6 +37,26 @@ beforeEach(() => {
   mocks.rpc.mockReset();
 });
 describe("additive migration rollout compatibility", () => {
+  it("matches workspace names by invitation ID and does not substitute names for unavailable invitations", async () => {
+    const rows = [{ id: "one", role: "manager" }, { id: "two", role: "member" }, { id: "expired" }];
+    mocks.responses.push({ data: rows, error: null });
+    mocks.rpc.mockReturnValue({
+      abortSignal: async () => ({
+        data: [
+          { invitation_id: "two", workspace_name: "Elm" },
+          { invitation_id: "one", workspace_name: "Oak" },
+        ],
+        error: null,
+      }),
+    });
+    const query = pendingInvitationsQuery("user");
+    await expect(query.queryFn!({} as never)).resolves.toEqual([
+      { ...rows[0], workspaceName: "Oak" },
+      { ...rows[1], workspaceName: "Elm" },
+      { ...rows[2], workspaceName: undefined },
+    ]);
+    expect(mocks.rpc).toHaveBeenCalledWith("pending_coaching_invitation_names");
+  });
   it("preserves the same scoped legacy Ask history when only the new columns are absent", async () => {
     const row = {
       id: "old",

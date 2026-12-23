@@ -76,6 +76,48 @@ it("blocks keyboard submissions until history restores, then preserves the quest
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Provider unavailable");
   expect(host.querySelector("input")?.maxLength).toBe(2000);
 });
+it("removes only interrupted attempts and keeps intentionally repeated questions paired", async () => {
+  const answer = (id: string) => ({
+    id,
+    role: "assistant",
+    content: "Answer " + id,
+    evidenceIds: [],
+    scope: "calls",
+  });
+  const ask = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Interrupted"))
+    .mockRejectedValueOnce(new Error("Interrupted again"))
+    .mockResolvedValueOnce(answer("first"))
+    .mockResolvedValueOnce(answer("second"));
+  await render({
+    mode: "live",
+    ask,
+    restoreConversation: async () => [],
+  } as unknown as FrontendService);
+  const prompt = "  What happened?  ";
+  fill(prompt);
+  for (let i = 0; i < 2; i++) {
+    await submit();
+    expect(host.querySelector("input")?.value).toBe(prompt);
+    expect(host.querySelector(".ed-answer")).toBeNull();
+  }
+  await submit();
+  expect(ask.mock.calls[2][0]).toHaveLength(1);
+  expect(host.querySelector('[aria-label="Question history"]')).toBeNull();
+  expect(host.textContent).toContain("Answer first");
+  fill(prompt);
+  await submit();
+  expect(host.textContent).toContain("Answer second");
+  const history = host.querySelector<HTMLSelectElement>('[aria-label="Question history"]')!;
+  expect(history.options).toHaveLength(2);
+  act(() => {
+    history.value = "0";
+    history.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(host.textContent).toContain("Answer first");
+  expect(host.textContent).not.toContain("Answer second");
+});
 it("sends only one request for repeated submissions while a response is pending", async () => {
   let finish!: (message: AskMessage) => void;
   const ask = vi.fn(

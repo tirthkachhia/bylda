@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   refetch: vi.fn(),
   reportCalls: 1,
   hasSchedule: false,
+  jobActive: false,
+  runId: "canonical-run",
 }));
 vi.mock("@/components/app/coaching/DeliveryChannels", () => ({ DeliveryChannels: () => null }));
 const call: CoachingCall = {
@@ -144,7 +146,9 @@ vi.mock("@tanstack/react-query", async () => {
         {
           callId: call.id,
           reviewState: call.coaching_stage === "analyzing" ? "processing" : "partial",
-          status: "completed",
+          status: state.jobActive ? "processing" : "completed",
+          jobActive: state.jobActive,
+          runId: state.runId,
           rows:
             call.coaching_stage === "analyzing"
               ? []
@@ -278,7 +282,7 @@ vi.mock("@tanstack/react-query", async () => {
                                     ],
                                     buyer: [],
                                   },
-                                  run_id: "canonical-run",
+                                  run_id: state.runId,
                                   anchor: 7,
                                   call_id: call.id,
                                   opportunity: "The buyer asked for more detail.",
@@ -323,6 +327,8 @@ beforeEach(() => {
   call.coaching_stage = "analyzed";
   state.scopes = [];
   state.hasSchedule = false;
+  state.jobActive = false;
+  state.runId = "canonical-run";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -368,6 +374,35 @@ function render(
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it.each([true, false])(
+    "separates a live job from retained findings for manager=%s",
+    (manager) => {
+      state.jobActive = true;
+      render("calls", manager);
+      expect(host.querySelector('[data-label="Review"]')?.textContent).toContain("Processing");
+      expect(host.querySelector("aside")?.textContent).toContain("previous review");
+      render("call", manager, undefined, call.id);
+      expect(host.textContent).toContain("New analysis is in progress");
+      expect(host.textContent).toContain("Retained evidence");
+      expect(host.textContent).toContain("Here is the offer.");
+      expect(host.textContent).not.toContain("Re-analyze");
+      expect(host.textContent).not.toContain("Check behaviors again");
+      state.jobActive = false;
+      state.runId = "next-run";
+      call.coaching_stage = "analysis_failed";
+      render("call", manager, undefined, call.id);
+      expect(host.textContent).not.toContain("New analysis is in progress");
+      expect(host.textContent).not.toContain("Latest processing did not complete");
+      expect(host.textContent?.includes("Re-analyze")).toBe(manager);
+      expect(state.scopes).toContainEqual([
+        "canonical-observations",
+        "org",
+        expect.objectContaining({ callIds: [call.id], revision: "next-run" }),
+      ]);
+      act(() => host.querySelector<HTMLButtonElement>(".b2-speech button")!.click());
+      expect(state.go).toHaveBeenCalledWith("call", "canonical:next-run:7", call.id);
+    },
+  );
   it.each([true, false])("distinguishes empty and saved schedules for manager=%s", (manager) => {
     render("reports", manager, "schedule");
     const dialog = document.querySelector('[role="dialog"]')!;

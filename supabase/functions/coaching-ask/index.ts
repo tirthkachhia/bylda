@@ -149,6 +149,22 @@ Deno.serve(async (req: Request) => {
     return error ? json({ error: "Conversation history could not be saved" }, 503) : json(answer);
   };
   if (askActionKind(body.question)) {
+    // A matching name on a later page must also count towards ambiguity.
+    const loadRepresentatives = async () => {
+      const rows: { id: string; name: string }[] = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await client
+          .from("reps")
+          .select("id,name")
+          .eq("organization_id", body.organization_id)
+          .eq("status", "active")
+          .order("id")
+          .range(offset, offset + 499);
+        if (error) return { data: null, error };
+        rows.push(...data);
+        if (data.length < 500) return { data: rows, error: null };
+      }
+    };
     const [
       { data: definitions, error: definitionError },
       { data: representatives, error: representativeError },
@@ -159,7 +175,7 @@ Deno.serve(async (req: Request) => {
         .eq("organization_id", body.organization_id)
         .order("version", { ascending: false })
         .limit(100),
-      client.from("reps").select("id,name").eq("organization_id", body.organization_id).limit(500),
+      loadRepresentatives(),
     ]);
     if (definitionError || representativeError)
       return json({ error: "Action scope could not be checked" }, 503);

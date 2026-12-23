@@ -127,6 +127,10 @@ beforeAll(async () => {
     alter table reps add column name text default 'Fixture rep';
     create function coaching_search_calls(p_org uuid,p_query text) returns setof calls language sql stable as $$select * from calls where organization_id=p_org and metadata->>'recording_name'=p_query$$;`);
   await db.exec(readFileSync("supabase/migrations/20261205000001_canonical_explorer.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261215000002_verified_call_state.sql", "utf8"));
+  await db.exec(
+    readFileSync("supabase/migrations/20261223000004_canonical_job_activity.sql", "utf8"),
+  );
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -183,6 +187,41 @@ it("publishes atomically and shows a valid small-sample frequency while withhold
   });
   await system();
   expect((await claim()).state).toBe("completed");
+});
+it("reports job activity separately from retained evidence and releases the retry gate on expiry", async () => {
+  await system();
+  await db.exec("begin");
+  try {
+    const profile = async () =>
+      (
+        await db.query<any>("select coaching_canonical_call_profiles($1,array[$2::uuid]) value", [
+          org,
+          call,
+        ])
+      ).rows[0].value[0];
+    await asUser(agent);
+    const before = await profile();
+    expect(before).toMatchObject({ jobActive: false, reviewState: "complete" });
+    await claim(1, true);
+    for (const user of [owner, agent]) {
+      await asUser(user);
+      expect(await profile()).toMatchObject({
+        jobActive: true,
+        status: "processing",
+        reviewState: "complete",
+        runId: before.runId,
+      });
+    }
+    await system();
+    await db.query(
+      "update coaching_canonical_jobs set lease_expires_at = now()-interval '1 second' where call_id=$1",
+      [call],
+    );
+    await asUser(owner);
+    expect(await profile()).toMatchObject({ jobActive: false, runId: before.runId });
+  } finally {
+    await db.exec("rollback");
+  }
 });
 it("resumes retained chunks and prevents simultaneous workers from publishing duplicate evidence", async () => {
   const first = await claim(2, true);

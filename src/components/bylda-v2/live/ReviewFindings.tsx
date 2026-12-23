@@ -11,6 +11,7 @@ import {
   reviewCanonicalObservation,
   queueCanonicalAnalysis,
   canonicalProfilesQuery,
+  canonicalJobActive,
   type CanonicalObservation,
 } from "@/lib/bylda-v2/canonical";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
@@ -23,12 +24,13 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
     c = service.context!,
     qc = useQueryClient();
   const profile = useQuery(canonicalProfilesQuery(c.organizationId, [call.id]));
-  const q = useInfiniteQuery({
-    ...canonicalObservationsQuery(c.organizationId, { callIds: [call.id] }),
-    refetchInterval: ["processing", "queued"].includes(profile.data?.[0]?.status ?? "")
-      ? 5000
-      : false,
-  });
+  const active = canonicalJobActive(profile.data?.[0]);
+  const q = useInfiniteQuery(
+    canonicalObservationsQuery(c.organizationId, {
+      callIds: [call.id],
+      revision: profile.data?.[0]?.runId,
+    }),
+  );
   const key = core.find((k) => k === location.behavior);
   const list = prioritize(q.data?.pages.flatMap((p) => p.items) ?? [], key);
   const primary =
@@ -72,10 +74,10 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
         void profile.refetch();
       }}
     >
-      {!ordered.length && (
+      {!ordered.length && !active && !profile.isPending && (
         <Notice>
           No verified finding is available for this call.{" "}
-          {c.manager && call.transcript && (
+          {c.manager && !profile.isFetching && call.transcript && (
             <Action onClick={() => void retry()}>Check behaviors again</Action>
           )}
           {message}

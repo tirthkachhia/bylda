@@ -12,6 +12,7 @@ import { core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
   canonicalProfilesQuery,
+  canonicalJobActive,
   canonicalRunQuery,
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
@@ -148,10 +149,12 @@ export function LiveCalls() {
   const sources = useInfiniteQuery(
     canonicalObservationsQuery(c.organizationId, {
       callIds: current ? [current.id] : [],
+      revision: current ? profile(current.id)?.runId : null,
       behavior,
     }),
   );
-  const inProgress = current && profile(current.id)?.reviewState === "processing";
+  const active = current && canonicalJobActive(profile(current.id));
+  const inProgress = active || (current && profile(current.id)?.reviewState === "processing");
   const moments = prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
   const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
   useEffect(() => {
@@ -324,17 +327,19 @@ export function LiveCalls() {
                       const lead =
                         samples?.find((r) => r.current.observed < r.current.eligible) ??
                         samples?.[0];
-                      const state = lead
-                        ? lead.current.observed < lead.current.eligible
-                          ? "Missed"
-                          : "Done"
-                        : reviewState === "complete"
-                          ? "No chance"
-                          : reviewState === "failed"
-                            ? "Failed"
-                            : reviewState === "processing"
-                              ? "Processing"
-                              : "Not enough evidence";
+                      const state = canonicalJobActive(profile(x.id))
+                        ? "Processing"
+                        : lead
+                          ? lead.current.observed < lead.current.eligible
+                            ? "Missed"
+                            : "Done"
+                          : reviewState === "complete"
+                            ? "No chance"
+                            : reviewState === "failed"
+                              ? "Failed"
+                              : reviewState === "processing"
+                                ? "Processing"
+                                : "Not enough evidence";
                       return (
                         <tr
                           key={x.id}
@@ -445,6 +450,11 @@ export function LiveCalls() {
                     </Go>
                   </div>
                   <Section title="Why review this call?">
+                    {active && moments.length > 0 && (
+                      <Notice>
+                        New analysis is in progress. These findings are from the previous review.
+                      </Notice>
+                    )}
                     <QueryState
                       pending={sources.isPending}
                       error={sources.error}
@@ -647,14 +657,17 @@ export function LiveCallReview() {
       : "summary";
   const setTab = (next: DetailTab) =>
     go("call", next === "summary" ? undefined : next, location.id);
-  const currentProfile = useQuery(
-    canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
-  );
+  const currentProfile = useQuery({
+    ...canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
+    refetchOnMount: "always",
+  });
+  const active = canonicalJobActive(currentProfile.data?.[0]);
   const reviewState = currentProfile.data?.[0]?.reviewState;
   const hasReview = reviewState === "complete" || reviewState === "partial";
   // A separate summary job may have failed. Its status does not describe this review.
   const call =
-    q.data && (hasReview || currentProfile.isPending || sourceView?.startsWith("canonical:"))
+    q.data &&
+    (active || hasReview || currentProfile.isPending || sourceView?.startsWith("canonical:"))
       ? { ...q.data, coaching_stage: null, coaching_error: null }
       : q.data;
   const source = /^source:([^:]+):(\d+)$/.exec(sourceView ?? "");
@@ -716,6 +729,14 @@ export function LiveCallReview() {
                 </QueryState>
               </Section>
             ) : null}
+            {active && (
+              <Notice>
+                New analysis is in progress.{" "}
+                {hasReview
+                  ? "Retained evidence stays visible from the previous review until the new result is ready."
+                  : "Findings will appear when the review finishes."}
+              </Notice>
+            )}
             <CallDetail
               onDuration={(seconds) =>
                 qc.setQueryData<Record<string, number>>(
@@ -754,9 +775,16 @@ export function LiveCallReview() {
               }
               canAssign={c.manager}
               onReanalyze={
-                c.manager
+                c.manager &&
+                !active &&
+                !currentProfile.isFetching &&
+                !currentProfile.isPending &&
+                !currentProfile.isError
                   ? async (id) => {
                       await rescoreCall(id);
+                      await qc.invalidateQueries({
+                        queryKey: ["canonical-call-profiles", c.organizationId],
+                      });
                       await qc.invalidateQueries({ queryKey: ["coaching-call", c.organizationId] });
                     }
                   : undefined

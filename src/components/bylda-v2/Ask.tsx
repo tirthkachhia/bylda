@@ -182,7 +182,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       if (!controller.signal.aborted) setMessages((v) => [...v, response]);
     } catch (e) {
       if (!controller.signal.aborted) {
-        setDraft(message.content);
+        setMessages((current) => current.filter((entry) => entry.id !== message.id));
+        setDraft(prompt);
         setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
       }
     } finally {

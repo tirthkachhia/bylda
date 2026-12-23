@@ -17,6 +17,30 @@ const representatives = [
   { id: "priya", name: "Priya Shah" },
 ];
 describe("explicit reviewed Ask action proposals", () => {
+  it("withholds a review for a shared name, including case and whitespace variants", () => {
+    const roster = [...representatives, { id: "another", name: " JORDAN   RICHARDS " }];
+    for (const target of ["Jordan Richards", "Priya Shah and Jordan Richards"]) {
+      expect(
+        proposedAskAction(`Assign a clarification objective to ${target}`, definitions, roster),
+      ).toBeNull();
+    }
+    expect(
+      proposedAskAction("Assign a clarification objective to Priya Shah", definitions, roster)
+        ?.input.participantIds,
+    ).toEqual(["priya"]);
+  });
+  it("selects precise names and supports an explicit list without matching partial names", () => {
+    const roster = [...representatives, { id: "short", name: "Jordan" }];
+    const participants = (names: string) =>
+      proposedAskAction(`Assign a clarification objective to ${names}`, definitions, roster)?.input
+        .participantIds;
+    expect(participants("Jordan Richards")).toEqual(["jordan"]);
+    expect(participants("Jordan Richards and Priya Shah")).toEqual(["jordan", "priya"]);
+    expect(participants("Jordan Richards or Priya Shah")).toBeUndefined();
+    expect(participants("Jordan Richards and someone else")).toBeUndefined();
+    expect(participants("An unknown name and Priya Shah")).toBeUndefined();
+    expect(participants("Priya Shahani")).toBeUndefined();
+  });
   it("prepares only a bounded review payload from approved definitions and exact authorized names", () => {
     expect(
       proposedAskAction(

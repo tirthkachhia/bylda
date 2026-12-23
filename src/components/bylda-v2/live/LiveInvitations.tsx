@@ -34,11 +34,16 @@ export function LiveInvitations() {
         ) : (
           q.data.map((i) => (
             <article key={i.id}>
+              {i.workspaceName && <h3 className="break-words">{i.workspaceName}</h3>}
               <p>
                 Invitation for role {i.role} · expires {i.expires_at}
               </p>
               {Date.parse(i.expires_at) <= Date.now() ? (
                 <Notice>This invitation expired. Ask the inviter to reissue it.</Notice>
+              ) : !i.workspaceName ? (
+                <Notice>
+                  Workspace unavailable. Verify your invited email or ask for a new invitation.
+                </Notice>
               ) : (
                 <Action disabled={busy} onClick={() => void accept(i.id)}>
                   Accept and open inviting workspace
