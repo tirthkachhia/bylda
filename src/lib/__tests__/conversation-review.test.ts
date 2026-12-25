@@ -210,7 +210,11 @@ it("distinguishes a vague follow-up, an invitation to decide, and a buyer who ne
 });
 it("removes a prohibited question before selection and rejects an out-of-range choice", async () => {
   const m = moments.get("presentation")!;
-  const options = { audit: { ...audit, rep_id: m.rep.turn_id }, draft, verdict };
+  const options = {
+    audit: { ...audit, rep_id: m.rep.turn_id, choice: "1.features" },
+    draft,
+    verdict: { ...verdict, supported: true },
+  };
   const context = {
     ...sales.context,
     playbook: "Presentation: Check fit. Avoid asking which part is useful.",
@@ -350,4 +354,210 @@ it("does not flag a long introduction when the rep already checked for permissio
     conversationMoments(sourceTurns(null, prefix + "Rep: " + detail), []).get("opening");
   expect(candidate("")?.rule).toBe("longIntro");
   expect(candidate("Rep: Is now a good time?\nBuyer: Yes.\n")?.rule).toBe("permission");
+});
+
+const selling = sourceTurns(
+  null,
+  [
+    "Rep: Hello there.",
+    "Buyer: Hello.",
+    "Rep: We provide payroll software for small companies and would like to show you our platform in a demo.",
+    "Buyer: We already have a provider and don't want to change vendors.",
+    "Rep: Okay.",
+    "Rep: Let's get a meeting on the calendar to go over the package.",
+    "Buyer: I have a concern about the price. It sounds too expensive for us.",
+    "Rep: The price is fair for what is included, especially the reporting tools.",
+    "Buyer: I see.",
+  ].join("\n"),
+);
+const sellingMoments = conversationMoments(selling, []);
+const resistance = sellingMoments.get("objections")!;
+const possible = resistance.options!;
+const findChoice = (rule: string) =>
+  String(1 + possible.findIndex((o) => o.rules.includes(rule))) + "." + rule;
+const runReview = async (
+  m: Moment,
+  choice: string,
+  check: Record<string, boolean> = { ...verdict, supported: true },
+) => {
+  const responses = [{ choice }, draft, check];
+  const ask = vi.fn(
+    async (o: PALCallOptions) => ({ model: o.model, toolResult: responses.shift() }) as PALResult,
+  );
+  let phase = "";
+  const result = await reviewMoment(m, sales, ask, "writer", "reviewer", (v) => {
+    phase = v;
+  });
+  return { result, phase, requests: ask.mock.calls.map(([r]) => JSON.parse(r.userPrompt!)) };
+};
+it("distinguishes a brief acknowledgment from the substantive answer", async () => {
+  const option = possible.find((o) => o.rules.includes("meetingPush"))!;
+  expect(option.buyer?.turn_id).toBe(3);
+  expect(option.between.map((t) => t.turn_id)).toEqual([4]);
+  expect(option.rep.turn_id).toBe(5);
+  expect(option.following[0].turn_id).toBe(6);
+  const { result, requests } = await runReview(resistance, findChoice("meetingPush"));
+  expect(result).toMatchObject({ rep: 5, buyer: 3, strength: false });
+  expect(requests[0].workspace).toBeUndefined();
+  expect(requests[1].evidence).toBeUndefined();
+  expect(requests[2].evidence.rep.turn_id).toBe(5);
+  expect(requests[2].evidence.following[0].turn_id).toBe(6);
+  expect(requests[2].evidence.buyer.turn_id).toBe(3);
+});
+it("prevents combining a cost response with a different buyer concern", async () => {
+  const cost = findChoice("priceConcern");
+  expect(cost).not.toBe("0.priceConcern");
+  const { result } = await runReview(resistance, cost);
+  expect(result).toMatchObject({ buyer: 6, rep: 7, strength: false });
+  const forged = findChoice("meetingPush").split(".")[0] + ".priceConcern";
+  for (const choice of [
+    forged,
+    "2.unknown",
+    "none",
+    "-1",
+    "1.__proto__",
+    "1.priceConcern,2.incumbent",
+  ]) {
+    const bad = await runReview(resistance, choice);
+    expect(bad.result).toBeNull();
+    expect(bad.requests).toHaveLength(1);
+  }
+});
+it("rejects plausible wording when the independent evidence check disagrees or is missing", async () => {
+  for (const check of [verdict, { ...verdict, supported: false }]) {
+    const r = await runReview(resistance, findChoice("meetingPush"), check);
+    expect(r.result).toBeNull();
+    expect(r.phase).toBe("verification");
+  }
+});
+it("does not propose a pitch after an opt-out, across a dispute, or over a substantive reply", () => {
+  const changed = (text: string) =>
+    conversationMoments(
+      selling.map((t) => (t.turn_id === 4 ? { ...t, text } : t)),
+      [],
+    );
+  expect(
+    changed("What would you want to keep about that process?")
+      .get("objections")
+      ?.options?.some((o) => o.rep.turn_id === 5),
+  ).toBeFalsy();
+  expect(
+    conversationMoments(
+      [...selling, { ...selling[1], turn_id: 9, text: "Please stop calling me." }],
+      [],
+    ).size,
+  ).toBe(0);
+  const row = {
+    ...grade(4, "listening", true, "open"),
+    evidence: { rep: [selling[4]], buyer: [selling[3]] },
+  };
+  for (const m of conversationMoments(selling, [row]).values()) {
+    for (const opt of m.options ?? [])
+      expect(
+        [...opt.between, ...opt.lead, ...opt.following, opt.buyer, opt.rep].some(
+          (t) => t?.turn_id === 4,
+        ),
+      ).toBe(false);
+  }
+});
+it("admits at most four distinct options within the context budget and reserves each rep turn for one stage", () => {
+  const long = sourceTurns(
+    null,
+    Array(25)
+      .fill(
+        "Buyer: That is too expensive for our team.\nRep: We provide premium software tools and I suggest we schedule a demo.",
+      )
+      .join("\n"),
+  );
+  const seen = new Set<number>();
+  for (const m of conversationMoments(long, []).values()) {
+    if (m.options) {
+      expect(m.options.length).toBeLessThanOrEqual(4);
+      expect(JSON.stringify(m.options).length).toBeLessThan(7510);
+    }
+    for (const o of m.options ?? [m]) {
+      expect(seen.has(o.rep.turn_id)).toBe(false);
+      seen.add(o.rep.turn_id);
+    }
+  }
+});
+it("reads a cached secondary selection only when its rule and both turns still match", async () => {
+  const item = (await runReview(resistance, findChoice("priceConcern"))).result!;
+  const row: StageCache = {
+    version: 2,
+    revision: momentRevision(resistance),
+    started_at: new Date().toISOString(),
+    result: { state: "available", correction: item },
+  };
+  const read = () =>
+    renderStages(sellingMoments, [row], 2, true).find((t) => t.id === "objections");
+  expect(read()?.correction).toMatchObject({ rep: 7, buyer: 6 });
+  row.result!.correction = { ...item, buyer: 3 };
+  expect(read()?.reason).toBe("changed");
+  row.result!.correction = { ...item, mistake: "Unrelated assessment" };
+  expect(read()?.reason).toBe("changed");
+  expect(momentRevision({ ...resistance, options: possible.slice(1) })).not.toBe(row.revision);
+});
+
+it("distinguishes neutral setup follow-up from an actual objection and respects discovery credit", async () => {
+  const s = sourceTurns(
+    null,
+    "Buyer: We already use payroll software.\nRep: We handle the whole process and I can arrange a demo for you.",
+  );
+  const graded = {
+    ...grade(4, "clarification", false),
+    anchor: 0,
+    evidence: { rep: [s[1]], buyer: [s[0]] },
+  };
+  const m = conversationMoments(s, [graded]).get("objections")!;
+  const { result, requests } = await runReview(m, "1.setupFollowup");
+  expect(result?.cue).toBe("The buyer described a system or provider they use today.");
+  expect(requests[2].scope).toContain("No objection is claimed");
+  const credited = conversationMoments(s, [
+    graded,
+    { ...graded, behavior_key: "discovery", observed: true },
+  ]);
+  expect(credited.get("objections")?.options?.flatMap((o) => o.rules)).not.toContain(
+    "setupFollowup",
+  );
+});
+it("keeps a proposed sales meeting distinct from an actual booking", async () => {
+  const m = conversationMoments(
+    sourceTurns(
+      null,
+      "Rep: Is now a good time?\nBuyer: Sure.\nRep: We provide payroll software for small companies and would like to show you our platform in a demo.",
+    ),
+    [],
+  ).get("presentation")!;
+  const index = m.options!.findIndex((o) => o.rules.includes("meetingFit"));
+  const { result, requests } = await runReview(m, index + 1 + ".meetingFit");
+  expect(result?.mistake).toContain("without first checking whether the topic was useful");
+  expect(requests[0].options[index].choices).toContain(index + 1 + ".meetingFit");
+  expect(result?.buyer).toBeNull();
+  expect(result?.line).toContain("managed payroll");
+});
+
+it.each(["Okay?", "Yeah.", "Uh-huh.", "Sure!"])(
+  "does not turn a brief %s into a buyer objection even with a linked grade",
+  (text) => {
+    const s = sourceTurns(
+      null,
+      "Buyer: " + text + "\nRep: I can arrange a quick demo for you tomorrow.",
+    );
+    const row = {
+      ...grade(4, "clarification", false),
+      anchor: 0,
+      evidence: { rep: [s[1]], buyer: [s[0]] },
+    };
+    expect(conversationMoments(s, [row]).has("objections")).toBe(false);
+  },
+);
+it("blocks a mere acknowledgment as a substantive rep answer", () => {
+  const s = sourceTurns(null, "Buyer: We already have a system in place.\nRep: Yeah, okay, right.");
+  const row = {
+    ...grade(4, "clarification", false),
+    anchor: 0,
+    evidence: { rep: [s[1]], buyer: [s[0]] },
+  };
+  expect(conversationMoments(s, [row]).has("objections")).toBe(false);
 });
