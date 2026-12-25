@@ -3,6 +3,8 @@ import { readablePublication } from "@/lib/coaching/report-views";
 import type { RepReport, RepReportRow, ReportCitation } from "@/lib/coaching/types";
 import { reportCitationSeconds } from "@/lib/coaching/behavior";
 import { callsSearchFromSource } from "@/lib/coaching/calls-search";
+import { Rate } from "../insights";
+import "./live-charts.css";
 
 import {
   guideFor,
@@ -199,10 +201,8 @@ export function StoredPublication({
                   <th scope="row">{m.label}</th>
                   <td>{m.eligible ? m.observed + " of " + m.eligible : "No chances"}</td>
                   <td>{m.calls}</td>
-                  <td>
-                    {m.adequate && m.eligible >= 15 && m.calls >= 3
-                      ? Math.round((100 * m.observed) / m.eligible) + "%"
-                      : "—"}
+                  <td data-behavior={m.key}>
+                    {m.adequate && m.eligible >= 15 && m.calls >= 3 ? <Rate value={m} /> : "—"}
                   </td>
                 </tr>
               ))}

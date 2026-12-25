@@ -152,7 +152,7 @@ vi.mock("@tanstack/react-query", async () => {
           rows:
             call.coaching_stage === "analyzing"
               ? []
-              : [{ behavior: "clarification", current: measurement }],
+              : [{ behavior: "clarification", current: { ...measurement, rateAvailable: true } }],
         },
       ];
     if (key === "canonical-explorer")
@@ -613,8 +613,39 @@ describe("PR #11 layout with the live backend", () => {
       expect.objectContaining({ review: expect.objectContaining({ order: "Worth reviewing" }) }),
     ]);
     expect(host.querySelector(".b2-library-table th")?.textContent).toBe("Prospect");
-    expect(host.textContent).not.toContain("Fingerprints");
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Table");
     expect(host.textContent).toContain("Compare (0/2)");
+  });
+  it("uses the same scoped calls and verified measurements in the fingerprint view", () => {
+    render("calls", false);
+    const scope = state.scopes.find((key) => Array.isArray(key) && key[0] === "v2-calls");
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((button) => button.textContent === "Fingerprints")!
+        .click(),
+    );
+    expect(scope).toEqual(["v2-calls", "org", expect.objectContaining({ repId: "rep" })]);
+    const glyph = host.querySelector(".b2-live-fingerprints svg.b2-fingerprint-glyph");
+    expect(glyph?.querySelector('[data-axis="clarification"]')?.getAttribute("data-measured")).toBe(
+      "true",
+    );
+    expect(glyph?.querySelector('[data-axis="discovery"]')?.getAttribute("data-measured")).toBe(
+      "false",
+    );
+    expect(glyph?.querySelector("[data-measured-shape]")).toBeNull();
+  });
+  it("plots observed zeroes while leaving unmeasured weeks blank", () => {
+    render("intelligence", false, "trends");
+    const chart = host.querySelector(".b2-weekly-trend");
+    expect(chart?.querySelectorAll("li")).toHaveLength(8);
+    expect(chart?.querySelectorAll("i")).toHaveLength(4);
+    expect(chart?.querySelector("i")?.style.bottom).toBe("0%");
+    expect(chart?.textContent).toContain("No data");
+    expect(state.scopes).toContainEqual([
+      "canonical-explorer",
+      "org",
+      expect.objectContaining({ days: 7, repId: "rep" }),
+    ]);
   });
   it.each(["analysis_failed", "transcribed"])(
     "keeps verified findings when an older summary is %s",

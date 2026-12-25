@@ -1,0 +1,9 @@
+@media screen {
+  .b2-root .studio-profile-graphic circle[data-selected] {
+    stroke: var(--behavior-ink);
+  }
+
+  .b2-root.b2-live .studio-rate-row i[data-filled="true"] {
+    background: var(--behavior-ink);
+  }
+}

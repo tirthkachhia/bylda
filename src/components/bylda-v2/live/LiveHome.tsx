@@ -35,6 +35,8 @@ import { loadCoachingCallsPage, formatWhen } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
 import { TeamLandscape } from "./TeamLandscape";
+import "./behavior-profile-colors.css";
+import "./live-charts.css";
 
 const measures = ["Rate", "Change", "Volume"] as const;
 
@@ -63,7 +65,11 @@ function BehaviorProfile({
                     ? row.current.observed / row.current.eligible
                     : 0;
                   return (
-                    <g key={row.behavior} transform={`rotate(${-95 + index * 14} 80 80)`}>
+                    <g
+                      key={row.behavior}
+                      data-behavior={row.behavior}
+                      transform={`rotate(${-95 + index * 14} 80 80)`}
+                    >
                       <circle cx="80" cy="80" r={radius} pathLength="100" strokeDasharray="22 3" />
                       {fraction > 0 && (
                         <circle
@@ -119,7 +125,12 @@ function BehaviorProfile({
                 ? Math.abs(delta ?? 0) / 100
                 : (current ?? 0);
           return (
-            <div className="studio-rate-row" key={row.behavior} data-selected={row === active}>
+            <div
+              className="studio-rate-row"
+              key={row.behavior}
+              data-behavior={row.behavior}
+              data-selected={row === active}
+            >
               <button aria-pressed={row === active} onClick={() => setChoice(row.behavior)}>
                 <span>{behaviorLabels[row.behavior]}</span>
                 <span className="studio-segments" aria-hidden="true">
@@ -366,6 +377,41 @@ export function LiveHome() {
                 <h2>Behavioral relationships</h2>
                 <p>Compare observed behaviors with the recorded conversation outcomes.</p>
                 <Go area="intelligence">Open the behavioral landscape</Go>
+              </section>
+              <section className="studio-side-note">
+                <h2>Team progression</h2>
+                {changes.length ? (
+                  <ul className="b2-progression-bars">
+                    {changes.map(({ behavior, current, previous }) => {
+                      const difference =
+                        (current.observed / current.eligible -
+                          previous.observed / previous.eligible) *
+                        100;
+                      return (
+                        <li key={behavior} data-behavior={behavior}>
+                          <span>{behaviorLabels[behavior]}</span>
+                          <span className="b2-progression-axis" aria-hidden="true">
+                            <i
+                              style={{
+                                left: `${50 + Math.min(0, difference / 2)}%`,
+                                width: `${Math.abs(difference) / 2}%`,
+                              }}
+                            />
+                          </span>
+                          <strong>
+                            {difference < 0 ? "−" : "+"}
+                            {Math.abs(difference).toFixed(1)} pp
+                          </strong>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p>No measured change across comparable periods.</p>
+                )}
+                <Go area="intelligence" view="trends">
+                  Weekly rates
+                </Go>
               </section>
             </div>
             <div className="ed-columns">

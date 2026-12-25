@@ -1155,9 +1155,6 @@
   .b2-modal .b2-primary:hover:enabled {
     background: var(--accent-deep);
   }
-  .b2-root.b2-live [data-behavior] {
-    --behavior-ink: var(--ink);
-  }
   .b2-live .b2-surface .b2-tabs {
     gap: 18px;
     background: transparent;

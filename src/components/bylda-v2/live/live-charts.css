@@ -1,0 +1,142 @@
+.b2-live-fingerprints {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+
+.b2-live-fingerprint-card {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+
+.b2-live-fingerprint-card .b2-fingerprint-item {
+  flex: 1;
+  min-height: 112px;
+  padding: 12px 4px;
+}
+
+.b2-live-fingerprint-card .b2-fingerprint-description {
+  overflow-wrap: anywhere;
+}
+
+.b2-comparison-fingerprint {
+  width: min(100%, 144px);
+  margin: 8px auto;
+}
+
+.b2-weekly-trend {
+  margin: 12px 0 20px;
+}
+
+.b2-weekly-trend-scroll {
+  overflow-x: auto;
+}
+
+.b2-weekly-trend-grid {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0;
+  --chart-height: 150px;
+}
+
+.b2-weekly-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font-size: 11px;
+  height: var(--chart-height);
+}
+
+.b2-weekly-trend ol {
+  flex: 1;
+  display: flex;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.b2-weekly-trend li {
+  flex: 1 0 64px;
+  text-align: center;
+}
+
+.b2-weekly-dot-track {
+  position: relative;
+  height: var(--chart-height);
+  margin-bottom: 8px;
+  border-block: 1px solid var(--b2-line);
+  background: linear-gradient(var(--b2-line), var(--b2-line)) center / 100% 1px no-repeat;
+}
+
+.b2-weekly-dot-track i {
+  position: absolute;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--behavior-ink);
+  transform: translate(-50%, 50%);
+}
+
+.b2-weekly-trend li :is(small, strong) {
+  display: block;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.b2-live .b2-explorer .b2-link .ph-rate > span,
+.b2-report-measures .ph-rate > span {
+  min-width: 32px;
+}
+
+.b2-live .b2-explorer .b2-link .ph-rate i,
+.b2-report-measures .ph-rate i {
+  background: var(--behavior-ink);
+}
+
+.b2-report-measures .ph-rate {
+  justify-content: flex-end;
+}
+
+.b2-report-measures .ph-rate > span {
+  max-width: 80px;
+}
+
+@media print {
+  .b2-report-measures .ph-rate > span {
+    display: none;
+  }
+}
+
+.b2-live .studio-matrix .b2-track {
+  width: 100%;
+  min-width: 30px;
+}
+
+.b2-progression-bars {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.b2-progression-bars li {
+  display: grid;
+  grid-template-columns: 1fr minmax(48px, 0.6fr) 48px;
+  align-items: center;
+  gap: 8px;
+}
+
+.b2-progression-axis {
+  height: 12px;
+  position: relative;
+  background: linear-gradient(var(--b2-line), var(--b2-line)) center / 1px 100% no-repeat;
+}
+
+.b2-progression-axis i {
+  position: absolute;
+  top: 4px;
+  height: 4px;
+  background: var(--behavior-ink);
+}

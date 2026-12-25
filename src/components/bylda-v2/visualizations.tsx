@@ -2,6 +2,7 @@ import {
   behaviorKeys,
   behaviorLabels,
   type Fingerprint,
+  type BehaviorKey,
   type Measurement,
   type EvidenceReference,
 } from "@/lib/bylda-v2/types";
@@ -120,16 +121,18 @@ function ProfileGlyph({ values, comparison }: { values: Fingerprint; comparison?
 export function FingerprintGlyph({
   values,
   comparison,
+  axes = behaviorKeys,
 }: {
   values: Fingerprint;
   comparison?: Fingerprint;
+  axes?: readonly BehaviorKey[];
 }) {
   const point = (i: number, ratio: number) => {
-    const angle = ((i * 72 - 90) * Math.PI) / 180;
+    const angle = ((i * (360 / axes.length) - 90) * Math.PI) / 180;
     return [100 + Math.cos(angle) * 78 * ratio, 100 + Math.sin(angle) * 78 * ratio];
   };
   const shape = (values: Fingerprint) =>
-    behaviorKeys.map((key, i) => ({
+    axes.map((key, i) => ({
       key,
       ratio: rate(values[key]),
       point: point(i, rate(values[key]) ?? 1),
@@ -137,7 +140,7 @@ export function FingerprintGlyph({
   const measured = shape(values),
     baseline = comparison ? shape(comparison) : [];
   const path = (points: typeof measured) => points.map((v) => v.point.join(",")).join(" ");
-  const label = behaviorKeys
+  const label = axes
     .map(
       (key) =>
         `${behaviorLabels[key]}: ${values[key] && rate(values[key]) !== null ? `${values[key]!.observed}/${values[key]!.eligible}` : "not measured"}`,
@@ -154,13 +157,13 @@ export function FingerprintGlyph({
       {[0.25, 0.5, 0.75, 1].map((r) => (
         <polygon
           key={r}
-          points={behaviorKeys.map((_, i) => point(i, r).join(",")).join(" ")}
+          points={axes.map((_, i) => point(i, r).join(",")).join(" ")}
           fill="none"
           stroke="var(--b2-line)"
           strokeWidth="1.2"
         />
       ))}
-      {behaviorKeys.map((key, i) => (
+      {axes.map((key, i) => (
         <line
           key={key}
           x1="100"

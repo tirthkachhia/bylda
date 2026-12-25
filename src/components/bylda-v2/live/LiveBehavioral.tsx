@@ -7,9 +7,11 @@ import { IntelligenceNav } from "../Intelligence";
 import { BehaviorIcon } from "../visualizations";
 import { Go, Section, Action } from "../primitives";
 import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
-import { behaviorLabels } from "@/lib/bylda-v2/types";
+import { behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
 import { core, counts, ranked, comparable, guidance } from "@/lib/bylda-v2/coaching";
 import { QueryState } from "./QueryState";
+import { BehaviorTrend } from "./BehaviorTrend";
+import { MeasuredFingerprint } from "./MeasuredFingerprint";
 
 export function LiveBehavioral() {
   const { location, service, sourceFilter } = useWorkspace(),
@@ -24,6 +26,7 @@ export function LiveBehavioral() {
       </header>
       <IntelligenceNav />
       <BehaviorTable
+        initialTrends={location.view === "trends"}
         repId={
           c.manager
             ? isAskUuid(location.id)
@@ -38,28 +41,34 @@ export function LiveBehavioral() {
 export function BehaviorTable({
   repId,
   compact = false,
+  days: requestedDays,
+  initialTrends = false,
 }: {
   repId?: string | null;
   compact?: boolean;
+  days?: number;
+  initialTrends?: boolean;
 }) {
   const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!;
-  const q = useQuery(
-    canonicalExplorerQuery(c.organizationId, { days: sourceFilter?.days ?? 60, repId }),
-  );
+  const days = requestedDays ?? sourceFilter?.days ?? 60;
+  const q = useQuery(canonicalExplorerQuery(c.organizationId, { days, repId }));
   const rows = ranked(q.data?.rows);
-  const [choice, setChoice] = useState<string>();
+  const [choice, setChoice] = useState<BehaviorKey>();
+  const [trends, setTrends] = useState(initialTrends);
   const selected = rows.find((row) => row.behavior === choice) ?? rows[0];
   const guide = selected && guidance[selected.behavior as keyof typeof guidance];
   const openCalls = (behavior: string) =>
     go("calls", undefined, undefined, { repId: repId ?? undefined, behavior });
   const spread = c.manager && !repId;
   const hasChange = rows.some(comparable);
-  const days = sourceFilter?.days ?? 60;
   const example = selected?.examples[0];
   if (compact)
     return (
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        <div className="b2-comparison-fingerprint">
+          <MeasuredFingerprint rows={rows} />
+        </div>
         {core.map((behavior) => {
           const current = rows.find((row) => row.behavior === behavior)?.current;
           return (
@@ -84,8 +93,25 @@ export function BehaviorTable({
           <Section
             title="Behavioral landscape"
             meta="Success rate · lowest first"
-            action={spread ? <Go area="people">By rep</Go> : undefined}
+            action={
+              <div className="b2-actions">
+                <Action aria-expanded={trends} onClick={() => setTrends(!trends)}>
+                  Weekly rates
+                </Action>
+                {spread && <Go area="people">By rep</Go>}
+              </div>
+            }
           >
+            {trends && q.data && (
+              <BehaviorTrend
+                org={c.organizationId}
+                repId={repId}
+                until={q.data.period.end}
+                days={days}
+                behavior={selected?.behavior ?? "clarification"}
+                onBehavior={setChoice}
+              />
+            )}
             <div className="b2-behavior-table" role="table" aria-label="Behavioral landscape">
               <div className="b2-behavior-head b2-meta" role="row">
                 {[
@@ -124,6 +150,7 @@ export function BehaviorTable({
                       <button
                         disabled={!current.eligible}
                         className="b2-link"
+                        data-behavior={row.behavior}
                         onClick={(e) => {
                           e.stopPropagation();
                           openCalls(row.behavior);

@@ -17,6 +17,7 @@ import {
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
 import { ReviewFindings } from "./ReviewFindings";
+import { MeasuredFingerprint } from "./MeasuredFingerprint";
 import {
   callOutcome,
   loadCoachingCallsPage,
@@ -71,6 +72,7 @@ export function LiveCalls() {
     staleTime: Infinity,
   });
   const [inspecting, setInspecting] = useState(false);
+  const [fingerprints, setFingerprints] = useState(location.view === "fingerprints");
   const importTrigger = useRef<HTMLButtonElement>(null);
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
@@ -161,6 +163,26 @@ export function LiveCalls() {
     setChecked([]);
   }, [query, outcome, behavior, rep, queue, sourceFilter?.days]);
   const compared = rows.filter((x) => checked.includes(x.id));
+  function inspect(id: string) {
+    setSelected(id);
+    setInspecting(true);
+  }
+  function compareCheckbox(call: (typeof rows)[number]) {
+    return (
+      <input
+        type="checkbox"
+        aria-label={"Compare " + callName(call) + " " + call.id.replaceAll("-", "").slice(-6)}
+        onClick={(event) => event.stopPropagation()}
+        checked={checked.includes(call.id)}
+        disabled={!checked.includes(call.id) && checked.length >= 2}
+        onChange={(event) =>
+          setChecked(
+            event.target.checked ? [...checked, call.id] : checked.filter((id) => id !== call.id),
+          )
+        }
+      />
+    );
+  }
   if (unavailable) return <Empty title="Representative unavailable" />;
   const total = q.data?.pages[0]?.total;
   return (
@@ -176,6 +198,12 @@ export function LiveCalls() {
         </Action>
       </header>
       <div className="b2-toolbar ph-tools">
+        <Tabs
+          label="Call display"
+          items={["Table", "Fingerprints"]}
+          value={fingerprints ? "Fingerprints" : "Table"}
+          onChange={(view) => setFingerprints(view === "Fingerprints")}
+        />
         <input
           type="search"
           className="b2-search"
@@ -312,121 +340,125 @@ export function LiveCalls() {
         ) : (
           <div className="b2-library">
             <div>
-              <div className="b2-table-scroll">
-                <table className="b2-library-table" data-length={hasDuration}>
-                  <thead>
-                    <tr>
-                      {["Prospect", "Length", "Outcome", "Key finding", "Review"].map((h) => (
-                        <th key={h}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((x) => {
-                      const reviewState = profile(x.id)?.reviewState;
-                      const samples = profile(x.id)?.rows.filter(
-                        (r) =>
-                          r.behavior !== "premature" &&
-                          (!behavior || behavior === r.behavior) &&
-                          r.current.eligible,
-                      );
-                      const lead =
-                        samples?.find((r) => r.current.observed < r.current.eligible) ??
-                        samples?.[0];
-                      const state = canonicalJobActive(profile(x.id))
-                        ? "Processing"
-                        : lead
-                          ? lead.current.observed < lead.current.eligible
-                            ? "Missed"
-                            : "Done"
-                          : reviewState === "complete"
-                            ? "No chance"
-                            : reviewState === "failed"
-                              ? "Failed"
-                              : reviewState === "processing"
-                                ? "Processing"
-                                : "Not enough evidence";
-                      return (
-                        <tr
-                          key={x.id}
-                          data-selected={x.id === current?.id}
-                          onClick={() => {
-                            setSelected(x.id);
-                            setInspecting(true);
-                          }}
-                        >
-                          <td data-label="Prospect">
-                            <div className="b2-call-name">
-                              <input
-                                type="checkbox"
-                                aria-label={
-                                  "Compare " +
-                                  callName(x) +
-                                  " " +
-                                  x.id.replaceAll("-", "").slice(-6)
-                                }
-                                onClick={(event) => event.stopPropagation()}
-                                checked={checked.includes(x.id)}
-                                disabled={!checked.includes(x.id) && checked.length >= 2}
-                                onChange={(e) =>
-                                  setChecked(
-                                    e.target.checked
-                                      ? [...checked, x.id]
-                                      : checked.filter((id) => id !== x.id),
-                                  )
-                                }
-                              />
-                              <button
-                                className="b2-text-button"
-                                title={callName(x)}
-                                onClick={() => {
-                                  setSelected(x.id);
-                                  setInspecting(true);
-                                }}
-                              >
-                                <strong>{callName(x)}</strong>
-                                <small>
-                                  {x.repName ?? "Unassigned"} ·{" "}
-                                  {formatWhen(x.started_at ?? x.created_at)}
-                                </small>
-                              </button>
-                            </div>
-                          </td>
-                          <td data-label="Length">{lengthLabel(x)}</td>
-                          <td data-label="Outcome">
-                            <span className="ph-outcome" title={callOutcome(x)}>
-                              {callOutcome(x)}
-                            </span>
-                          </td>
-                          <td data-label="Key finding">
-                            {lead ? (
-                              <span className="b2-key-finding">
-                                <span>
-                                  {behaviorLabels[lead.behavior]} ·{" "}
-                                  <span className="b2-meta">{counts(lead.current)}</span>
-                                </span>
-                              </span>
-                            ) : profiles.isPending ? (
-                              "Checking…"
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td
-                            data-label="Review"
-                            data-state={state}
-                            onClick={(event) => event.stopPropagation()}
+              {fingerprints ? (
+                <div className="b2-fingerprint-list b2-live-fingerprints">
+                  {rows.map((call) => (
+                    <div className="b2-live-fingerprint-card" key={call.id}>
+                      {compareCheckbox(call)}
+                      <button
+                        className="b2-fingerprint-item"
+                        aria-pressed={call.id === current?.id}
+                        onClick={() => inspect(call.id)}
+                      >
+                        <MeasuredFingerprint
+                          rows={profile(call.id)?.rows}
+                          pending={profiles.isPending}
+                        />
+                        <span className="b2-fingerprint-description">
+                          <strong>{callName(call)}</strong>
+                          <small>
+                            {call.repName ?? "Unassigned"} ·{" "}
+                            {formatWhen(call.started_at ?? call.created_at)}
+                          </small>
+                          <span>{callOutcome(call)}</span>
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="b2-table-scroll">
+                  <table className="b2-library-table" data-length={hasDuration}>
+                    <thead>
+                      <tr>
+                        {["Prospect", "Length", "Outcome", "Key finding", "Review"].map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((x) => {
+                        const reviewState = profile(x.id)?.reviewState;
+                        const samples = profile(x.id)?.rows.filter(
+                          (r) =>
+                            r.behavior !== "premature" &&
+                            (!behavior || behavior === r.behavior) &&
+                            r.current.eligible,
+                        );
+                        const lead =
+                          samples?.find((r) => r.current.observed < r.current.eligible) ??
+                          samples?.[0];
+                        const state = canonicalJobActive(profile(x.id))
+                          ? "Processing"
+                          : lead
+                            ? lead.current.observed < lead.current.eligible
+                              ? "Missed"
+                              : "Done"
+                            : reviewState === "complete"
+                              ? "No chance"
+                              : reviewState === "failed"
+                                ? "Failed"
+                                : reviewState === "processing"
+                                  ? "Processing"
+                                  : "Not enough evidence";
+                        return (
+                          <tr
+                            key={x.id}
+                            data-selected={x.id === current?.id}
+                            onClick={() => inspect(x.id)}
                           >
-                            <Go area="call" id={x.id}>
-                              {profiles.isPending ? "Checking…" : state}
-                            </Go>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <td data-label="Prospect">
+                              <div className="b2-call-name">
+                                {compareCheckbox(x)}
+                                <button
+                                  className="b2-text-button"
+                                  title={callName(x)}
+                                  onClick={() => inspect(x.id)}
+                                >
+                                  <strong>{callName(x)}</strong>
+                                  <small>
+                                    {x.repName ?? "Unassigned"} ·{" "}
+                                    {formatWhen(x.started_at ?? x.created_at)}
+                                  </small>
+                                </button>
+                              </div>
+                            </td>
+                            <td data-label="Length">{lengthLabel(x)}</td>
+                            <td data-label="Outcome">
+                              <span className="ph-outcome" title={callOutcome(x)}>
+                                {callOutcome(x)}
+                              </span>
+                            </td>
+                            <td data-label="Key finding">
+                              {lead ? (
+                                <span className="b2-key-finding">
+                                  <span>
+                                    {behaviorLabels[lead.behavior]} ·{" "}
+                                    <span className="b2-meta">{counts(lead.current)}</span>
+                                  </span>
+                                </span>
+                              ) : profiles.isPending ? (
+                                "Checking…"
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td
+                              data-label="Review"
+                              data-state={state}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <Go area="call" id={x.id}>
+                                {profiles.isPending ? "Checking…" : state}
+                              </Go>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {q.hasNextPage && (
                 <Action onClick={() => void q.fetchNextPage()}>Load more calls</Action>
               )}
@@ -541,6 +573,9 @@ export function LiveCalls() {
                 <small>
                   {x.repName} · #{x.id.replaceAll("-", "").slice(-6)}
                 </small>
+                <div className="b2-comparison-fingerprint">
+                  <MeasuredFingerprint rows={profile(x.id)?.rows} pending={profiles.isPending} />
+                </div>
               </div>
             ))}
           </div>

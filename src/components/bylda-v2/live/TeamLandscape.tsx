@@ -10,6 +10,7 @@ import { canonicalExplorerQuery } from "@/lib/bylda-v2/canonical";
 import { repsQuery } from "@/lib/queries";
 import { QueryState } from "./QueryState";
 import { HomeBehaviorInspector } from "./HomeBehaviorInspector";
+import "./live-charts.css";
 const measures = ["Rate", "Change", "Volume"] as const;
 
 export function TeamLandscape({
@@ -150,6 +151,11 @@ export function TeamLandscape({
                     {core.map((key) => {
                       const row = samples[i]?.data?.find((item) => item.behavior === key);
                       const current = row?.current;
+                      const teamSample = team.data?.find((item) => item.behavior === key)?.current;
+                      const comparison =
+                        teamSample?.rateAvailable && teamSample.eligible
+                          ? teamSample.observed / teamSample.eligible
+                          : undefined;
                       const rate = current?.eligible ? current.observed / current.eligible : null;
                       const delta =
                         row?.comparable && row.previous.eligible && rate !== null
@@ -202,16 +208,13 @@ export function TeamLandscape({
                               ) : rate === null || !current.rateAvailable ? (
                                 "—"
                               ) : (
-                                `${Math.round(rate * 100)}%`
+                                <Position value={current} color={key} comparison={comparison} />
                               )
                             ) : (
                               <Position
                                 value={landscapeFingerprint(samples[i]?.data)[key]}
                                 color={key}
-                                comparison={(() => {
-                                  const current = landscapeFingerprint(team.data)[key];
-                                  return current ? current.observed / current.eligible : undefined;
-                                })()}
+                                comparison={comparison}
                               />
                             )}
                           </button>
@@ -242,9 +245,8 @@ export function TeamLandscape({
             <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
           )}
           <p className="b2-meta">
-            {onHome
-              ? "Small samples are excluded from comparisons."
-              : "The dot shows the rep’s rate. The tick shows the team’s rate."}
+            {(!onHome || measure === "Rate") &&
+              "The dot shows the rep’s rate. The tick shows the team’s rate when available."}
           </p>
         </QueryState>
         {selected && selectedIndex >= 0 && (
