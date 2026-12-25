@@ -1,3 +1,7 @@
+import { CallCorrection } from "./CallCorrection";
+import { NextCallPractice } from "./NextCallPractice";
+import { TeamPracticeNote } from "./TeamPracticeNote";
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { useState } from "react";
 import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,7 +23,13 @@ import { time } from "@/lib/bylda-v2/format";
 import { core, coachingFor, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import type { CoachingCall } from "@/lib/coaching/calls";
 
-export function ReviewFindings({ call }: { call: CoachingCall }) {
+export function ReviewFindings({
+  call,
+  preparing = false,
+}: {
+  call: CoachingCall;
+  preparing?: boolean;
+}) {
   const { service, location, go } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
@@ -74,9 +84,16 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
         void profile.refetch();
       }}
     >
-      {!ordered.length && !active && !profile.isPending && (
+      {!active && !preparing && profile.data?.[0]?.runId && (
+        <CallCorrection
+          key={"correction:" + profile.data[0].runId}
+          call={call.id}
+          run={profile.data[0].runId}
+        />
+      )}
+      {!ordered.length && !active && !preparing && !profile.isPending && (
         <Notice>
-          No verified finding is available for this call.{" "}
+          No graded finding is available for this call.{" "}
           {c.manager && !profile.isFetching && call.transcript && (
             <Action onClick={() => void retry()}>Check behaviors again</Action>
           )}
@@ -116,8 +133,57 @@ export function ReviewFindings({ call }: { call: CoachingCall }) {
           More findings
         </Action>
       )}
+      {!active && !preparing && profile.data?.[0]?.runId && (
+        <NextCallPractice key={profile.data[0].runId} call={call.id} run={profile.data[0].runId} />
+      )}
       <CanonicalReviews callId={call.id} />
     </QueryState>
+  );
+}
+function Script({
+  script,
+  view,
+  callId,
+}: {
+  script: NonNullable<ReturnType<typeof coachingFor>["script"]>;
+  view: string;
+  callId: string;
+}) {
+  const [feedback, setFeedback] = useState("");
+  const { line, branch, cue } = script;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(
+        branch ? line + "\n\n" + branch.when + "\n" + branch.line : line,
+      );
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Select the text to copy it.");
+    }
+  }
+  return (
+    <>
+      <p className="b2-practice-line">“{line}”</p>
+      <details className="b2-script" onToggle={() => setFeedback("")}>
+        <summary>Practice script</summary>
+        <small className="bylda-script-source">
+          {"model" in script ? "AI draft · " + script.model : "Practice template"}
+        </small>
+        <Go area="call" id={callId} view={view}>
+          Buyer cue{cue.start_s != null ? " · " + time(cue.start_s) : ""}
+        </Go>
+        {branch && (
+          <>
+            <strong>{branch.when}</strong>
+            <p>“{branch.line}”</p>
+          </>
+        )}
+        <div className="b2-actions">
+          <Action onClick={() => void copy()}>Copy script</Action>
+          <span role="status">{feedback}</span>
+        </div>
+      </details>
+    </>
   );
 }
 function Finding({ item, primary }: { item: CanonicalObservation; primary: boolean }) {
@@ -137,7 +203,18 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
     try {
       if (useful === undefined) {
         await reviewCanonicalObservation(c.organizationId, item.id, reason);
-        await qc.invalidateQueries({ queryKey: ["canonical-disputes"] });
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["canonical-disputes"] }),
+          qc.invalidateQueries({
+            queryKey: [
+              "sales-context",
+              c.organizationId,
+              c.userId,
+              "call-correction",
+              item.call_id,
+            ],
+          }),
+        ]);
         setFlag(false);
         setMessage("Sent for review.");
       } else {
@@ -168,17 +245,10 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
       </header>
       <div className="b2-coach-grid">
         <div>
+          {!pending && item.explanation && <Interpretation text={clean(item.explanation)} />}
           <h3>Call evidence</h3>
           <ul className="b2-finding-summary">
             <li>{item.observed ? info.win : info.question}</li>
-            {item.explanation && (
-              <li>
-                <details>
-                  <summary>AI interpretation</summary>
-                  <p>{clean(item.explanation)}</p>
-                </details>
-              </li>
-            )}
           </ul>
           {info.turns.map((t) => (
             <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>
@@ -198,9 +268,30 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
         <aside className="b2-audit-panel">
           <h3>Why it may matter</h3>
           <p>{info.why}</p>
-          {!item.observed && <p className="b2-secondary">{info.alternative}</p>}
+          {!info.script?.stop && !item.observed && (
+            <p className="b2-secondary">{info.alternative}</p>
+          )}
           <h3>{primary ? "Try next" : "Practice option"}</h3>
-          <p>{info.action}</p>
+          {info.script && disputes.isSuccess && !pending && !flag ? (
+            <Script
+              key={item.id}
+              script={info.script}
+              view={source(info.script.cue.turn_id)}
+              callId={item.call_id}
+            />
+          ) : (
+            <p>{info.action}</p>
+          )}
+          {c.manager &&
+            disputes.isSuccess &&
+            !pending &&
+            !flag &&
+            !info.script?.stop &&
+            !info.script?.check &&
+            !info.refused &&
+            item.behavior_key !== "premature" && (
+              <TeamPracticeNote org={c.organizationId} user={c.userId} skill={item.behavior_key} />
+            )}
           <h3>Practice check</h3>
           <p>{info.check}</p>
           {primary && item.rep_id && (
@@ -262,6 +353,9 @@ function CanonicalReviews({ callId }: { callId: string }) {
       setNote("");
       await Promise.all([
         q.refetch(),
+        qc.invalidateQueries({
+          queryKey: ["sales-context", c.organizationId, c.userId, "call-correction", callId],
+        }),
         qc.invalidateQueries({ queryKey: ["canonical-observations"] }),
         qc.invalidateQueries({ queryKey: ["canonical-call-profiles"] }),
         qc.invalidateQueries({ queryKey: ["v2-landscape"] }),

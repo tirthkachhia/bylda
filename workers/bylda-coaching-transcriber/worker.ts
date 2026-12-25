@@ -197,23 +197,37 @@ async function processScoreMessage(msg: TranscribeMessage, env: Env): Promise<vo
   await env.SCORE_QUEUE.sendBatch([{ body: { ...msg, kind: "analyze", chunk: undefined } }]);
 }
 
+class AnalysisContinuationError extends Error {}
+
 /** Full pipeline for one message. Throws on transient errors; returns "failed" on permanent ones. */
 export async function processMessage(
   msg: TranscribeMessage,
   env: Env,
   deliveryId: string = crypto.randomUUID(),
-): Promise<"done" | "failed"> {
+  lastAttempt = false,
+): Promise<"done" | "failed" | "waiting"> {
   if (msg.kind === "canonical") {
     if (!(await triggerCanonicalAnalysis(env, msg.call_id)))
       throw new Error("Canonical saved-transcript analysis did not complete");
     return "done";
   }
   if (msg.kind === "analyze") {
-    const outcome = await triggerAnalysis(env, msg.call_id);
+    const outcome = lastAttempt
+      ? await triggerAnalysis(env, msg.call_id, fetch, true)
+      : await triggerAnalysis(env, msg.call_id);
+    if (outcome === "waiting") return "waiting";
     if (!outcome) throw new Error("Saved-transcript analysis did not complete");
     // Continue only after the current checkpoint is durable. Each delivery gets
     // its own request budget, and queue failures retry the retained checkpoint.
-    if (outcome === "processing") await env.SCORE_QUEUE.sendBatch([{ body: msg }]);
+    if (outcome === "processing") {
+      try {
+        await env.SCORE_QUEUE.sendBatch([{ body: msg }]);
+      } catch (error) {
+        throw new AnalysisContinuationError(
+          error instanceof Error ? error.message : "Queue unavailable",
+        );
+      }
+    }
     return "done";
   }
   if (msg.kind === "score") {
@@ -245,7 +259,7 @@ async function transcribeRecording(msg: TranscribeMessage, env: Env): Promise<"d
   await setCoachingStage(env, msg.call_id, "transcribing", { coaching_error: null });
   const startedAt = Date.now();
 
-  const audio = await downloadAudio(env, msg.audio_path);
+  const audio = await downloadAudio(env, msg.audio_path, fetch, msg.content_type);
   const file = await uploadAudio(
     audio.body,
     audio.sizeBytes,
@@ -253,9 +267,15 @@ async function transcribeRecording(msg: TranscribeMessage, env: Env): Promise<"d
     msg.call_id,
     env.GEMINI_API_KEY,
   );
-  await waitForActive(file.name, env.GEMINI_API_KEY);
-  const generated = await generateTranscript(file.uri, audio.contentType, env.GEMINI_API_KEY);
-  void deleteFile(file.name, env.GEMINI_API_KEY);
+  let generated: Awaited<ReturnType<typeof generateTranscript>>;
+  try {
+    await waitForActive(file.name, env.GEMINI_API_KEY);
+    generated = await generateTranscript(file.uri, audio.contentType, env.GEMINI_API_KEY);
+  } finally {
+    if (!(await deleteFile(file.name, env.GEMINI_API_KEY))) {
+      console.warn("[transcriber] Unable to confirm temporary file deletion", msg.call_id);
+    }
+  }
 
   const validated = validateStructuredTranscript(generated.json);
   if (!validated.ok) {
@@ -309,18 +329,34 @@ export default {
     for (const message of batch.messages) {
       const msg = message.body;
       try {
-        await processMessage(msg, env, message.id);
-        message.ack();
+        const outcome = await processMessage(
+          msg,
+          env,
+          message.id,
+          message.attempts >= MAX_ATTEMPTS,
+        );
+        if (outcome === "waiting") {
+          // Native leases expire after four minutes. Retry this delivery instead
+          // of starting a second chain. Queue retry limits and the DLQ still apply.
+          message.retry({ delaySeconds: 245 });
+        } else message.ack();
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
         const permanent = error instanceof GeminiOutputTooLongError;
         const exhausted = message.attempts >= MAX_ATTEMPTS;
         console.error("[transcriber]", msg.call_id, `attempt ${message.attempts}`, text);
-        if (permanent || exhausted) {
+        if (error instanceof AnalysisContinuationError) {
+          // A checkpoint exists. Even at exhaustion retain the message for the
+          // queue's dead-letter handling instead of silently losing the next step.
+          message.retry({ delaySeconds: 30 * message.attempts });
+        } else if (permanent || exhausted) {
           if (msg.kind !== "canonical")
-            await setCoachingStage(env, msg.call_id, "failed", { coaching_error: text }).catch(
-              () => undefined,
-            );
+            await setCoachingStage(
+              env,
+              msg.call_id,
+              msg.kind === "analyze" ? "analysis_failed" : "failed",
+              { coaching_error: text },
+            ).catch(() => undefined);
           message.ack();
         } else {
           message.retry({ delaySeconds: 30 * message.attempts });

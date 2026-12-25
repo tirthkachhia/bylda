@@ -1,9 +1,13 @@
+import { AssignmentDelivery, DeliveryNotice } from "@/components/app/coaching/AssignmentDelivery";
+import { estimateDays } from "@/lib/bylda-v2/sales";
+
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
-import { ObservationStrip } from "../visualizations";
+import { FocusReview } from "./FocusReview";
+import { nextFocus } from "@/lib/bylda-v2/focus-review";
 import { behaviorKeys, behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
 import {
   behaviorDefinitionsQuery,
@@ -60,7 +64,15 @@ export function LiveDevelopment() {
             <Action primary onClick={() => setCreating(true)}>
               New focus
             </Action>
-            <Action onClick={() => void q.refetch()}>Refresh measurements</Action>
+            <Action
+              onClick={() => {
+                void q.refetch();
+                void qc.invalidateQueries({ queryKey: ["focus-evidence", c.organizationId] });
+                void qc.invalidateQueries({ queryKey: ["sales-evidence", c.organizationId] });
+              }}
+            >
+              Refresh measurements
+            </Action>
           </div>
         )}
       </div>
@@ -103,7 +115,10 @@ export function LiveDevelopment() {
                 </div>
               </section>
             ) : (
-              <ObjectiveList objectives={q.data.pages.flat()} />
+              <ObjectiveList
+                objectives={q.data.pages.flat()}
+                requested={location.view === "focus" ? location.id : undefined}
+              />
             )}
             {q.hasNextPage && (
               <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
@@ -122,10 +137,10 @@ export function LiveDevelopment() {
         <ObjectivePlanner
           presetBehavior={presetBehavior}
           presetRepId={presetBehavior ? location.id : undefined}
-          onSaved={async () => {
+          onSaved={async (id) => {
             // Navigation remounts this view and cancels its in-flight reads.
             await qc.invalidateQueries({ queryKey: ["v2-objectives", c.organizationId] });
-            setCreating(false);
+            go("development", "focus", id);
           }}
         />
       </Modal>
@@ -138,7 +153,7 @@ function ObjectivePlanner({
   presetBehavior,
   presetRepId,
 }: {
-  onSaved: () => Promise<void>;
+  onSaved: (id: string) => Promise<void>;
   presetBehavior?: BehaviorKey;
   presetRepId?: string;
 }) {
@@ -204,7 +219,7 @@ function ObjectivePlanner({
         },
         action.current.key,
       );
-      await onSaved();
+      await onSaved(action.current.id);
     } catch (e) {
       setUncertain(e instanceof ActionOutcomeError && e.outcome === "uncertain");
       setError(e instanceof Error ? e.message : "Objective could not save.");
@@ -217,7 +232,7 @@ function ObjectivePlanner({
     try {
       const receipt = await checkCoachingWrite(c.organizationId, action.current.key);
       if (receipt?.status === "success") {
-        await onSaved();
+        await onSaved(action.current.id);
         return;
       }
       setUncertain(false);
@@ -325,7 +340,23 @@ function ObjectivePlanner({
                   Last 60 days · Done in {baseline.observed} of {baseline.eligible} chances across{" "}
                   {baseline.calls} calls.
                 </p>
+                {baseline.eligible > 0 && (
+                  <p className="b2-meta">
+                    At this pace, about {estimateDays(baseline.eligible, target)} days for {target}{" "}
+                    opportunities.
+                  </p>
+                )}
+                {(baseline.sampleAdequate === false ||
+                  baseline.eligible < minimum ||
+                  baseline.calls < Math.max(3, chosen?.minimum_calls ?? 3)) && (
+                  <Notice>Practice only. Collect a larger baseline before measuring change.</Notice>
+                )}
 
+                {c.manager && (
+                  <DeliveryNotice
+                    people={reps.data?.filter((r) => participants.includes(r.id)) ?? []}
+                  />
+                )}
                 <label className="b2-checkbox">
                   <input
                     type="checkbox"
@@ -356,11 +387,19 @@ function ObjectivePlanner({
   );
 }
 
-function ObjectiveList({ objectives }: { objectives: LiveObjective[] }) {
+function ObjectiveList({
+  objectives,
+  requested,
+}: {
+  objectives: LiveObjective[];
+  requested?: string;
+}) {
   const { service } = useWorkspace();
   const reps = useQuery(repsQuery(service.context!.organizationId));
-  const [selected, setSelected] = useState<string>();
-  const current = objectives.find((item) => item.id === selected) ?? objectives[0];
+  const [selected, setSelected] = useState<string | undefined>(
+    () => requested ?? nextFocus(objectives)?.id,
+  );
+  const current = selected ? objectives.find((item) => item.id === selected) : objectives[0];
   return (
     <>
       <div className="b2-table-scroll b2-objectives">
@@ -404,7 +443,13 @@ function ObjectiveList({ objectives }: { objectives: LiveObjective[] }) {
           </tbody>
         </table>
       </div>
-      {current && <ObjectiveCard key={current.id} objective={current} />}
+      {current ? (
+        <ObjectiveCard key={current.id + ":" + current.version} objective={current} />
+      ) : (
+        <p role="status">
+          This focus is outside the loaded list. Load more focus areas or select another one.
+        </p>
+      )}
     </>
   );
 }
@@ -455,39 +500,44 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
         · {o.status.replaceAll("_", " ")}
       </p>
       <h2>{o.title}</h2>
-      <div className="b2-measurements">
-        <div>
-          <strong>
-            {o.baseline.observed} of {o.baseline.eligible}
-          </strong>
-          <small>Before coaching · {o.baseline.calls} calls</small>
-        </div>
-        <div>
-          <strong>
-            {o.followUp ? `${o.followUp.observed} of ${o.followUp.eligible}` : "Not measured"}
-          </strong>
-          <small>Since coaching began</small>
-        </div>
-        <div>
-          <strong>
-            {o.followUp?.eligible ?? 0} of {o.targetEligible}
-          </strong>
-          <small>chances toward the next check</small>
-        </div>
-      </div>
-      <Section title="Each new situation" meta="later chances">
-        <ObservationStrip value={o.followUp} />
-        <p className="b2-meta">Filled means done. Open means missed.</p>
-      </Section>
-      <p className="b2-meta">Next check by {new Date(o.activeWindowEnd).toLocaleDateString()}</p>
-
-      {o.result && (
+      {!o.baseline.definitionId && (
         <p>
-          {o.result.conclusion === "no_conclusion"
-            ? "There isn’t enough comparable evidence yet."
-            : "You can compare these periods."}{" "}
+          {o.baseline.observed}/{o.baseline.eligible} before ·{" "}
+          {o.followUp
+            ? o.followUp.observed + "/" + o.followUp.eligible + " later"
+            : "Awaiting calls"}
         </p>
       )}
+      {service.context!.manager && o.canManage && o.status !== "draft" && (
+        <AssignmentDelivery
+          people={roster.data?.filter((r) => o.participantIds.includes(r.id)) ?? []}
+          view="focus"
+          id={o.id}
+          title={o.title}
+          due={"Track through · " + o.activeWindowEnd.slice(0, 10) + " UTC"}
+          note={
+            "Practice " + behaviorLabels[o.behavior] + " · " + o.targetEligible + " opportunities"
+          }
+        />
+      )}
+      <FocusReview objective={o} />
+
+      <p className="b2-meta">
+        {o.status !== "completed" && (
+          <span className="b2-measurements" style={{ display: "inline" }}>
+            {o.followUp?.eligible ?? 0} of {o.targetEligible} opportunities ·{" "}
+          </span>
+        )}
+        {o.status === "completed" && o.result?.followUp
+          ? "Review through "
+          : "Observation window ends "}
+        {new Date(
+          o.status === "completed" && o.result?.followUp
+            ? o.result.followUp.period.end
+            : o.activeWindowEnd,
+        ).toLocaleDateString(undefined, { timeZone: "UTC" })}{" "}
+        UTC
+      </p>
       {o.status === "assigned" &&
         !o.acknowledged &&
         c.representativeId &&

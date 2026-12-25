@@ -233,8 +233,9 @@ function ConnectModal({
     setWorking(true);
     setError(null);
     try {
+      if (!currentOrgId) throw new Error("Select a workspace before syncing.");
       if (item.key === "close_io") {
-        const result = await syncConnectedCrm("close_io");
+        const result = await syncConnectedCrm("close_io", currentOrgId);
         const close = result.results.find((row) => row.provider === "close_io");
         if (!result.ok || close?.error) throw new Error(close?.error ?? "Close sync failed");
         const report = `Close synced: ${result.contacts_imported} contacts, ${result.calls_imported} calls, and ${result.transcripts_imported} transcripts`;
@@ -242,10 +243,10 @@ function ConnectModal({
         toast.success(report);
         if (close?.conversation_warning) toast.warning(close.conversation_warning);
       } else if (item.key === "gohighlevel") {
-        const result = await syncGoHighLevel();
-        toast.success(
-          `GoHighLevel synced: ${result.contacts_imported} contacts, ${result.opportunities_imported ?? 0} opportunities, ${result.calls_imported} calls, and ${result.transcripts_imported} transcripts`,
-        );
+        const result = await syncGoHighLevel(currentOrgId);
+        const report = `GoHighLevel synced ${result.contacts_imported} contacts, ${result.opportunities_imported ?? 0} opportunities, ${result.calls_imported} calls and ${result.transcripts_imported} transcripts.`;
+        setSyncReport([report, result.conversation_warning].filter(Boolean).join(" "));
+        toast.success(report);
         if (result.conversation_warning) toast.warning(result.conversation_warning);
       } else {
         if (!currentOrgId) throw new Error("Select a workspace before syncing Salesforce.");

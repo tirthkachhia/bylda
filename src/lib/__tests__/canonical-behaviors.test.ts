@@ -121,3 +121,50 @@ it("does not publish an incomplete source pass, and chunk ownership covers every
     normalizeCanonical({ ...raw(), covered_turn_ids: [1] }, source, [1]).observations,
   ).toHaveLength(0);
 });
+
+it("checks buyer sequence, generic replies, refusals and reversals beyond the extraction chunk", () => {
+  const check = (text: string, tail: string, skipBuyer = false) => {
+    const sample = [
+      { ...source[0], text: "Can we see a demo?" },
+      { ...source[1], text: "Can I show you Thursday at 2?" },
+      { ...source[2], text },
+    ];
+    const rows = normalizeCanonical(
+      raw([{ ...candidate, key: "next-step" }]),
+      sample,
+      [0, 1, 2],
+    ).observations;
+    const quotes = sample
+      .filter((_, i) => !skipBuyer || i !== 2)
+      .map((t) => ({ turn_id: t.turn_id, quote: t.text }));
+    return reviewCanonical(
+      rows,
+      { reviews: [{ claim_id: "next-step:0", verdict: "supported", quotes }] },
+      [...sample, { ...source[2], turn_id: 400, text: tail }],
+    );
+  };
+  expect(check("Yes, send me the invite.", "Thank you.")).toHaveLength(1);
+  expect(check("Thursday works.", "Thanks.")).toHaveLength(1);
+  expect(check("Yes, if my manager agrees.", "Thanks.")).toHaveLength(0);
+  expect(check("What about the installation fee?", "Thanks.")).toHaveLength(0);
+  expect(check("No, Thursday is full.", "Thanks.")).toHaveLength(0);
+  for (const answer of [
+    "Yes.",
+    "Yes, I heard you.",
+    "Friday works.",
+    "Thursday at 4 pm works.",
+    "Thursday works at 2:30.",
+    "Thursday works pending approval.",
+    "Thursday works assuming I get approval.",
+    "Thursday works?",
+  ]) {
+    expect(check(answer, "Thanks."), answer).toHaveLength(0);
+  }
+  expect(check("Thursday works.", "Actually, I can’t make it.")).toHaveLength(0);
+  expect(check("Thursday works.", "I need to reschedule.")).toHaveLength(0);
+  expect(check("Okay.", "Thank you.")).toHaveLength(0);
+  expect(check("Maybe next week.", "Thanks")).toHaveLength(0);
+  expect(check("Please stop calling me.", "Thanks")).toHaveLength(0);
+  expect(check("Thursday works.", "Actually, cancel the demo.")).toHaveLength(0);
+  expect(check("Thursday works.", "Great", true)).toHaveLength(0);
+});

@@ -471,12 +471,19 @@
     display: grid;
     grid-template-columns: 15px minmax(0, 1fr) auto;
     align-items: start;
-    gap: 7px;
+    gap: 6px 10px;
     width: 100%;
-    padding: 7px 0;
+    padding: 14px 0;
     border-top: 1px solid var(--line);
     text-align: left;
-    line-height: 1.35;
+    line-height: 20px;
+  }
+  .studio-recent-row > span {
+    display: contents;
+  }
+  .studio-recent-row .bylda-takeaway {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
   .studio-recent-row img {
     margin-top: 3px;
@@ -488,10 +495,14 @@
   .studio-recent-row time {
     display: block;
     color: var(--dim);
-    font-size: 11px;
+    font-size: 12px;
   }
   .studio-recent-row strong {
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .studio-rep-evidence,
   .studio-rep-lower,

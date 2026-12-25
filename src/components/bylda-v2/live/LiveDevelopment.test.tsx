@@ -7,7 +7,13 @@ import { WorkspaceContext } from "../context";
 import { ActionOutcomeError } from "@/lib/bylda-v2/action-error";
 import { emptyWorkspace, type FrontendService } from "@/lib/bylda-v2/types";
 
-const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), check: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  load: vi.fn(),
+  save: vi.fn(),
+  check: vi.fn(),
+  evidence: vi.fn(),
+  open: vi.fn(),
+}));
 const baseline = { observed: 1, eligible: 3, calls: 3, eventIds: ["event"] };
 vi.mock("@/lib/bylda-v2/development-service", () => ({
   behaviorDefinitionsQuery: () => ({
@@ -24,6 +30,7 @@ vi.mock("@/lib/bylda-v2/development-service", () => ({
   }),
   previewObjective: async () => baseline,
   loadObjectives: actions.load,
+  loadFocusEvidence: actions.evidence,
   saveLiveObjective: actions.save,
   checkCoachingWrite: actions.check,
 }));
@@ -42,16 +49,21 @@ vi.mock("../primitives", async (importOriginal) => ({
   Modal: ({ open, children }: { open: boolean; children: ReactNode }) =>
     open ? <section role="dialog">{children}</section> : null,
 }));
-function Coaching({ manager }: { manager: boolean }) {
-  const [view, setView] = useState("create:clarification");
+function Coaching({ manager, focus }: { manager: boolean; focus?: string }) {
+  const [view, setView] = useState(focus ? "focus" : "create:clarification");
   return (
     <WorkspaceContext.Provider
       value={{
         data: emptyWorkspace(),
         role: manager ? "manager" : "representative",
         personalId: "rep",
-        location: { area: "development", view, id: "rep" },
-        go: (_, next) => setView(next!),
+        location: {
+          area: "development",
+          view,
+          id: focus ?? (view === "create:clarification" ? "rep" : undefined),
+        },
+        go: (area, next, id, filters) =>
+          area === "call" ? actions.open(area, next, id, filters) : setView(next!),
         notify: vi.fn(),
         reload: vi.fn(),
         setData: vi.fn(),
@@ -86,10 +98,87 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 async function click(text: string) {
-  const b = [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
+  const b = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!;
   expect(b.disabled).toBe(false);
   await act(async () => b.click());
 }
+it("loads only the requested focus, opens the cited turn and hides stale evidence on refresh", async () => {
+  const objective = {
+    id: "chosen",
+    title: "Selected",
+    version: 2,
+    scope: "personal_projection",
+    definitionId: "rule",
+    behavior: "clarification",
+    status: "assigned",
+    participantIds: ["rep"],
+    activeWindowEnd: "2026-12-31",
+    targetEligible: 15,
+    history: [],
+    followUp: null,
+    baseline: {
+      ...baseline,
+      eligible: 1,
+      calls: 1,
+      definitionId: "rule",
+      period: { start: "2026-10-01", end: "2026-11-01" },
+    },
+  };
+  const rows = [{ ...objective, id: "other", title: "Other" }, objective];
+  client.setQueryData(["v2-objectives", "org"], { pages: [rows], pageParams: [0] });
+  actions.load.mockResolvedValue(rows);
+  const data = {
+    ...objective,
+    definition: "Check meaning",
+    windows: {
+      baseline: {
+        state: "current",
+        outcomeCalls: 0,
+        timeline: [true],
+        pending: 0,
+        examples: [
+          {
+            id: "event",
+            repId: "rep",
+            callId: "call-id",
+            runId: "run-id",
+            anchor: 0,
+            at: "2026-10-12",
+            observed: true,
+            evidence: {
+              context: [],
+              buyer: [{ turn_id: 0, speaker: "customer", text: "Too expensive" }],
+              rep: [{ turn_id: 1, speaker: "rep", text: "Which cost?" }],
+            },
+          },
+        ],
+      },
+    },
+  };
+  actions.evidence.mockResolvedValueOnce(data).mockResolvedValue({ ...data, version: 3 });
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <Coaching manager={false} focus="chosen" />
+      </QueryClientProvider>,
+    ),
+  );
+  const waitForText = (text: string) =>
+    vi.waitFor(async () => {
+      await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+      expect(host.textContent).toContain(text);
+    });
+  await waitForText("Too expensive");
+  expect(actions.evidence).toHaveBeenCalledOnce();
+  expect(actions.evidence).toHaveBeenCalledWith("org", "chosen", expect.anything());
+  await click("Open original exchange");
+  expect(actions.open).toHaveBeenCalledWith("call", "canonical:run-id:0", "call-id", {
+    behavior: "clarification",
+  });
+  await click("Refresh measurements");
+  await waitForText("The sample has changed");
+  expect(host.textContent).not.toContain("Too expensive");
+});
 it.each([true, false])(
   "refreshes a committed focus before switching views after recovery or normal save for manager=%s",
   async (manager) => {

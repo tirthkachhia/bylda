@@ -1,3 +1,5 @@
+import { suggestedScript } from "./script-model.ts";
+import { practiceExchange } from "./practice-script.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import { isBuyerRefusal, respectRefusal } from "./refusal.ts";
 import type { CallReview, RepReport } from "./report-contract.ts";
@@ -19,35 +21,17 @@ const declined = (item: BriefFinding) =>
   [...item.evidence.context, ...item.evidence.buyer].some(
     (t) => t.speaker === "customer" && isBuyerRefusal(t.text),
   );
-// A rehearsal line is a suggestion. Only use a topic when the buyer
-// raised it in the cited turns. Never turn a refusal into a follow-up.
 function practice(item: BriefFinding) {
   if (declined(item)) return respectRefusal;
-  const words = item.evidence.buyer
-    .map((t) => t.text)
-    .join(" ")
-    .toLowerCase();
-  if (/\b(hospital|grieving|passed away|family emergency)\b/.test(words))
-    return "I’m sorry you’re dealing with that. Would you like to stop here?";
-  if (/\b(budget|afford|cost|price|expensive|cheaper|fee|premium)\b/.test(words)) {
-    if (item.behavior_key === "clarification") return "What about the cost gives you pause?";
-    if (item.behavior_key === "discovery")
-      return "What would feel manageable for you, if anything?";
-    if (item.behavior_key === "listening")
-      return "It sounds like cost matters here. What am I missing?";
-  }
-  if (/\b(not the right time|busy|no time|got to go|have to go)\b/.test(words))
-    return "We can stop here. Would you prefer that?";
-  if (item.behavior_key === "discovery" && /\b(insurance|coverage|policy)\b/.test(words))
-    return "What would you want the coverage to take care of first?";
-  return reportGuidance[item.behavior_key].line;
+  const script = suggestedScript(item.behavior_key, practiceExchange(item.evidence));
+  return script?.line ?? reportGuidance[item.behavior_key].line;
 }
 
 const citation = (item: BriefFinding) => {
-  const turn = item.evidence.rep[0];
-  const buyer = [...item.evidence.buyer].sort((a, b) => a.turn_id - b.turn_id);
-  const before = buyer.filter((t) => t.turn_id < turn.turn_id).at(-1);
-  const after = buyer.find((t) => t.turn_id > turn.turn_id);
+  const exchange = practiceExchange(item.evidence);
+  const turn = exchange?.response ?? item.evidence.rep[0];
+  const before = exchange?.prompt;
+  const after = exchange?.after;
   return {
     call_id: item.call_id,
     exchange_index: -1,
@@ -163,6 +147,7 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
   const missedCalls = new Set(focus.missed.map((i) => i.call_id)).size;
   const callSpan = (n: number) => (n === 1 ? "one call" : n + " calls");
   const summary = focus.missed.length ? guide.priority : "Keep doing this · " + focus.label;
+  const example = clips[0] ?? (win?.group === focus ? win.example : undefined);
   const drillFocus = refusal ? "Respect a clear refusal" : summary;
   return {
     headline:
@@ -237,7 +222,7 @@ export function buildCanonicalBrief(items: BriefFinding[], lastFocus?: string): 
       : [],
     drill: {
       focus: drillFocus,
-      line_to_practice: refusal ? respectRefusal : guide.line,
+      line_to_practice: refusal ? respectRefusal : example ? practice(example) : guide.line,
       review_question: refusal
         ? "Where did the buyer decline, and how did the rep close the conversation?"
         : guide.question,

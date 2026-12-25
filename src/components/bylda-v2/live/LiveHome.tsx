@@ -6,6 +6,9 @@ import {
   ArrowDownRight,
   AudioLines,
 } from "lucide-react";
+import { useSales } from "@/lib/bylda-v2/sales-service";
+import { priorities } from "@/lib/bylda-v2/sales";
+import { SalesPanel } from "./SalesEvidence";
 import { Imprint } from "../Edition";
 import { Initials } from "../insights";
 import { callName } from "@/lib/bylda-v2/call-display";
@@ -22,7 +25,9 @@ import {
 } from "@/lib/bylda-v2/canonical";
 import { repsQuery } from "@/lib/queries";
 import { loadObjectives } from "@/lib/bylda-v2/development-service";
+import { nextFocus, focusTask } from "@/lib/bylda-v2/focus-review";
 import {
+  clean,
   adequate,
   comparable,
   counts,
@@ -35,6 +40,8 @@ import { loadCoachingCallsPage, formatWhen } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
 import { TeamLandscape } from "./TeamLandscape";
+import "./behavior-profile-colors.css";
+import "./live-charts.css";
 
 const measures = ["Rate", "Change", "Volume"] as const;
 
@@ -63,7 +70,11 @@ function BehaviorProfile({
                     ? row.current.observed / row.current.eligible
                     : 0;
                   return (
-                    <g key={row.behavior} transform={`rotate(${-95 + index * 14} 80 80)`}>
+                    <g
+                      key={row.behavior}
+                      data-behavior={row.behavior}
+                      transform={`rotate(${-95 + index * 14} 80 80)`}
+                    >
                       <circle cx="80" cy="80" r={radius} pathLength="100" strokeDasharray="22 3" />
                       {fraction > 0 && (
                         <circle
@@ -119,7 +130,12 @@ function BehaviorProfile({
                 ? Math.abs(delta ?? 0) / 100
                 : (current ?? 0);
           return (
-            <div className="studio-rate-row" key={row.behavior} data-selected={row === active}>
+            <div
+              className="studio-rate-row"
+              key={row.behavior}
+              data-behavior={row.behavior}
+              data-selected={row === active}
+            >
               <button aria-pressed={row === active} onClick={() => setChoice(row.behavior)}>
                 <span>{behaviorLabels[row.behavior]}</span>
                 <span className="studio-segments" aria-hidden="true">
@@ -163,19 +179,23 @@ export function LiveHome() {
   const q = useQuery(canonicalExplorerQuery(c.organizationId, { repId, days, until }));
   const roster = useQuery({ ...repsQuery(c.organizationId), enabled: !c.manager && !!repId });
   const rows = ranked(q.data?.rows);
+  const sales = useSales(c, { rep: repId, days });
+  const order = sales.data?.rows && !sales.error ? priorities(sales.data) : [];
   const [choice, choose] = useState<string>();
   const choices = rows.filter(
     (row) => adequate(row.current) && row.current.observed < row.current.eligible,
   );
-  const focus = choices.find((row) => row.behavior === choice) ?? choices[0];
+  const focus =
+    choices.find((row) => row.behavior === choice) ??
+    order.map((p) => choices.find((row) => row.behavior === p.behavior)).find(Boolean) ??
+    choices[0];
+  const rationale = order.find((p) => p.behavior === focus?.behavior);
   function selectBehavior(value: string) {
     choose(value);
     document.getElementById("b2-main")?.scrollTo({ top: 0 });
   }
   const step = (d: number) =>
-    selectBehavior(
-      choices[(choices.indexOf(focus) + choices.length + d) % choices.length].behavior,
-    );
+    choose(choices[(choices.indexOf(focus) + choices.length + d) % choices.length].behavior);
   const behavior = focus?.behavior;
   const calls = useQuery({
     queryKey: ["v2-home-calls", c.organizationId, repId, days, behavior, until],
@@ -215,16 +235,11 @@ export function LiveHome() {
   const objectives = useInfiniteQuery({
     queryKey: ["v2-objectives", c.organizationId],
     initialPageParam: 0,
-    enabled: !c.manager,
+    enabled: !!c.organizationId,
     queryFn: ({ pageParam, signal }) => loadObjectives(c.organizationId, pageParam, signal),
     getNextPageParam: () => undefined,
   });
-  const active = objectives.data?.pages
-    .flat()
-    .find(
-      (o) =>
-        !["completed", "draft"].includes(o.status) && repId && o.participantIds.includes(repId),
-    );
+  const active = nextFocus(objectives.data?.pages.flat() ?? [], repId);
   const win = moments.find((m) => m.observed),
     miss = moments.find((m) => !m.observed);
   const lead = focus && guidance[focus.behavior as keyof typeof guidance];
@@ -242,6 +257,7 @@ export function LiveHome() {
   };
   const example = clips.find((x) => x.item && !x.item.observed && x.item.behavior_key === behavior);
   const plan = () => go("development", "create:" + behavior, repId ?? candidate?.rep_id);
+  const openFocus = () => go("development", "focus", active?.id);
   const openCalls = () => go("calls", undefined, undefined, { behavior });
   const openPersonalEvidence = (key: string) =>
     go("calls", undefined, undefined, { behavior: key });
@@ -273,6 +289,20 @@ export function LiveHome() {
             </div>
           )}
         </header>
+        {sales.error ? (
+          <button className="b2-link" onClick={() => void sales.refetch()}>
+            Retry sales results
+          </button>
+        ) : (
+          sales.data?.rows && (
+            <SalesPanel
+              data={sales.data}
+              behavior={behavior}
+              days={days}
+              open={(id) => go("call", undefined, id)}
+            />
+          )
+        )}
         {c.manager ? (
           <>
             <div className="studio-manager-top">
@@ -292,11 +322,32 @@ export function LiveHome() {
                         </span>
                       </h3>
                       <p>{lead.action}</p>
+                      <details>
+                        <summary>Why this focus?</summary>
+                        {rationale ? (
+                          <p>
+                            {rationale.missed} calls with misses · {rationale.recent} in 14 days ·{" "}
+                            {rationale.linked} linked deals · {rationale.minutes} minutes of
+                            recordings. Each recent call counts twice. Shorter review time breaks
+                            ties.
+                          </p>
+                        ) : (
+                          <p>
+                            Lowest observed rate among supported options unless you selected another
+                            behavior. Recent paired reviews are still limited.
+                          </p>
+                        )}
+                      </details>
                       <div className="ed-actions">
                         <button
                           onClick={() => {
                             if (!example?.item) return openCalls();
-                            go("call", undefined, example.call.id, { behavior });
+                            go(
+                              "call",
+                              "canonical:" + example.item.run_id + ":" + example.item.anchor,
+                              example.call.id,
+                              { behavior },
+                            );
                           }}
                         >
                           {example ? "Review example" : "Review calls"} <ArrowUpRight size={17} />
@@ -316,10 +367,18 @@ export function LiveHome() {
                         </button>
                         {choices.length > 1 && (
                           <div className="ed-step">
-                            <button aria-label="Previous behavior" onClick={() => step(-1)}>
+                            <button
+                              type="button"
+                              aria-label="Previous behavior"
+                              onClick={() => step(-1)}
+                            >
                               <ArrowLeft size={16} />
                             </button>
-                            <button aria-label="Next behavior" onClick={() => step(1)}>
+                            <button
+                              type="button"
+                              aria-label="Next behavior"
+                              onClick={() => step(1)}
+                            >
                               <ArrowRight size={16} />
                             </button>
                           </div>
@@ -334,8 +393,15 @@ export function LiveHome() {
                         ? "Import your first call to start coaching."
                         : rows.some((r) => adequate(r.current))
                           ? "No gaps in the behaviors with enough evidence."
-                          : "More calls are needed to choose a coaching focus."}
+                          : "Review an example while the sample grows."}
                     </h3>
+                    {!!q.data?.totalCalls && !rows.some((r) => adequate(r.current)) && (
+                      <p>
+                        {q.data.eligibleCalls} of {q.data.totalCalls} conversations have behavioral
+                        evidence. A pattern needs at least 15 opportunities for the same behavior
+                        across 3 calls.
+                      </p>
+                    )}
                     {q.data?.totalCalls ? (
                       <Go area="intelligence">See all behaviors</Go>
                     ) : (
@@ -350,8 +416,21 @@ export function LiveHome() {
             <div className="studio-manager-links">
               <section className="studio-side-note">
                 <h2>Development priorities</h2>
-                <p>{lead?.action ?? "Review coaching activities and assign the next focus."}</p>
-                <Go area="development">Review coaching plan</Go>
+                {active ? (
+                  <>
+                    <p>
+                      <strong>{active.title}</strong> · {focusTask(active).title}
+                    </p>
+                    <button className="b2-link" onClick={openFocus}>
+                      Review focus evidence ›
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>{lead?.action ?? "Review coaching activities and assign the next focus."}</p>
+                    <Go area="development">Review coaching plan</Go>
+                  </>
+                )}
               </section>
               <section className="studio-side-note">
                 <h2>Emerging patterns</h2>
@@ -364,8 +443,43 @@ export function LiveHome() {
               </section>
               <section className="studio-side-note">
                 <h2>Behavioral relationships</h2>
-                <p>Compare observed behaviors with the recorded conversation outcomes.</p>
+                <p>Check meeting attendance against the buyer’s response.</p>
                 <Go area="intelligence">Open the behavioral landscape</Go>
+              </section>
+              <section className="studio-side-note">
+                <h2>Team progression</h2>
+                {changes.length ? (
+                  <ul className="b2-progression-bars">
+                    {changes.map(({ behavior, current, previous }) => {
+                      const difference =
+                        (current.observed / current.eligible -
+                          previous.observed / previous.eligible) *
+                        100;
+                      return (
+                        <li key={behavior} data-behavior={behavior}>
+                          <span>{behaviorLabels[behavior]}</span>
+                          <span className="b2-progression-axis" aria-hidden="true">
+                            <i
+                              style={{
+                                left: `${50 + Math.min(0, difference / 2)}%`,
+                                width: `${Math.abs(difference) / 2}%`,
+                              }}
+                            />
+                          </span>
+                          <strong>
+                            {difference < 0 ? "−" : "+"}
+                            {Math.abs(difference).toFixed(1)} pp
+                          </strong>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p>No measured change across comparable periods.</p>
+                )}
+                <Go area="intelligence" view="trends">
+                  Weekly rates
+                </Go>
               </section>
             </div>
             <div className="ed-columns">
@@ -391,7 +505,14 @@ export function LiveHome() {
                           {call.repName ?? "Unassigned"} ·{" "}
                           {formatWhen(call.started_at ?? call.created_at)}
                         </small>
-                        {item?.evidence.buyer[0]?.text && <q>{item.evidence.buyer[0].text}</q>}
+                        {item?.explanation ? (
+                          <span className="bylda-takeaway">
+                            <span className="sr-only">AI interpretation. </span>
+                            {clean(item.explanation)}
+                          </span>
+                        ) : (
+                          item?.evidence.buyer[0]?.text && <q>{item.evidence.buyer[0].text}</q>
+                        )}
                       </button>
                       {item?.evidence.rep[0]?.start_s != null ? (
                         <button
@@ -496,13 +617,15 @@ export function LiveHome() {
                             : "Your next call starts here.")}
                     </h3>
                     <p>
-                      {miss
-                        ? coachingFor(miss).action
-                        : (personalGuide?.action ??
-                          "Review recent conversations for your next coaching focus.")}
+                      {active
+                        ? focusTask(active).title
+                        : miss
+                          ? coachingFor(miss).action
+                          : (personalGuide?.action ??
+                            "Review recent conversations for your next coaching focus.")}
                     </p>
                     <div className="studio-brief-actions">
-                      <Go area="development" view={active ? "assignments" : undefined}>
+                      <Go area="development" view="focus" id={active?.id}>
                         Open coaching
                       </Go>
                       {personalBehavior && (
@@ -553,7 +676,12 @@ export function LiveHome() {
                       <img src="/figma/studio/play.svg" alt="" />
                       <span>
                         <strong>{callName(call)}</strong>
-                        {item && <small>{item.explanation}</small>}
+                        {item?.explanation && (
+                          <span className="bylda-takeaway">
+                            <span className="sr-only">AI interpretation. </span>
+                            {clean(item.explanation)}
+                          </span>
+                        )}
                       </span>
                       <time>{formatWhen(call.started_at ?? call.created_at)}</time>
                     </button>

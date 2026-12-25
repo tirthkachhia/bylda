@@ -1,3 +1,5 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
+import { SalesEvidence } from "./SalesEvidence";
 import { useState } from "react";
 import { useLiveEvidence } from "./use-live-evidence";
 import { useWorkspace } from "../context";
@@ -23,6 +25,10 @@ export function LiveProspects() {
   return (
     <>
       <IntelligenceNav />
+      <SalesEvidence
+        days={sourceFilter?.days ?? 60}
+        rep={c.manager ? sourceFilter?.repId : c.representativeId}
+      />
       <QueryState pending={e.pending} error={e.error} retry={e.retry}>
         {!group || !example || !source ? (
           <Empty
@@ -97,6 +103,7 @@ export function LiveProspects() {
             <aside className="b2-inspector b2-call-coaching" aria-label="Selected buyer response">
               <p className="b2-meta">Example exchange · {group.items.length} observations</p>
               <h2>{BEHAVIOR_LABELS[group.family]}</h2>
+              <Interpretation text={example.assessment.interpretation} />
               <h3>Buyer’s words</h3>
               <blockquote>{source.text}</blockquote>
               {example.evidence.rep[0] && (

@@ -23,6 +23,7 @@ import { AccountSecurity } from "@/components/app/AccountSecurity";
 import { WorkspaceToolsNav } from "@/components/app/WorkspaceToolsNav";
 import { ProfilePhoto } from "@/components/app/ProfilePhoto";
 import { DeleteWorkspace } from "@/components/app/coaching/PrivacySettings";
+import { SalesContextSettings } from "@/components/app/coaching/SalesContextSettings";
 import { BillingPlans } from "@/components/app/coaching/BillingPlans";
 import { coachingUsageQuery } from "@/lib/coaching/usage";
 import { csvText, downloadFile } from "@/lib/download";
@@ -50,6 +51,7 @@ const groups = [
   [
     "Intelligence",
     [
+      ["sales-context", "Offer & coaching"],
       ["analysis", "Analysis preferences"],
       ["methodology", "Methodology"],
       ["rules", "Behavior rules"],
@@ -138,6 +140,8 @@ function Settings() {
             <RolePermissions />
           ) : tab === "plan" ? (
             <Billing />
+          ) : tab === "sales-context" ? (
+            <SalesContextSettings />
           ) : tab === "usage" ? (
             <Usage />
           ) : (

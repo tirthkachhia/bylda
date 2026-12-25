@@ -1,3 +1,4 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import type { RepReport, ReportCitation } from "@/lib/coaching/types";
 import "./report-call-breakdown.css";
 
@@ -77,11 +78,13 @@ export function ReportCallBreakdown({
                   </summary>
                   <div className="report-call-body">
                     <a href={link}>Open exchange · {x.at}</a>
-                    <ReportDialogue citation={x} />
+                    <Interpretation text={x.reason ?? x.situation} />
                     <p>
-                      <strong>{skill.example_observed ? "What worked" : "What was missed"}</strong>{" "}
-                      {x.reason ?? x.situation}
+                      <strong>
+                        {skill.example_observed ? "What worked" : "What was missed"}
+                      </strong>{" "}
                     </p>
+                    <ReportDialogue citation={x} />
                     <p>
                       <strong>Suggested wording</strong> {skill.practice}
                     </p>

@@ -38,7 +38,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     subject === "call"
       ? [
           "Where could the rep have clarified a concern?",
-          "Show the buyer’s exact words",
+          service.mode === "live" ? "What is the CRM outcome?" : "Show the buyer’s exact words",
           "What should the rep try next?",
         ]
       : subject === "report" || subject === "reports"
@@ -57,7 +57,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
             ? [
                 "Who needs coaching first?",
                 "Show a missed objection",
-                "Which behaviors are improving?",
+                service.mode === "live" ? "Show sales outcomes" : "Which behaviors are improving?",
               ]
             : [
                 "What should I practice next?",
@@ -396,7 +396,25 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                 </div>
               </section>
               <aside>
-                {source ? (
+                {answer?.salesSources?.length ? (
+                  <>
+                    <div className="ed-caption">
+                      Linked calls · Latest {answer.salesSources.length}
+                    </div>
+                    {answer.salesSources.map((r) => (
+                      <button
+                        key={r.call}
+                        className="b2-evidence-reference"
+                        onClick={() => {
+                          onClose();
+                          go("call", undefined, r.call);
+                        }}
+                      >
+                        {r.label} <ArrowUpRight size={17} />
+                      </button>
+                    ))}
+                  </>
+                ) : source ? (
                   <>
                     <div className="ed-caption">
                       Call evidence{" "}

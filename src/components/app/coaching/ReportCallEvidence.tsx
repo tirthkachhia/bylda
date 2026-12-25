@@ -1,3 +1,4 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
@@ -35,6 +36,7 @@ export function ReportCallEvidence({
   return (
     <>
       <div className="page30-evidence">
+        <Interpretation text={citation.reason ?? citation.why_it_matters} />
         <div className="page30-evidence-heading">
           <span className="page30-label">From the call</span>
           {at !== null && <span className="page30-chip font-mono">{citation.at}</span>}
@@ -53,11 +55,6 @@ export function ReportCallEvidence({
             </div>
           )}
         </dl>
-        {citation.why_it_matters && (
-          <p className="page30-interpretation">
-            <span aria-hidden="true">◇</span> Bylda’s interpretation · {citation.why_it_matters}
-          </p>
-        )}
         <div className="flex flex-wrap items-start gap-2">
           <button
             type="button"
@@ -266,6 +263,7 @@ function InlineCall({
       )}
       {event && (
         <div className="page30-evidence" aria-live="polite">
+          <Interpretation text={event.interpretation} />
           <p>
             <strong>Observed behavior</strong> · {event.rep_behavior}
           </p>
@@ -277,11 +275,6 @@ function InlineCall({
           {event.coaching_action && (
             <p>
               <strong>Recommended action</strong> · {event.coaching_action}
-            </p>
-          )}
-          {event.interpretation && (
-            <p className="page30-interpretation">
-              ◇ Bylda’s interpretation · {event.interpretation}
             </p>
           )}
         </div>

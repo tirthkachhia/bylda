@@ -1,3 +1,4 @@
+import { SalesEvidence } from "./SalesEvidence";
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -219,6 +220,7 @@ export function LiveTeamReportReader() {
               {q.data.callCount} distinct calls · {q.data.missingRepIds.length} members without a
               completed source report.
             </p>
+            {format === "reader" && <SalesEvidence report={q.data.id} />}
             <Notice>{q.data.limitation}</Notice>
             {!q.data.alignedWindows && (
               <Notice tone="warning">

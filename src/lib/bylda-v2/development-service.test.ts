@@ -1,8 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
-import { coachingWrite } from "./development-service";
+import { coachingWrite, loadObjectives } from "./development-service";
 beforeEach(() => vi.clearAllMocks());
+it("freezes the manager's completed sample but keeps later observation and personal projections live", async () => {
+  const completed = {
+    status: "completed",
+    scope: "authorized_cohort",
+    followUp: { eligible: 24 },
+    result: { followUp: { eligible: 19 } },
+  };
+  mocks.rpc.mockReturnValueOnce({
+    abortSignal: async () => ({
+      data: [
+        completed,
+        { ...completed, status: "monitoring" },
+        { ...completed, scope: "personal_projection", result: null },
+      ],
+    }),
+  });
+  const rows = await loadObjectives("org", 0, new AbortController().signal);
+  expect(rows.map((row) => row.followUp?.eligible)).toEqual([19, 24, 24]);
+});
 describe("durable write reconciliation", () => {
   it("classifies an explicit database business-rule rejection as failed", async () => {
     mocks.rpc.mockResolvedValueOnce({

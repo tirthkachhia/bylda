@@ -85,7 +85,7 @@ describe("saved-transcript re-analysis", () => {
     expect(ack).not.toHaveBeenCalled();
     expect(retry).toHaveBeenCalledWith({ delaySeconds: 30 });
     await worker.queue({ messages: [{ body: item, attempts: 3, ack, retry }] }, {} as Env);
-    expect(state.stage).toHaveBeenCalledWith({}, item.call_id, "failed", {
+    expect(state.stage).toHaveBeenCalledWith({}, item.call_id, "analysis_failed", {
       coaching_error: "Saved-transcript analysis did not complete",
     });
     expect(ack).toHaveBeenCalledTimes(1);

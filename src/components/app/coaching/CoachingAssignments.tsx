@@ -1,3 +1,4 @@
+import { AssignmentDelivery, DeliveryNotice } from "./AssignmentDelivery";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,11 +37,13 @@ export function AssignmentForm({
     [date, setDate] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [saved, setSaved] = useState<CoachingAssignment>();
+  const recipients = reps.data?.filter((r) => r.id === repId) ?? [];
   async function save() {
     setBusy(true);
     setError("");
     try {
-      await createCoachingAssignment({
+      const assignment = await createCoachingAssignment({
         organization_id: org,
         rep_id: repId,
         call_id: callId,
@@ -49,10 +52,10 @@ export function AssignmentForm({
         note,
         check_in_at: date,
       });
+      setSaved(assignment);
       await qc.invalidateQueries({ queryKey: ["coaching-assignments", org] });
       setFocus("");
       setNote("");
-      onSaved?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Assignment could not save.");
     } finally {
@@ -66,8 +69,30 @@ export function AssignmentForm({
         <p>Checking permission…</p>
       ) : !permission.data ? (
         <p>Only workspace managers can assign coaching.</p>
-      ) : (
+      ) : saved ? (
         <>
+          <p role="status">Assigned in Bylda. No email sent.</p>
+          <AssignmentDelivery
+            people={recipients}
+            view="assignments"
+            id={saved.id}
+            title={saved.focus}
+            due={"Check-in · " + saved.check_in_at}
+            note={saved.note}
+          />
+          <button
+            type="button"
+            className="figma-button"
+            onClick={() => {
+              setSaved(undefined);
+              onSaved?.();
+            }}
+          >
+            Done
+          </button>
+        </>
+      ) : (
+        <fieldset disabled={busy} className="space-y-3">
           <label className="figma-field">
             Rep
             <select
@@ -110,10 +135,7 @@ export function AssignmentForm({
               This call{runId ? " and its retained analysis" : ""} will be attached as evidence.
             </p>
           )}
-          <p className="text-xs text-by-text-secondary">
-            Assignment is saved in the workspace. A check-in records manager follow-through;
-            completion is not proof of improved sales.
-          </p>
+          <DeliveryNotice people={recipients} />
           <button
             className="figma-button"
             type="button"
@@ -122,7 +144,7 @@ export function AssignmentForm({
           >
             {busy ? "Saving…" : "Assign focus"}
           </button>
-        </>
+        </fieldset>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
@@ -147,6 +169,17 @@ function AssignmentCard({
   detailed?: boolean;
 }) {
   const { user } = useAuth();
+  const reps = useQuery(repsQuery(row.organization_id));
+  const delivery = manager && row.status === "active" && (
+    <AssignmentDelivery
+      people={reps.data?.filter((r) => r.id === row.rep_id) ?? []}
+      view="assignments"
+      id={row.id}
+      title={row.focus}
+      due={"Check-in · " + row.check_in_at}
+      note={row.note}
+    />
+  );
   const practiceKey =
     detailed && !manager && user
       ? `bylda-practice:${user.id}:${row.organization_id}:${row.id}`
@@ -206,6 +239,7 @@ function AssignmentCard({
         </div>
         <p>{row.note}</p>
         <span className="page30-muted">Check-in {row.check_in_at}</span>
+        {delivery}
         <Link className="figma-button" to="/app/coaching" search={{ assignment: row.id }}>
           Open coaching focus
         </Link>
@@ -234,6 +268,7 @@ function AssignmentCard({
           <h2>{manager ? "Focus" : "Practice"}</h2>
           <p className="whitespace-pre-wrap">{row.note || row.focus}</p>
           <p className="page30-muted">Check-in {row.check_in_at}</p>
+          {delivery}
           {!manager && (
             <div className="space-y-3">
               <p className="page30-muted">Practice and usefulness are saved on this device.</p>

@@ -2,6 +2,7 @@ import { behaviorLabels } from "./types";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ActionOutcomeError } from "./action-error";
+import type { FocusEvidence } from "./focus-review";
 import type { BehaviorKey, DevelopmentObjective, Measurement } from "./types";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -18,6 +19,10 @@ export type ApprovedBehavior = {
   minimum_calls: number;
 };
 export type SourceMeasurement = Measurement & {
+  definitionId?: string;
+  definitionVersion?: number;
+  sampleAdequate?: boolean;
+  cohortIds?: string[];
   eventIds: string[];
   calls: number;
   contextKeys: string[];
@@ -31,7 +36,12 @@ export type LiveObjective = Omit<DevelopmentObjective, "baseline" | "followUp"> 
   canManage: boolean;
   acknowledged: boolean;
   activeWindowEnd: string;
-  result: { conclusion: string; limitation: string } | null;
+  result: {
+    conclusion: string;
+    limitation: string;
+    baseline?: SourceMeasurement;
+    followUp?: SourceMeasurement;
+  } | null;
 };
 export const behaviorDefinitionsQuery = (org: string) =>
   queryOptions({
@@ -69,6 +79,30 @@ export async function loadObjectives(
     .abortSignal(signal);
   if (error) throw error;
   if (!Array.isArray(data)) throw new Error("Objectives are unavailable.");
+  // A completed manager review is frozen. Later calls belong to a new observation window.
+  return data.map((o: LiveObjective) =>
+    o.status === "completed" && o.scope === "authorized_cohort" && o.result?.followUp
+      ? { ...o, followUp: o.result.followUp }
+      : o,
+  );
+}
+export async function loadFocusEvidence(
+  org: string,
+  id: string,
+  signal: AbortSignal,
+): Promise<FocusEvidence | null> {
+  const { data, error } = await db
+    .rpc("coaching_focus_evidence", { p_org: org, p_objective: id })
+    .abortSignal(signal);
+  if (error) throw error;
+  if (!data) return null;
+  if (
+    data.id !== id ||
+    !data.windows?.baseline ||
+    !data.baseline?.eventIds ||
+    typeof data.definition !== "string"
+  )
+    throw new Error("The saved evidence could not be verified.");
   return data;
 }
 export async function previewObjective(

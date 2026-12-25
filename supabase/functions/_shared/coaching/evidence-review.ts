@@ -50,35 +50,69 @@ export function behaviorClaims(analysis: BehaviorAnalysis) {
 export function applyEvidenceReview(analysis: BehaviorAnalysis, raw: unknown, source: Evidence[]) {
   const reviews = (raw as { reviews?: unknown } | null)?.reviews;
   if (!Array.isArray(reviews)) throw new Error("Evidence review returned an incomplete result.");
-  const supported = (id: string) => {
+  const byId = new Map(source.map((t) => [t.turn_id, t]));
+  const supported = (id: string, evidence: Evidence[], required: Evidence[][]) => {
     const matches = reviews.filter((row) => row?.claim_id === id);
     if (matches.length !== 1) return false;
     const review = matches[0];
-    return (
-      review.verdict === "supported" &&
-      Array.isArray(review.quotes) &&
-      review.quotes.length > 0 &&
-      review.quotes.every(
-        (q: { turn_id?: unknown; quote?: unknown }) =>
-          Number.isInteger(q?.turn_id) &&
-          typeof q.quote === "string" &&
-          q.quote.trim().length > 0 &&
-          source.some(
-            (turn) => turn.turn_id === q.turn_id && turn.text.includes(q.quote as string),
-          ),
+    if (review.verdict !== "supported" || !Array.isArray(review.quotes) || !review.quotes.length)
+      return false;
+    const verified = new Set<number>();
+    for (const quote of review.quotes) {
+      const turn = byId.get(quote?.turn_id);
+      if (
+        !turn ||
+        typeof quote.quote !== "string" ||
+        !turn.text.includes(quote.quote) ||
+        !evidence.some(
+          (t) => t.turn_id === turn.turn_id && t.speaker === turn.speaker && t.text === turn.text,
+        )
       )
-    );
+        return false;
+      // Short replies can be meaningful in full. A fragment such as
+      // "yes" inside a longer, conditional reply cannot verify it.
+      const excerpt = quote.quote.trim();
+      if (
+        !excerpt ||
+        excerpt.length < Math.min(8, turn.text.trim().length) ||
+        !/[\p{L}\p{N}]/u.test(excerpt)
+      )
+        return false;
+      verified.add(turn.turn_id);
+    }
+    return required.every((group) => group.some((t) => verified.has(t.turn_id)));
   };
-  const accepted = analysis.events.filter((event) => supported(event.occurrence_key));
+  const accepted = analysis.events.filter((event) => {
+    const { rep_evidence: rep, buyer_evidence: buyer, context_evidence: context } = event;
+    return supported(
+      event.occurrence_key,
+      [...context, ...rep, ...buyer],
+      buyer.length ? [rep, buyer] : [rep],
+    );
+  });
   analysis.rejected += analysis.events.length - accepted.length;
   analysis.events = accepted;
   for (const [dimension, finding] of Object.entries(analysis.dimensions)) {
-    if (finding.assessment !== "unknown" && !supported(`dimension:${dimension}`)) {
+    const rep = finding.evidence.filter((t) => t.speaker === "rep");
+    const buyer = finding.evidence.filter((t) => t.speaker === "customer");
+    const required =
+      dimension === "buyer_state"
+        ? [buyer]
+        : dimension === "sales_effectiveness"
+          ? [rep, buyer]
+          : dimension === "rep_behavior" || dimension === "risk_review"
+            ? [rep]
+            : [finding.evidence];
+    if (
+      finding.assessment !== "unknown" &&
+      !supported("dimension:" + dimension, finding.evidence, required)
+    ) {
+      delete finding.policy_reference;
       finding.assessment = "unknown";
       finding.explanation = "The evidence review did not establish this claim.";
     }
   }
-  if (!supported("final_state"))
+  if (!supported("final_state", analysis.final_state.evidence, [analysis.final_state.evidence]))
     analysis.final_state = { label: "Unknown", evidence: [], verification: "unknown" };
   return analysis;
 }

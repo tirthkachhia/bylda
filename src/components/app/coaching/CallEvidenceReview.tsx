@@ -1,3 +1,4 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { BEHAVIOR_LABELS, timeLabel } from "@/lib/coaching/behavior";
@@ -214,6 +215,7 @@ export function CallEvidenceReview({
         {event ? (
           <>
             <p className="b2-meta">Selected exchange · {time(event)}</p>
+            <Interpretation text={event.interpretation} />
             {action && (
               <div className="b2-call-next-action">
                 <h3>
@@ -230,12 +232,6 @@ export function CallEvidenceReview({
             )}
             {!action && (
               <p className="b2-meta">Review this exchange before choosing an adjustment.</p>
-            )}
-            {event.interpretation && (
-              <>
-                <h3>What this may suggest</h3>
-                <p>{event.interpretation}</p>
-              </>
             )}
             <details>
               <summary>Context and limits</summary>

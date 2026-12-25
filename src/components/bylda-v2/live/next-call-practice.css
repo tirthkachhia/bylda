@@ -1,0 +1,120 @@
+.b2-next-practice {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.b2-next-practice :is(h3, h4, blockquote, p) {
+  margin: 0;
+}
+.b2-next-practice h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.b2-next-practice h4 {
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin-block-start: 0.25rem;
+}
+.b2-next-practice blockquote {
+  font-size: clamp(1.05rem, 2vw, 1.26rem);
+  line-height: 1.45;
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 1rem;
+  margin-block: 0.45rem;
+}
+.b2-next-practice .b2-button {
+  justify-self: start;
+}
+.b2-next-practice .b2-rehearsal {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.b2-rehearsal h4 {
+  color: var(--wine, #852337);
+  line-height: 1.45;
+}
+.b2-next-practice .b2-rehearsal blockquote,
+.b2-next-practice .b2-rehearsal-follow p {
+  font:
+    600 clamp(1rem, 1.45vw, 1.2rem)/1.4 Geist,
+    sans-serif;
+  letter-spacing: -0.02em;
+  color: var(--ink, inherit);
+  border: 0;
+  padding: 0;
+  margin: 0.3rem 0 0;
+}
+.b2-rehearsal-follow {
+  margin-block-start: 1rem;
+  border-inline-start: 2px solid var(--wine, #852337);
+  padding-inline-start: 0.9rem;
+}
+.b2-next-practice .b2-rehearsal-check {
+  margin-top: 1.1rem;
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
+.b2-rehearsal-check strong {
+  margin-right: 0.3rem;
+}
+.b2-rehearsal-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.b2-rehearsal textarea {
+  width: 100%;
+  font: inherit;
+}
+.b2-rehearsal details {
+  font-size: 0.89rem;
+  line-height: 1.5;
+}
+.b2-rehearsal summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.b2-rehearsal details p,
+.b2-rehearsal details small {
+  display: block;
+  margin-block-start: 0.6rem;
+}
+.b2-next-practice {
+  container-type: inline-size;
+}
+@container (min-width: 44rem) {
+  .b2-rehearsal-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 2rem;
+  }
+  .b2-rehearsal-pair .b2-rehearsal-follow {
+    margin-block-start: 0;
+    padding-inline-start: 1.5rem;
+  }
+  .b2-rehearsal-check {
+    grid-column: 1 / -1;
+  }
+}
+
+.b2-preview-offer {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 500;
+}
+.b2-preview-offer input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 8px;
+}

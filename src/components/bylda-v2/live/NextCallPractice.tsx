@@ -1,0 +1,136 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invokeEdge } from "@/lib/invokeEdge";
+import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
+import { Action } from "../primitives";
+import { useWorkspace } from "../context";
+import { PracticeScript } from "./PracticeScript";
+import "./next-call-practice.css";
+
+type Result = {
+  state: "preview" | "available" | "ready" | "withheld" | "generating" | "unavailable";
+  version?: number;
+  canGenerate?: boolean;
+  practice?: Practice;
+};
+export function NextCallPractice({ call, run }: { call: string; run: string }) {
+  const { service } = useWorkspace();
+  const c = service.context!;
+  const cache = useQueryClient();
+  const queryKey = ["sales-context", c.organizationId, c.userId, "next-call", call, run];
+  const request = (action: "read" | "generate", version?: number, signal?: AbortSignal) =>
+    invokeEdge<Result>(
+      "coaching-practice",
+      { call_id: call, run_id: run, action, version },
+      { retries: 0, timeoutMs: action === "generate" ? 75000 : 15000, signal },
+    );
+  const q = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => request("read", undefined, signal),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: (q) => (q.state.data?.state === "generating" ? 4000 : false),
+  });
+  const write = useMutation({
+    mutationFn: (version: number) => request("generate", version),
+    retry: false,
+    onSettled: () => cache.invalidateQueries({ queryKey }),
+  });
+  const data = q.data;
+  if (q.isError)
+    return (
+      <p className="b2-meta">
+        Practice unavailable. <button onClick={() => void q.refetch()}>Retry</button>
+      </p>
+    );
+  if (!data || data.state === "unavailable" || (data.state !== "available" && !data.canGenerate))
+    return null;
+  if (data.state === "preview")
+    return <OfferPreview key={queryKey.join(":")} call={call} run={run} />;
+  const practice = data.practice;
+  const busy = write.isPending || data.state === "generating";
+  return (
+    <section className="b2-next-practice" aria-label="Next-call practice">
+      <div className="b2-meta">Team profile v{data.version} · Ungraded practice</div>
+      <h3>Practice for the next call</h3>
+      {busy ? (
+        <p role="status">Writing and checking a practice question…</p>
+      ) : data.state === "available" && practice ? (
+        <PracticeScript key={data.version} practice={practice} call={call} run={run} />
+      ) : data.state === "withheld" ? (
+        <p>
+          No script passed review for this call and team profile. Try another call with a clear
+          discovery question.
+        </p>
+      ) : (
+        <>
+          <p>
+            Use a question from this call and your latest offer to rehearse discovery with a new
+            prospect. The saved assessment stays unchanged.
+          </p>
+          {write.isError && (
+            <p role="alert">Practice could not finish. Check the team profile and try again.</p>
+          )}
+          <Action
+            disabled={!data.version || q.isFetching}
+            onClick={() => data.version && write.mutate(data.version)}
+          >
+            Generate practice
+          </Action>
+        </>
+      )}
+    </section>
+  );
+}
+
+function OfferPreview({ call, run }: { call: string; run: string }) {
+  const [offer, setOffer] = useState("");
+  const preview = useMutation({
+    mutationFn: () =>
+      invokeEdge<Result>(
+        "coaching-practice",
+        { call_id: call, run_id: run, action: "preview", offer: offer.trim() },
+        { retries: 0, timeoutMs: 75000 },
+      ),
+    retry: false,
+    gcTime: 0,
+  });
+  return (
+    <section className="b2-next-practice" aria-label="Next-call practice">
+      <div className="b2-meta">Manager preview · Not saved</div>
+      <h3>Practice for the next call</h3>
+      <label className="b2-preview-offer">
+        What do you sell?
+        <input
+          maxLength={120}
+          type="text"
+          autoComplete="off"
+          placeholder="Product or service"
+          value={offer}
+          disabled={preview.isPending}
+          onChange={(event) => {
+            setOffer(event.target.value);
+            preview.reset();
+          }}
+        />
+      </label>
+      {preview.isPending ? (
+        <p role="status">Writing and checking your questions…</p>
+      ) : preview.data?.practice ? (
+        <PracticeScript practice={preview.data.practice} call={call} run={run} />
+      ) : (
+        <>
+          {preview.isError && (
+            <p role="alert">Check the product name or refresh this call and try again.</p>
+          )}
+          {preview.data && (
+            <p role="status">No verified exercise for this offer. Try a different call.</p>
+          )}
+          <Action disabled={!offer.trim()} onClick={() => preview.mutate()}>
+            Preview practice
+          </Action>
+        </>
+      )}
+    </section>
+  );
+}

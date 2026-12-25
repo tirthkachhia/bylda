@@ -89,7 +89,7 @@ export function LivePeople() {
                 </button>
               )}
             </div>
-            <BehaviorTable repId={person.id} />
+            <BehaviorTable repId={person.id} days={days} />
             <Go area="reports">Reports</Go>
           </>
         ) : (
@@ -133,7 +133,7 @@ export function LivePeople() {
               rep && (
                 <div key={rep.id}>
                   <h2>{rep.name}</h2>
-                  <BehaviorTable compact repId={rep.id} />
+                  <BehaviorTable compact repId={rep.id} days={days} />
                 </div>
               ),
           )}

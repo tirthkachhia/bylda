@@ -91,6 +91,17 @@ describe("downloadAudio", () => {
     expect((init.headers as Record<string, string>).apikey).toBe("SERVICE");
   });
 
+  it("uses the validated upload type when storage returns a generic MIME type", async () => {
+    const f = fetchSequence([
+      new Response("abcde", {
+        headers: { "content-length": "5", "content-type": "application/octet-stream" },
+      }),
+    ]);
+    const audio = await downloadAudio(env, "org/user/call.wav", f, "audio/wav");
+    expect(audio.contentType).toBe("audio/wav");
+    expect(audio.sizeBytes).toBe(5);
+  });
+
   it("buffers when content-length is missing", async () => {
     const f = fetchSequence([new Response("abc", { status: 200 })]);
     const audio = await downloadAudio(env, "p.mp3", f);
@@ -211,14 +222,14 @@ describe("triggerAnalysis", () => {
     expect((init.headers as Record<string, string>).apikey).toBeUndefined();
   });
 
-  it("returns false on HTTP failure and on a thrown fetch", async () => {
+  it("distinguishes a rejected invocation from an unknown transport result", async () => {
     expect(
       await triggerAnalysis(env, "c", fetchSequence([new Response("x", { status: 500 })])),
     ).toBe(false);
     const throwing = vi.fn(async () => {
       throw new Error("network");
     }) as unknown as typeof fetch;
-    expect(await triggerAnalysis(env, "c", throwing)).toBe(false);
+    expect(await triggerAnalysis(env, "c", throwing)).toBe("waiting");
   });
 });
 

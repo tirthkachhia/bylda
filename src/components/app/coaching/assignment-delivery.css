@@ -1,0 +1,50 @@
+.assignment-delivery,
+.delivery-note {
+  margin-block: 12px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line, #dad7d3);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.assignment-delivery summary {
+  font-weight: 650;
+  color: var(--wine, #8a2034);
+  cursor: pointer;
+  padding-block: 6px;
+}
+.assignment-delivery > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+.assignment-delivery > div :is(a, button) {
+  border: 1px solid var(--line, #dad7d3);
+  background: var(--paper, white);
+  color: var(--ink, #201f1c);
+  font:
+    600 13px/1.4 Geist,
+    sans-serif;
+  padding: 10px 12px;
+  min-height: 42px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.assignment-delivery > div button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.assignment-delivery > span {
+  display: block;
+}
+.assignment-delivery label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assignment-delivery select {
+  max-width: 65%;
+  padding: 8px;
+}

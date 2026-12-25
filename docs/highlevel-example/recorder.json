@@ -1,0 +1,17 @@
+{
+  "source": "recorder",
+  "workspace": "synthetic-workspace",
+  "location": "sample-location",
+  "from": "2025-03-01T00:00:00Z",
+  "until": "2025-04-01T00:00:00Z",
+  "asOf": "2025-04-06T00:00:00Z",
+  "rows": [
+    {
+      "call": "call-1",
+      "rep": "rep-1",
+      "at": "2025-03-21T13:00:00Z",
+      "buyer": "buyer-1",
+      "deal": "deal-1"
+    }
+  ]
+}

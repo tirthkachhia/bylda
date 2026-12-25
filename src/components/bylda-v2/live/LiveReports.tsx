@@ -1,3 +1,5 @@
+import { SalesEvidence } from "./SalesEvidence";
+import { salesDb } from "@/lib/bylda-v2/sales-service";
 import { ReportArchiveRow } from "../ReportArchiveRow";
 import { ReportCallCount, StoredPublication } from "./StoredPublication";
 import { useRef, useState } from "react";
@@ -28,6 +30,20 @@ export function LiveReports() {
     [error, setError] = useState("");
   const reps = useQuery(repsQuery(c.organizationId));
   const [kind, setKind] = useState(c.manager && location.view === "team" ? "team" : "all");
+  const flagged = useQuery({
+    queryKey: ["reports-to-review", c.organizationId, c.userId, rep],
+    enabled: c.manager,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await salesDb()
+        .rpc("coaching_reports_to_review", { p_org: c.organizationId, p_rep: rep || null })
+        .abortSignal(signal);
+      if (error || !Array.isArray(data)) throw new Error("Review status unavailable");
+      return data as { id: string; date: string; issue: string }[];
+    },
+  });
   const generationKey = useRef(crypto.randomUUID());
   const q = useInfiniteQuery({
     queryKey: ["v2-reports", c.organizationId, rep],
@@ -72,6 +88,7 @@ export function LiveReports() {
           <p>Saved coaching reports and the calls behind them.</p>
         </div>
       </header>
+      <SalesEvidence rep={rep || null} days={60} />
       <div className="b2-toolbar b2-report-controls">
         <select aria-label="Report type" value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="all">All reports</option>
@@ -100,6 +117,28 @@ export function LiveReports() {
           </Action>
         )}
       </div>
+      {c.manager &&
+        kind !== "team" &&
+        (flagged.error ? (
+          <button className="b2-link" onClick={() => void flagged.refetch()}>
+            Retry report checks
+          </button>
+        ) : (
+          !!flagged.data?.length && (
+            <details className="sales-panel">
+              <summary>{flagged.data.length} saved reports to check</summary>
+              {flagged.data.map((r) => (
+                <button
+                  className="sale-row"
+                  key={r.id}
+                  onClick={() => go("report", undefined, r.id)}
+                >
+                  {r.date} · {r.issue} ↗
+                </button>
+              ))}
+            </details>
+          )
+        ))}
       {kind !== "team" && (
         <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
           {!rows.length ? (
@@ -280,6 +319,7 @@ export function LiveReportReader() {
           onChange={(e) => setFormat(e.target.value)}
         >
           <option value="reader">Reader</option>
+          {c.manager && <option value="recipient">Rep preview</option>}
           <option value="email">Email preview</option>
           <option value="print">Print layout</option>
         </select>
@@ -320,7 +360,15 @@ export function LiveReportReader() {
                 )}
               </nav>
             )}
-            <StoredPublication row={q.data} org={c.organizationId} format={format} />
+            {format === "reader" && <SalesEvidence report={q.data.id} />}
+            {format === "recipient" && (
+              <p className="b2-meta">Saved publication only · Live manager notes hidden</p>
+            )}
+            <StoredPublication
+              row={q.data}
+              org={c.organizationId}
+              format={format === "recipient" ? "reader" : format}
+            />
             {format === "reader" && (
               <aside className="b2-inspector">
                 <p className="b2-meta">SAVED REPORT</p>

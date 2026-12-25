@@ -1,3 +1,5 @@
+import { suggestedScript } from "../../../supabase/functions/_shared/coaching/script-model";
+import { practiceExchange } from "../../../supabase/functions/_shared/coaching/practice-script";
 import type { CanonicalExplorerRow, CanonicalObservation } from "./canonical";
 import { behaviorLabels, type BehaviorKey } from "./types";
 import {
@@ -69,20 +71,31 @@ export const guidance = {
 export function coachingFor(item: CanonicalObservation) {
   const guide = guidance[item.behavior_key as keyof typeof guidance];
   const turns = [...item.evidence.context, ...item.evidence.rep, ...item.evidence.buyer];
+  const script = suggestedScript(item.behavior_key, practiceExchange(item.evidence));
   const refused = turns.some((t) => t.speaker === "customer" && isBuyerRefusal(t.text));
   return {
     ...guide,
+    refused,
+    script,
     observationId: item.id,
     label: behaviorLabels[item.behavior_key],
     why: refused
       ? "The buyer has declined. Respect their decision."
-      : item.observed
-        ? "This is an example to repeat when the same situation comes up."
-        : guide.why,
-    action: refused ? respectRefusal : guide.action,
+      : script?.stop
+        ? "The buyer needs to end the conversation."
+        : item.observed
+          ? "This is an example to repeat when the same situation comes up."
+          : guide.why,
+    action: refused
+      ? respectRefusal
+      : script?.stop
+        ? "Let the buyer go without asking for another commitment."
+        : guide.action,
     check: refused
       ? "On the next 5 clear refusals, check that the rep stops pitching."
-      : guide.check,
+      : script?.stop
+        ? "Did the rep give the buyer space to leave?"
+        : (script?.check ?? guide.check),
     turns: [...new Map(turns.map((t) => [t.turn_id, t])).values()].sort(
       (a, b) => a.turn_id - b.turn_id,
     ),

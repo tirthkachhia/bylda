@@ -38,7 +38,7 @@ export const reportGuidance = {
     why: "A quick acknowledgment can leave a misunderstanding in place. A short recap gives the buyer a chance to correct it.",
     action:
       "Restate the buyer’s main constraint in your own words, then pause for confirmation or a correction.",
-    line: "It sounds like the main issue is [buyer’s concern]. Did I get that right?",
+    line: "What would you add or correct in my summary?",
     repeat:
       "Compare the buyer’s words with the rep’s response. Identify the detail the rep picked up on.",
     win: "The rep acknowledged the buyer’s point and followed up on it",
@@ -54,7 +54,7 @@ export const reportGuidance = {
     why: "If the action or owner is unclear, each side may be waiting for the other to move first.",
     action:
       "If the buyer wants to continue, name the action, owner and timing. Wait for the buyer to agree or suggest a change.",
-    line: "I can [agreed action] by [time]. Would that work for you?",
+    line: "Would you like to continue? If so, what should each of us do next, and when?",
     repeat:
       "Listen for the proposed action and the buyer’s explicit agreement. Practice that handoff.",
     win: "The rep confirmed a specific next step with the buyer",

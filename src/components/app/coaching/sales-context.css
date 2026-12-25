@@ -1,0 +1,147 @@
+.sales-editor {
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  --sales-rule: color-mix(in srgb, currentColor 17%, transparent);
+  --sales-muted: color-mix(in srgb, currentColor 75%, transparent);
+}
+.sales-editor form,
+.sales-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.sales-editor form {
+  margin-top: 22px;
+}
+.sales-editor :is(label, summary) {
+  font-weight: 550;
+  font-size: 14px;
+}
+.sales-editor small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sales-muted);
+  margin-left: 5px;
+}
+.sales-editor :is(input:not([type="checkbox"], [type="file"]), textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  color: inherit;
+  background-color: transparent;
+  border: 1px solid var(--sales-rule);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.sales-editor :is(input, textarea)::placeholder {
+  color: var(--sales-muted);
+  opacity: 0.84;
+}
+.sales-editor :is(label, textarea, input) {
+  min-width: 0;
+}
+.sales-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.sales-editor :is(.sales-extra, .sales-history) {
+  border-block: 1px solid var(--sales-rule);
+  padding-block: 13px;
+}
+.sales-extra summary,
+.sales-file,
+.sales-notes > label,
+.sales-editor .sales-switch,
+.sales-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sales-editor summary {
+  cursor: pointer;
+}
+.sales-extra summary,
+.sales-file {
+  justify-content: space-between;
+}
+.sales-extra[open] summary svg {
+  transform: rotate(180deg);
+}
+.sales-extra > p,
+.sales-editor .sales-hint {
+  font-size: 13px;
+  color: var(--sales-muted);
+  margin-top: 7px;
+}
+.sales-file {
+  margin-top: 7px;
+}
+.sales-editor .sales-file label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sales-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.sales-file label:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.sales-notes,
+.sales-switch {
+  margin-top: 18px;
+}
+.sales-editor .sales-switch input {
+  width: 16px;
+  height: 16px;
+  accent-color: #344825;
+}
+.sales-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sales-editor [role="alert"] {
+  color: #a12b24;
+  font-size: 14px;
+}
+.sales-editor button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sales-history {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.sales-history li {
+  margin: 10px 0;
+}
+@media (max-width: 640px) {
+  .sales-pair {
+    grid-template-columns: 1fr;
+  }
+  .sales-extra summary small {
+    display: block;
+    margin-left: 0;
+  }
+  .sales-editor :is(input:not([type="checkbox"], [type="file"]), textarea) {
+    font-size: 16px;
+  }
+}

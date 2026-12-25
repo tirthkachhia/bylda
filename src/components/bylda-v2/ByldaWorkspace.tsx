@@ -543,7 +543,19 @@ export function ByldaWorkspace({
                   <LiveInvitations />
                 </>
               )}
-              {role === "manager" && <Go area="admin">Organization settings</Go>}
+              {role === "manager" &&
+                (live ? (
+                  <>
+                    <a className="b2-link" href="/app/settings?tab=sales-context">
+                      Offer & coaching ›
+                    </a>
+                    <a className="b2-link" href="/app/settings?tab=general">
+                      Organization settings ›
+                    </a>
+                  </>
+                ) : (
+                  <Go area="admin">Organization settings</Go>
+                ))}
               <Go area="development">Coaching</Go>
               <a href="/app/settings" className="b2-link">
                 Account and security ›

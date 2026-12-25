@@ -1,0 +1,46 @@
+.bylda-interpretation {
+  margin: 14px 0;
+  max-width: 66ch;
+  overflow-wrap: anywhere;
+}
+.bylda-interpretation > span {
+  display: block;
+  color: var(--wine, #8c2436);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+.bylda-interpretation.bylda-interpretation > p {
+  font:
+    650 clamp(17px, 1.35vw, 20px)/1.36 Geist,
+    sans-serif !important;
+  color: var(--ink, inherit);
+  margin: 0;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+.b2-live .b2-call-coaching blockquote,
+.b2-live .b2-call-source-line blockquote,
+.b2-live .b2-report-exchange blockquote p,
+.report-call-body blockquote p,
+.page30-evidence .page30-quote dd {
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+.b2-live .ph-call .bylda-takeaway,
+.b2-live .studio-recent-row .bylda-takeaway {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    550 15px/1.45 Geist,
+    sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}

@@ -1,0 +1,93 @@
+{
+  "workspace": "synthetic",
+  "asOf": "2026-12-23T00:00:00Z",
+  "expected": [
+    {
+      "call": "c1",
+      "rep": "r1",
+      "deal": "d1",
+      "at": "2026-11-01T15:00:00Z"
+    },
+    {
+      "call": "c2",
+      "rep": "r0",
+      "deal": "d2",
+      "at": "2026-11-02T15:00:00Z"
+    },
+    {
+      "call": "c3",
+      "rep": "r1",
+      "deal": "d3",
+      "at": "2026-11-03T15:00:00Z"
+    },
+    {
+      "call": "c4",
+      "rep": "r0",
+      "deal": "d4",
+      "at": "2026-11-04T15:00:00Z"
+    },
+    {
+      "call": "c5",
+      "rep": "r1",
+      "deal": "d5",
+      "at": "2026-11-05T15:00:00Z"
+    }
+  ],
+  "imported": [
+    {
+      "call": "c1",
+      "rep": "r1",
+      "deal": "d1",
+      "review": "complete",
+      "sale": "won"
+    },
+    {
+      "call": "c2",
+      "rep": "r0",
+      "deal": "d2",
+      "review": "complete",
+      "sale": "won"
+    },
+    {
+      "call": "c3",
+      "rep": "r1",
+      "deal": null,
+      "review": "complete",
+      "sale": "unknown"
+    },
+    {
+      "call": "c5",
+      "rep": "r1",
+      "deal": "d5",
+      "review": "failed",
+      "sale": "won"
+    }
+  ],
+  "independentCRM": [
+    {
+      "deal": "d1",
+      "asOf": "2026-12-23T00:00:00Z",
+      "sale": "won"
+    },
+    {
+      "deal": "d2",
+      "asOf": "2026-12-23T00:00:00Z",
+      "sale": "lost"
+    },
+    {
+      "deal": "d3",
+      "asOf": "2026-12-23T00:00:00Z",
+      "sale": "won"
+    },
+    {
+      "deal": "d4",
+      "asOf": "2026-12-23T00:00:00Z",
+      "sale": "won"
+    },
+    {
+      "deal": "d5",
+      "asOf": "2026-12-23T00:00:00Z",
+      "sale": "won"
+    }
+  ]
+}

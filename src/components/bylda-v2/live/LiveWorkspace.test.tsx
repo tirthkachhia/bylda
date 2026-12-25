@@ -1,4 +1,5 @@
 import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrontendService } from "@/lib/bylda-v2/types";
@@ -152,7 +153,7 @@ vi.mock("@tanstack/react-query", async () => {
           rows:
             call.coaching_stage === "analyzing"
               ? []
-              : [{ behavior: "clarification", current: measurement }],
+              : [{ behavior: "clarification", current: { ...measurement, rateAvailable: true } }],
         },
       ];
     if (key === "canonical-explorer")
@@ -322,8 +323,10 @@ vi.mock("./use-live-evidence", () => ({
 import { LiveNotifications, LiveWorkspacePage } from "./LiveWorkspace";
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
+let client: QueryClient;
 beforeEach(() => {
   vi.clearAllMocks();
+  client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   call.coaching_stage = "analyzed";
   state.scopes = [];
   state.hasSchedule = false;
@@ -335,6 +338,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  client.clear();
   host.remove();
 });
 function render(
@@ -367,9 +371,11 @@ function render(
   };
   act(() =>
     root.render(
-      <WorkspaceContext.Provider value={context}>
-        {area === "inbox" ? <LiveNotifications /> : <LiveWorkspacePage />}
-      </WorkspaceContext.Provider>,
+      <QueryClientProvider client={client}>
+        <WorkspaceContext.Provider value={context}>
+          {area === "inbox" ? <LiveNotifications /> : <LiveWorkspacePage />}
+        </WorkspaceContext.Provider>
+      </QueryClientProvider>,
     ),
   );
 }
@@ -561,6 +567,15 @@ describe("PR #11 layout with the live backend", () => {
       behavior: "clarification",
     });
   });
+  it.each([true, false])("opens the actual selected focus from Home for manager=%s", (manager) => {
+    render("home", manager);
+    act(() =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent?.includes(manager ? "Review focus evidence" : "Open coaching"))!
+        .click(),
+    );
+    expect(state.go).toHaveBeenCalledWith("development", "focus", "objective");
+  });
   it("starts a coaching plan for the highlighted rep and behavior", () => {
     render("home");
     const plan = [...host.querySelectorAll("button")].find((b) =>
@@ -579,6 +594,17 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.textContent).not.toContain("What changed");
     act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
+  });
+  it("keeps the manager at the selected example while cycling in either direction", () => {
+    render("home");
+    host.id = "b2-main";
+    host.scrollTop = 420;
+    host.scrollTo = vi.fn();
+    for (const label of ["Next behavior", "Previous behavior"]) {
+      act(() => host.querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')!.click());
+      expect(host.scrollTo).not.toHaveBeenCalled();
+      expect(host.scrollTop).toBe(420);
+    }
   });
   it("switches the brief, graphic, and call filter together", () => {
     render("home");
@@ -613,8 +639,39 @@ describe("PR #11 layout with the live backend", () => {
       expect.objectContaining({ review: expect.objectContaining({ order: "Worth reviewing" }) }),
     ]);
     expect(host.querySelector(".b2-library-table th")?.textContent).toBe("Prospect");
-    expect(host.textContent).not.toContain("Fingerprints");
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Table");
     expect(host.textContent).toContain("Compare (0/2)");
+  });
+  it("uses the same scoped calls and verified measurements in the fingerprint view", () => {
+    render("calls", false);
+    const scope = state.scopes.find((key) => Array.isArray(key) && key[0] === "v2-calls");
+    act(() =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((button) => button.textContent === "Fingerprints")!
+        .click(),
+    );
+    expect(scope).toEqual(["v2-calls", "org", expect.objectContaining({ repId: "rep" })]);
+    const glyph = host.querySelector(".b2-live-fingerprints svg.b2-fingerprint-glyph");
+    expect(glyph?.querySelector('[data-axis="clarification"]')?.getAttribute("data-measured")).toBe(
+      "true",
+    );
+    expect(glyph?.querySelector('[data-axis="discovery"]')?.getAttribute("data-measured")).toBe(
+      "false",
+    );
+    expect(glyph?.querySelector("[data-measured-shape]")).toBeNull();
+  });
+  it("plots observed zeroes while leaving unmeasured weeks blank", () => {
+    render("intelligence", false, "trends");
+    const chart = host.querySelector(".b2-weekly-trend");
+    expect(chart?.querySelectorAll("li")).toHaveLength(8);
+    expect(chart?.querySelectorAll("i")).toHaveLength(4);
+    expect(chart?.querySelector("i")?.style.bottom).toBe("0%");
+    expect(chart?.textContent).toContain("No data");
+    expect(state.scopes).toContainEqual([
+      "canonical-explorer",
+      "org",
+      expect.objectContaining({ days: 7, repId: "rep" }),
+    ]);
   });
   it.each(["analysis_failed", "transcribed"])(
     "keeps verified findings when an older summary is %s",

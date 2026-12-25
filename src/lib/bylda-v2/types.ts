@@ -174,6 +174,7 @@ export type ActionConfirmation = {
   version: number;
 };
 export type AskMessage = {
+  salesSources?: { call: string; label: string }[];
   id: string;
   role: "user" | "assistant";
   content: string;

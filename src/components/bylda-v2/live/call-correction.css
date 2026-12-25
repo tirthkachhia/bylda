@@ -1,0 +1,137 @@
+.b2-correction {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: clamp(1rem, 3vw, 1.45rem);
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-size: 0.96rem;
+}
+.b2-correction :is(p, h3, h4, blockquote) {
+  margin: 0;
+}
+.b2-correction h3 {
+  font-weight: 600;
+  font-size: 1rem;
+}
+.b2-correction .b2-button {
+  justify-self: start;
+}
+.b2-correction-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+.b2-correction-stages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.b2-correction-stages button {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  border: 0;
+  border-bottom: 2px solid color-mix(in srgb, currentColor 12%, transparent);
+  text-align: left;
+  background: transparent;
+  padding: 0.6rem 0.45rem;
+  cursor: pointer;
+  color: inherit;
+}
+.b2-correction-stages button:hover,
+.b2-correction-stages button[aria-pressed="true"] {
+  color: var(--wine, #852337);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-color: currentColor;
+}
+.b2-correction-stages span {
+  font:
+    600 0.875rem/1.35 Geist,
+    sans-serif;
+}
+.b2-correction-stages small {
+  color: var(--b2-secondary, #645e5a);
+}
+.b2-correction-detail {
+  display: grid;
+  gap: 0.9rem;
+}
+.b2-correction-detail:empty {
+  display: none;
+}
+@container (max-width: 750px) {
+  .b2-correction-stages {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 390px) {
+  .b2-correction-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.b2-correction-source {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  align-items: baseline;
+}
+.b2-correction-source button {
+  font-variant-numeric: tabular-nums;
+  justify-self: start;
+}
+.b2-correction-rewrite {
+  background: color-mix(in srgb, var(--wine, #852337) 5%, transparent);
+  border-inline-start: 3px solid var(--wine, #852337);
+  padding: 1rem;
+}
+.b2-correction-rewrite h4 {
+  font-size: 0.88rem;
+  color: var(--wine, #852337);
+}
+.b2-correction blockquote {
+  font:
+    600 clamp(1.08rem, 1.6vw, 1.32rem)/1.4 Geist,
+    sans-serif;
+  margin: 0.35rem 0;
+  letter-spacing: -0.015em;
+}
+.b2-correction-before {
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding-top: 0.9rem;
+  font-size: 0.92rem;
+}
+@container (max-width: 550px) {
+  .b2-correction-source {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .b2-correction-source p + button {
+    margin-top: 0.6rem;
+  }
+}
+.b2-stage-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-block: 0.75rem;
+}
+.b2-stage-preview input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+}

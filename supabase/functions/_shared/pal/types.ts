@@ -27,6 +27,8 @@ export interface PALCallOptions {
   tool?: ToolSchema;
   maxTokens?: number;
   timeoutMs?: number;
+  /** A durable queue owns retries for this model call. */
+  singleAttempt?: boolean;
   /** Override the auto-selected model. */
   model?: string;
 }

@@ -3522,6 +3522,14 @@
   padding: 8px;
   vertical-align: middle;
 }
+.b2-behavior-table [role="cell"] {
+  padding-block: 10px;
+}
+/* Reserve the same second line as the observed / eligible count in Done.
+   The two values stay centered together when rep names wrap. */
+.b2-behavior-table [data-label="Calls"] {
+  padding-bottom: calc(10px + 1lh);
+}
 .b2-explorer .b2-review-row[data-selected="true"] {
   background: var(--b2-selected);
 }
@@ -3783,8 +3791,9 @@
   }
   .b2-live .b2-explorer .b2-review-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 16px;
     padding: 6px;
   }
   .b2-live .b2-explorer .b2-review-row [role="cell"] {
@@ -3793,15 +3802,16 @@
     padding: 2px;
   }
   .b2-live .b2-explorer .b2-review-row [role="cell"]:first-child,
-  .b2-live .b2-explorer .b2-review-row div[role="cell"]:nth-child(4):last-child {
+  .b2-live .b2-explorer .b2-review-row [data-label="By rep"] {
     grid-column: 1/-1;
   }
   .b2-explorer [role="cell"][data-label]:before {
     content: attr(data-label);
     display: block;
     font:
-      400 11px/16px "Geist Mono",
-      monospace;
+      400 12px/18px Geist,
+      sans-serif;
+    margin-bottom: 2px;
     color: var(--b2-secondary);
   }
   .b2-home-review .b2-review-row > div {

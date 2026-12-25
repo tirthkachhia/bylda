@@ -540,9 +540,11 @@ export type CrmSyncResult = {
   analyses_queued: number;
 };
 
-export async function syncGoHighLevel() {
-  const result = await syncCrm("gohighlevel");
+export async function syncGoHighLevel(orgId: string) {
+  const result = await syncCrm("gohighlevel", orgId);
   const provider = result.results.find((item) => item.provider === "gohighlevel");
+  if (!result.ok || !provider || provider.error)
+    throw new Error(provider?.error ?? "GoHighLevel sync failed");
   return {
     ok: result.ok,
     contacts_imported: result.contacts_imported,
@@ -575,9 +577,13 @@ export async function writeCallToGoHighLevel(insightId: string) {
   return data as { ok: true; already_written?: boolean };
 }
 
-export async function syncCrm(provider?: string | string[]) {
+export async function syncCrm(provider?: string | string[], orgId?: string) {
   const body = Array.isArray(provider) ? { providers: provider } : provider ? { provider } : {};
-  return invokeEdge<CrmSyncResult>("sync-crm", body, { timeoutMs: 90_000, retries: 0 });
+  return invokeEdge<CrmSyncResult>(
+    "sync-crm",
+    { ...body, org_id: orgId },
+    { timeoutMs: 90_000, retries: 0 },
+  );
 }
 
 export type SalesforceSyncResult = {

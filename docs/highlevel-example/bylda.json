@@ -1,0 +1,24 @@
+{
+  "source": "bylda",
+  "workspace": "synthetic-workspace",
+  "location": "sample-location",
+  "from": "2025-03-01T00:00:00Z",
+  "until": "2025-04-01T00:00:00Z",
+  "asOf": "2025-04-06T00:00:00Z",
+  "rows": [
+    {
+      "call": "call-1",
+      "rep": "rep-1",
+      "at": "2025-03-21T13:00:00Z",
+      "buyer": "buyer-1",
+      "deal": "deal-1",
+      "linked": true,
+      "status": "won",
+      "updatedAt": "2025-03-28T14:30:00Z",
+      "transition": "2025-03-27T16:10:00Z",
+      "checkedAt": "2025-04-05T18:00:00Z",
+      "transcribed": true,
+      "reviewed": true
+    }
+  ]
+}

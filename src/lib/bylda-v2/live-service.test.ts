@@ -25,6 +25,32 @@ import { createLiveService } from "./live-service";
 import { contextScope } from "./ask-scope";
 describe("live frontend compatibility", () => {
   beforeEach(() => vi.clearAllMocks());
+  it("answers CRM questions from authorized records without transcript inference", async () => {
+    const abortSignal = vi.fn().mockResolvedValue({
+      data: { admin: false, asOf: "2026-12-01T00:00:00Z", rows: [] },
+      error: null,
+    });
+    mocks.rpc.mockReturnValueOnce({ abortSignal });
+    const service = createLiveService("org", "rep", false);
+    const result = await service.ask(
+      [
+        {
+          id: "ask",
+          role: "user",
+          content: "Show sales outcomes",
+          scope: "personal",
+          evidenceIds: [],
+        },
+      ],
+      "personal",
+    );
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "coaching_sales_evidence",
+      expect.objectContaining({ p_org: "org", p_rep: "rep", p_days: 60 }),
+    );
+    expect(mocks.ask).not.toHaveBeenCalled();
+    expect(result.content).toContain("No confirmed CRM link");
+  });
   it("fails closed without an authorized representative", async () => {
     await expect(createLiveService("org", null, false).load()).rejects.toThrow("Authorized");
     expect(mocks.calls).not.toHaveBeenCalled();

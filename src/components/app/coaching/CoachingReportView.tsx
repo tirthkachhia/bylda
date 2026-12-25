@@ -1,3 +1,4 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { ReportCallBreakdown } from "./ReportCallBreakdown";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -509,7 +510,7 @@ export function CoachingReportView({
                           {team && subject(f.row) + " · "}
                           {f.title}
                         </strong>
-                        <p>{f.explanation}</p>
+                        <Interpretation text={f.explanation} />
                       </li>
                     ))}
                   </ul>

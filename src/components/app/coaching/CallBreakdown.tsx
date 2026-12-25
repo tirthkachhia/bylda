@@ -1,3 +1,4 @@
+import { Interpretation } from "@/components/app/coaching/Interpretation";
 import type { BehaviorAnalysis, BehaviorEvent, Evidence } from "@/lib/coaching/types";
 import { EvidenceLinks } from "./EvidenceLinks";
 const areas: Array<{ label: string; match: (e: BehaviorEvent) => boolean }> = [
@@ -93,13 +94,10 @@ export function CallBreakdown({
           <h4 className="font-medium">
             {i + 1}. {e.rep_behavior}
           </h4>
+          <Interpretation text={e.interpretation} />
           <p>
             <strong>Buyer response: </strong>
             {e.buyer_reaction}
-          </p>
-          <p>
-            <strong>What this means: </strong>
-            {e.interpretation}
           </p>
           <p>
             <strong>What needs work: </strong>

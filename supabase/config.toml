@@ -255,3 +255,6 @@ verify_jwt = false
 
 [functions.coaching-playbook-guidelines]
 verify_jwt = true
+
+[functions.coaching-practice]
+verify_jwt = true

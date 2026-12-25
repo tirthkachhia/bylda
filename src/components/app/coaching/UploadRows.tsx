@@ -14,8 +14,13 @@ function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** One line per chosen file: name, size, and current pipeline status. Display only. */
-export function UploadRows({ items }: { items: UploadItem[] }) {
+export function UploadRows({
+  items,
+  onTime,
+}: {
+  items: UploadItem[];
+  onTime?: (index: number, value: string) => void;
+}) {
   if (!items.length) return null;
   return (
     <ul className="divide-y divide-by-border-engraved rounded-lg border border-by-border-engraved text-sm">
@@ -26,6 +31,18 @@ export function UploadRows({ items }: { items: UploadItem[] }) {
         >
           <span className="truncate">{item.file.name}</span>
           <span className="shrink-0 text-xs text-neutral-500">{formatSize(item.file.size)}</span>
+          {onTime && item.status === "queued" && (
+            <label className="col-span-2 flex flex-wrap items-center gap-2 text-xs">
+              Call time
+              <input
+                type="datetime-local"
+                className="min-w-0 max-w-full rounded border px-2 py-2"
+                aria-label={"Call time for " + item.file.name}
+                value={item.startedAt ?? ""}
+                onChange={(e) => onTime(index, e.target.value)}
+              />
+            </label>
+          )}
           <span
             role="status"
             className={`col-span-2 break-words text-xs ${item.status === "failed" ? "text-red-600" : "text-neutral-700"}`}

@@ -64,6 +64,7 @@ export function BulkCallUpload({
         const result = await importRecording(
           {
             file: items[i].file,
+            startedAt: items[i].startedAt,
             importId: items[i].importId,
             audioUploaded: items[i].audioUploaded,
             onAudioUploaded: () => updateItem(i, { audioUploaded: true }),
@@ -135,7 +136,20 @@ export function BulkCallUpload({
         />
       </label>
       <div className="mt-4">
-        <UploadRows items={items} />
+        <UploadRows
+          items={items}
+          onTime={
+            running || selecting
+              ? undefined
+              : (index, startedAt) => updateItem(index, { startedAt })
+          }
+        />
+        {queued > 0 && (
+          <p className="text-xs">
+            Enter the original call time in your local time zone to link sales results. Leave it
+            blank if unknown.
+          </p>
+        )}
         {selecting && <p role="status">Checking selected recordings…</p>}
         {items.some((item) => item.status === "failed" && item.importId) && (
           <p className="text-xs">
@@ -143,13 +157,26 @@ export function BulkCallUpload({
           </p>
         )}
       </div>
-      {items.some((item) => item.callId) && (
+      {!running && items.some((item) => item.callId) && (
         <div role="status" className="page30-status-card">
           <strong>
             {items.some((item) => item.status === "queued_transcription")
               ? "Recording queued"
               : "Recording saved"}
           </strong>
+          {items
+            .filter((item) => item.callId && item.status !== "saved_no_transcript")
+            .map((item) => (
+              <Link
+                className="figma-button"
+                key={item.callId}
+                viewTransition={false}
+                to="/app/v2"
+                search={{ area: "call", id: item.callId, view: "review" }}
+              >
+                {items.length === 1 ? "Open call review" : "Review " + item.file.name}
+              </Link>
+            ))}
           <Link className="figma-button" to="/app/crm/calls" search={{ view: "status" }}>
             View recording status
           </Link>

@@ -14,6 +14,7 @@ export type ImportDeps = {
 };
 
 export type ImportInput = {
+  startedAt?: string;
   file: File;
   importId?: string;
   audioUploaded?: boolean;
@@ -30,9 +31,20 @@ export type ImportResult = {
   status: "queued_analysis" | "saved_no_transcript" | "queued";
 };
 
-function failureMessage(response: InvokeResponse, fallback: string) {
+async function failureMessage(response: InvokeResponse, fallback: string) {
   const message = response.data?.error;
-  return typeof message === "string" && message ? message : fallback;
+  if (typeof message === "string" && message) return message;
+  // Supabase returns non-2xx function bodies on FunctionsHttpError.context.
+  const context = (response.error as { context?: unknown } | null)?.context;
+  if (context instanceof Response) {
+    try {
+      const body = await context.clone().json();
+      if (typeof body?.error === "string" && body.error) return body.error;
+    } catch {
+      // A proxy may have returned a non-JSON error page.
+    }
+  }
+  return fallback;
 }
 
 /**
@@ -50,6 +62,12 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     rep_id: input.repId,
     recording_name: input.file.name.slice(0, 255),
   };
+  if (input.startedAt) {
+    const instant = new Date(input.startedAt);
+    if (!Number.isFinite(instant.getTime()) || instant.getTime() > Date.now())
+      throw new Error("Choose a valid call time in the past.");
+    body.started_at = instant.toISOString();
+  }
   if (type.extension === "txt") {
     const transcript = (await input.file.text()).trim();
     if (!transcript || transcript.length > 100_000)
@@ -70,7 +88,7 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   }
   const imported = await deps.invoke("import-call", body);
   if (imported.error || imported.data?.error)
-    throw new Error(failureMessage(imported, "Import failed"));
+    throw new Error(await failureMessage(imported, "Import failed"));
   if (imported.data?.coaching_stage === "queued") return { callId: importId, status: "queued" };
   if (!imported.data?.transcript_available)
     return { callId: importId, status: "saved_no_transcript" };
@@ -114,8 +132,8 @@ export async function queueRecordings(current: UploadItem[], files: File[]): Pro
       if (retry === -1) {
         items.push({ file, status: "queued", importId: crypto.randomUUID() });
       } else {
-        const { importId, audioUploaded } = items[retry];
-        items[retry] = { file, status: "queued", importId, audioUploaded };
+        const { importId, audioUploaded, startedAt } = items[retry];
+        items[retry] = { file, status: "queued", importId, audioUploaded, startedAt };
       }
     } catch (error) {
       items.push({

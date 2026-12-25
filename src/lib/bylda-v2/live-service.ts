@@ -1,6 +1,7 @@
 import { loadCoachingCallsPage, type CoachingCall } from "@/lib/coaching/calls";
 import { askWorkspace, askHistoryQuery } from "@/lib/coaching/ask-workspace";
 import { questionScope } from "./ask-scope";
+import { salesQuestion, salesAnswer, salesSchema, saleLabels } from "./sales";
 import { ActionOutcomeError } from "./action-error";
 import { emptyWorkspace, type FrontendService, type Conversation } from "./types";
 import type { ActionConfirmation } from "./types";
@@ -108,6 +109,53 @@ export function createLiveService(
       const question = messages.at(-1)?.content ?? "";
       const context = await askContext(scope);
       signal?.throwIfAborted();
+      if (salesQuestion(question)) {
+        const kind = context.scope.kind;
+        const message = {
+          id: crypto.randomUUID(),
+          role: "assistant" as const,
+          scope,
+          evidenceIds: [],
+        };
+        if (
+          kind === "reports" ||
+          ((kind === "call" || kind === "report") && !isAskUuid(context.scope.id ?? ""))
+        )
+          return {
+            ...message,
+            content: "Open a specific report or call to check its sales outcomes.",
+          };
+        if (
+          /\b(?:yesterday|today|month|quarter|year|week|last \d+ days|since|between|before|after)\b/i.test(
+            question,
+          )
+        )
+          return {
+            ...message,
+            content: "Choose the period in Intelligence to review sales outcomes for those dates.",
+          };
+        const { data, error } = await db
+          .rpc("coaching_sales_evidence", {
+            p_org: organizationId,
+            p_days: 60,
+            p_rep: context.repId ?? null,
+            p_call: kind === "call" ? context.scope.id : null,
+            p_report: kind === "report" ? context.scope.id : null,
+            p_focus: null,
+          })
+          .abortSignal(signal ?? new AbortController().signal);
+        signal?.throwIfAborted();
+        if (error) throw new Error("Sales records could not be checked. Refresh and retry.");
+        const records = salesSchema.parse(data);
+        return {
+          ...message,
+          content: salesAnswer(records, kind === "call" || kind === "report" ? kind : "period"),
+          salesSources: records.rows
+            .filter((r) => r.provider && !r.excluded)
+            .slice(0, 5)
+            .map((r) => ({ call: r.id, label: r.at.slice(0, 10) + " · " + saleLabels[r.sale] })),
+        };
+      }
       const response = await askWorkspace(
         organizationId,
         question,

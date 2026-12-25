@@ -32,7 +32,13 @@ export async function transcriptionClaim(
 }
 
 /** Stored in calls.metadata.coaching_stage. "Coaching ready" is implied by a call_insights row. */
-export type CoachingStage = "queued" | "transcribing" | "scoring" | "transcribed" | "failed";
+export type CoachingStage =
+  | "queued"
+  | "transcribing"
+  | "scoring"
+  | "transcribed"
+  | "failed"
+  | "analysis_failed";
 
 export type TranscriptRow = {
   transcript_text: string;
@@ -66,6 +72,7 @@ export async function downloadAudio(
   env: Env,
   path: string,
   fetchImpl: FetchLike = fetch,
+  expectedContentType?: string,
 ): Promise<DownloadedAudio> {
   const res = await fetchImpl(`${env.SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
     headers: headers(env),
@@ -74,7 +81,10 @@ export async function downloadAudio(
   if (!res.ok || !res.body) throw new Error(`Could not download recording (${res.status})`);
   const declared = Number(res.headers.get("content-length") ?? 0);
   if (declared > MAX_AUDIO_BYTES) throw new Error("Recording exceeds 100 MB");
-  const contentType = res.headers.get("content-type") || "application/octet-stream";
+  // Storage may return application/octet-stream even for a typed upload.
+  // The import endpoint validates the queued type against the object extension.
+  const contentType =
+    expectedContentType || res.headers.get("content-type") || "application/octet-stream";
   if (declared > 0) return { body: res.body, sizeBytes: declared, contentType };
   const buffer = await res.arrayBuffer();
   if (!buffer.byteLength) throw new Error("Recording is empty");
@@ -105,8 +115,23 @@ export async function setCoachingStage(
   fetchImpl: FetchLike = fetch,
 ): Promise<void> {
   const metadata = await getCallMetadata(env, callId, fetchImpl);
+  let guard = "";
+  if (stage === "analysis_failed") {
+    // The analysis owner handles failures after it has claimed the call. A
+    // late delivery can mark only an unchanged, still queued transcript.
+    if (!["queued", "transcribed"].includes(String(metadata.coaching_stage))) return;
+    guard = "&metadata->>coaching_stage=eq." + metadata.coaching_stage;
+    for (const key of ["behavior_attempt_id", "behavior_request_id", "coaching_updated_at"]) {
+      const value = metadata[key];
+      guard +=
+        "&metadata->>" +
+        key +
+        "=" +
+        (value == null ? "is.null" : "eq." + encodeURIComponent(String(value)));
+    }
+  }
   const res = await fetchImpl(
-    `${env.SUPABASE_URL}/rest/v1/calls?id=eq.${encodeURIComponent(callId)}`,
+    `${env.SUPABASE_URL}/rest/v1/calls?id=eq.${encodeURIComponent(callId)}${guard}`,
     {
       method: "PATCH",
       headers: jsonHeaders(env, "return=minimal"),
@@ -218,7 +243,8 @@ export async function triggerAnalysis(
   env: Env,
   callId: string,
   fetchImpl: FetchLike = fetch,
-): Promise<boolean | "processing"> {
+  lastAttempt = false,
+): Promise<boolean | "processing" | "waiting"> {
   try {
     const res = await fetchImpl(`${env.SUPABASE_URL}/functions/v1/coaching-analyze`, {
       method: "POST",
@@ -226,18 +252,30 @@ export async function triggerAnalysis(
         Authorization: `Bearer ${env.COACHING_WORKER_SECRET}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ call_id: callId }),
-      signal: AbortSignal.timeout(160_000),
+      body: JSON.stringify({ call_id: callId, ...(lastAttempt ? { last_attempt: true } : {}) }),
+      signal: AbortSignal.timeout(150_000),
     });
+    if ([408, 504, 524].includes(res.status)) return "waiting";
     if (!res.ok) return false;
     const result = (await res.json().catch(() => null)) as {
       ok?: boolean;
       state?: string;
+      call_id?: string;
     } | null;
+    if (result?.call_id !== undefined && result.call_id !== callId) return false;
+    if (
+      res.status === 202 &&
+      result?.ok === true &&
+      result.state === "waiting" &&
+      result.call_id === callId
+    )
+      return "waiting";
+    if (res.status !== 200) return false;
     if (result?.ok === true && result.state === "processing") return "processing";
     return result?.ok === true && (!result.state || result.state === "completed");
   } catch {
-    return false;
+    // A transport error cannot establish whether the invocation committed.
+    return "waiting";
   }
 }
 

@@ -289,6 +289,10 @@ export async function callPAL(
   const apiKey = env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
 
+  // A resumable queue delivery has one shared deadline. Do not start another
+  // billable attempt behind its caller's back after an abort or lost response.
+  if (opts.singleAttempt) return callAnthropic(model, opts, apiKey);
+
   // Retry with Haiku fallback on rate-limit or transient errors.
   const models = model === CLAUDE_HAIKU_MODEL ? [CLAUDE_HAIKU_MODEL] : [model, CLAUDE_HAIKU_MODEL];
 

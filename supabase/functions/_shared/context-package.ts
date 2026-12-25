@@ -27,6 +27,7 @@ export interface EvidenceItem {
 }
 
 export interface ContextReceipt {
+  sales_context_version?: number;
   context_version: number;
   package_version: typeof CONTEXT_PACKAGE_VERSION;
   generated_at: string;
