@@ -966,25 +966,6 @@ export async function reviewMoment(
   const lines = templates.filter((line) => stageLineAllowed(line, guidance));
   if (!lines.length) return null;
   const workspace = { industry, offer, goal: screenedField(goal), guidance };
-  // Ground the topic in this exchange without forwarding transcript text to
-  // the writer. Hints are a subset of the manager's own product terms.
-  const mentioned = new Set(
-    cleanTopic([rep.text, buyer?.text, ...evidence.lead.map((t) => t.text)].join(" ")).split(" "),
-  );
-  const offerTerms = [
-    ...new Set(
-      cleanTopic(offer)
-        .split(" ")
-        .filter(
-          (word) =>
-            word.length >= 3 &&
-            mentioned.has(word) &&
-            !/^(?:for|and|the|with|that|your|you|our|service|services|software|solution|solutions|system|platform)$/.test(
-              word,
-            ),
-        ),
-    ),
-  ];
   const draft = await ask({
     ...attempt,
     model: writer,
@@ -993,15 +974,11 @@ export async function reviewMoment(
       (lines.length === 1
         ? "Only one template is permitted. Return choice 1 if suitable or 0 to abstain. "
         : "Choose 1 or 2. Return 0 if neither option fits. ") +
-      "Extract a short lowercase product or service noun phrase for @, using consecutive words from offer. No names, claims, prices or punctuation. Keep the specific type of product. No commentary." +
-      (offerTerms.length
-        ? " Prefer a concise phrase focused on the mentioned offer terms. Leave out unrelated products. Do not assume adoption or agreement."
-        : ""),
+      "Extract a short lowercase product or service noun phrase for @, using consecutive words from offer. No names, claims, prices or punctuation. Keep the specific type of product. No commentary.",
     userPrompt: JSON.stringify({
       stage,
       observation: p.observation,
       workspace,
-      ...(offerTerms.length ? { mentionedOfferTerms: offerTerms } : {}),
       one: lines[0],
       two: lines[1],
     }),
@@ -1080,14 +1057,19 @@ export async function reviewMoment(
 export function momentRevision(m: Moment) {
   if (m.options)
     return (
-      "stage-v6-" +
+      "stage-v5-" +
       m.stage +
       "-" +
       m.options.map((o) => [o.rep.turn_id, o.buyer?.turn_id ?? "x", ...o.rules].join(".")).join("-")
     );
   return m.exchange
     ? correctionRevision
-    : "stage-v6-" + m.stage + "-" + m.rule + "-" + m.rep.turn_id;
+    : (m.stage === "objections" ? "stage-v5-" : "stage-v4-") +
+        m.stage +
+        "-" +
+        m.rule +
+        "-" +
+        m.rep.turn_id;
 }
 export type StageCache = {
   revision: string;

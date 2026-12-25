@@ -622,14 +622,3 @@ it.each([
     expect(m.get("presentation")?.options?.some((o) => o.rep.turn_id === 4)).toBeFalsy();
   },
 );
-
-it("grounds suggestions only with matching offer words, keeping caller speech out of drafting", async () => {
-  const { prompts } = await review(
-    opening,
-    { audit, draft, verdict },
-    { ...sales.context, offer: "Payroll and timekeeping software" },
-  );
-  expect(prompts[1].mentionedOfferTerms).toEqual(["payroll"]);
-  expect(JSON.stringify(prompts[1])).not.toContain("How many employees");
-  expect(prompts[0]).not.toHaveProperty("workspace");
-});
