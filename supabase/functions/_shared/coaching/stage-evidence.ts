@@ -136,7 +136,18 @@ export function stageOptions(
         if (concern && incumbent) rules.push("incumbent");
         if (concern && /\b(?:switch\w*|chang(?:e|ing)|transition|move providers)\b/i.test(b.text))
           rules.push("switchingEffort");
-        if (unavailable) rules.push("pause");
+        // A busy week is a calendar constraint. Only flag a continued pitch
+        // when the buyer cannot talk now and the rep keeps selling.
+        const liveConstraint =
+          /\b(?:i.m (?:really |very |quite )?busy|busy (?:right )?now|can.t talk|no time (?:right )?now|bad time|in (?:a |another )?meeting|not a good time|on another call|in the middle|running late)\b/i.test(
+            b.text,
+          );
+        const rescheduling =
+          /\b(?:next (?:week|month)|week after|week before|another (?:time|day|week)|better time|call (?:you )?back|reschedule|instead|let you go|leave it here|stop here)\b/i.test(
+            text,
+          );
+        if (unavailable && rescheduling) break;
+        if (unavailable && liveConstraint && !rescheduling && pitch.test(text)) rules.push("pause");
         if (cost && concern) rules.push("priceConcern");
         if (concern && appointment.test(text)) rules.push("meetingPush");
         if (concern && linked) rules.push("clarify");

@@ -561,3 +561,28 @@ it("blocks a mere acknowledgment as a substantive rep answer", () => {
   };
   expect(conversationMoments(s, [row]).has("objections")).toBe(false);
 });
+it("distinguishes a calendar change from pitching past a live time constraint", () => {
+  const reviewPair = (buyer: string, rep: string) => {
+    const turns = sourceTurns(null, "Buyer: " + buyer + "\nRep: " + rep);
+    const row = {
+      ...grade(4, "clarification", false),
+      anchor: 0,
+      evidence: { rep: [turns[1]], buyer: [turns[0]] },
+    };
+    return (
+      conversationMoments(turns, [row])
+        .get("objections")
+        ?.options?.flatMap((o) => o.rules) ?? []
+    );
+  };
+  expect(
+    reviewPair("That week will be too busy.", "Okay, we can try the week after instead."),
+  ).toEqual([]);
+  expect(reviewPair("I'm busy right now.", "Of course, let me call you back later.")).toEqual([]);
+  expect(
+    reviewPair(
+      "I can't talk right now.",
+      "We offer several products with faster processing and a simpler employee directory.",
+    ),
+  ).toContain("pause");
+});
