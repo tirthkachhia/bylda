@@ -42,6 +42,7 @@ export function stageOptions(
 ): StageOption[] {
   const current = moments.get(stage);
   const reserved = new Set<number>();
+  const pitchTurn = moments.get("presentation")?.rep.turn_id;
   for (const [id, m] of moments) {
     if (id === stage) continue;
     for (const t of m.options ?? [m]) reserved.add(t.rep.turn_id);
@@ -75,7 +76,7 @@ export function stageOptions(
     if (
       rep.speaker !== "rep" ||
       !eligible(rep) ||
-      reserved.has(rep.turn_id) ||
+      (reserved.has(rep.turn_id) && !(stage === "objections" && rep.turn_id === pitchTurn)) ||
       rep.text.length < 12 ||
       backchannel.test(rep.text.trim())
     )
@@ -147,10 +148,31 @@ export function stageOptions(
             text,
           );
         if (unavailable && rescheduling) break;
+        // Don't lose a graded, explicit objection because the following pitch
+        // also happened to match the broader presentation selector.
+        if (
+          rep.turn_id === pitchTurn &&
+          !(
+            linked &&
+            (liveConstraint ||
+              /\b(?:hesitant|worried|reluctant|too expensive|over budget|can't afford|can’t afford|don't want to change)\b/i.test(
+                b.text,
+              ))
+          )
+        )
+          break;
         if (unavailable && liveConstraint && !rescheduling && pitch.test(text)) rules.push("pause");
         if (cost && concern) rules.push("priceConcern");
         if (concern && appointment.test(text)) rules.push("meetingPush");
         if (concern && linked) rules.push("clarify");
+        // A single concrete sequence can otherwise produce five overlapping
+        // descriptions. Verify the precise claim, with abstention still allowed.
+        if (
+          rules.includes("meetingPush") &&
+          rules.includes("switchingEffort") &&
+          /\b(?:hesitant|worr\w*|reluctant|nervous|disrupt\w*|afraid|concern\w*)\b/i.test(b.text)
+        )
+          rules.splice(0, rules.length, "changeBeforeMeeting");
         if (rules.length && b.text.trim().split(/\s+/).length >= 2)
           add(
             rules,

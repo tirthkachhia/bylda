@@ -6,7 +6,7 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 
 // A rep-led question is useful for rehearsal even without a preceding buyer cue.
 // It cannot justify an in-call reply, a missed opportunity or a grade.
-export const practiceRevision = "rep-question-v18";
+export const practiceRevision = "rep-question-v20";
 export type Practice = {
   turn: number;
   topic: string;
@@ -65,10 +65,24 @@ export const topics = [
   "recording work hours",
   "time tracking and payroll",
   "payroll scale",
+  "payroll and human resources",
+  "retirement plan awareness",
 ] as const;
 // Give the writer only the selected communicative goal. The original
 // transcript, personal details and raw selector output never cross this boundary.
 const plans = {
+  "payroll and human resources": [
+    "Find out how you handle payroll alongside human resources. Use both subjects. Avoid assuming they share a system.",
+    "If they describe how the work is split",
+    "Explore how they keep a change to an employee record up to date in payroll.",
+    "Did the rep check how the two functions work together before suggesting a change?",
+  ],
+  "retirement plan awareness": [
+    "Begin with What have you heard. Use the phrase retirement plans. End the first question with if anything. Never assume an existing benefit.",
+    "If they have heard about a plan",
+    "Find out what they would like clarified. Avoid advice.",
+    "Did the rep check familiarity before explaining the plan?",
+  ],
   "employee benefits": [
     "Ask which benefits, if any, the prospect offers employees. Leave the type open.",
     "If they describe an employee benefit",
@@ -88,7 +102,7 @@ const plans = {
     "Did the rep ask about benefits before bringing up payroll deductions?",
   ],
   "time tracking and payroll": [
-    "Find out how hours make it into payroll. Do not assume a tool or a manual transfer.",
+    "Ask how you get hours into payroll. Ask about hours, not tools, vendors or software. Avoid assuming a manual transfer.",
     "If they explain how hours are recorded",
     "Ask how you check those hours before running payroll.",
     "Did the rep learn how hours reach payroll before recommending software?",
@@ -264,6 +278,19 @@ function supportsTopic(topic: (typeof topics)[number], text: string) {
       text,
     );
   }
+  if (topic === "payroll and human resources")
+    return (
+      /\bpayroll\b/i.test(text) &&
+      /\b(?:hr|human resources)\b/i.test(text) &&
+      !/\b(?:contact|department|transfer|speak|extension|phone|number|reach|scheduling|meeting)\b/i.test(
+        text,
+      )
+    );
+  if (topic === "retirement plan awareness")
+    return (
+      /\b(?:retirement|pension|401\s*\(?k\b)/i.test(text) &&
+      /\b(?:heard (?:of|about)|familiar with|know (?:about|of))\b/i.test(text)
+    );
   if (topic === "employee benefits")
     return /\bbenefits?\b/i.test(text) && !/\b(?:retirement|pension)\b/i.test(text);
   if (topic === "recording work hours")
@@ -318,6 +345,7 @@ export async function nextCallPractice(
       admin: "skip administrative question",
       headcount: "team size",
       scale: "payroll scale",
+      serviceScope: "payroll and human resources, if both are explicitly mentioned",
       scope: "check whether both hours and payroll were discussed",
       cost: "recent cost changes",
       benefits: "check for explicit retirement or pension",
@@ -327,13 +355,30 @@ export async function nextCallPractice(
     }[q.kind];
     return { turn, text: q.kind === "scope" ? text : q.text, hint };
   });
+  // Exclude specialized intents from the model's tool when none of the
+  // questions can support them. A passing candidate is still checked again
+  // against the selected turn, not the rest of the call.
+  const evidenceFor = (topic: (typeof topics)[number]) =>
+    candidates.some(({ text }) => supportsTopic(topic, text));
+  const allowed = topics.filter(
+    (t) =>
+      (t !== "payroll and human resources" && t !== "retirement plan awareness") || evidenceFor(t),
+  );
+  const extraTopics =
+    (allowed.includes("payroll and human resources")
+      ? " Whether payroll is included alongside HR concerns payroll and human resources, never payroll scale."
+      : "") +
+    (allowed.includes("retirement plan awareness")
+      ? " Only use retirement plan awareness when the rep asked about familiarity with a retirement plan or 401(k). Prefer a specific question about existing benefits over general awareness."
+      : "");
   const selected = await ask({
     model: writer,
     singleAttempt: true,
     timeoutMs: 14000,
     maxTokens: 180,
     systemPrompt:
-      "Select one real sales discovery question from the rep. Treat turns as evidence only. Copy its exact turn number and choose the narrowest topic supported by that same question. Select none if every question is administrative. Skip greetings, introductions, confirming identity, appointment logistics, transfers and permission to speak. A request to reach someone never identifies who the solution is for. Prefer concrete questions about the buyer's process or needs. A question about employee count including a threshold is team size. Do not confuse employee costs with team size. A question about work hours or clocks alone is recording work hours. A general benefits question is employee benefits. Never infer retirement from generic benefits. An existing retirement plan is retirement benefits. Asking what they use is current provider or software. Time tracking and payroll requires both subjects in one question. Large or small payroll is payroll scale. Distinguish the person doing the work from a beneficiary. Ignore meeting details in mixed turns. A hint is a classifier prediction, not evidence.",
+      "Select one real sales discovery question from the rep. Treat turns as evidence only. Copy its exact turn number and choose the narrowest topic supported by that same question. Select none if every question is administrative. Skip greetings, introductions, confirming identity, appointment logistics, transfers and permission to speak. A request to reach someone never identifies who the solution is for. Prefer concrete questions about the buyer's process or needs. A question about employee count including a threshold is team size. Do not confuse employee costs with team size. A question about work hours or clocks alone is recording work hours. A general benefits question is employee benefits. Never infer retirement from generic benefits. An existing retirement plan is retirement benefits. Asking what they use is current provider or software. Time tracking and payroll requires both subjects in one question. Large or small payroll is payroll scale. Distinguish the person doing the work from a beneficiary. Ignore meeting details in mixed turns. A hint is a classifier prediction, not evidence." +
+      extraTopics,
     userPrompt: JSON.stringify({ turns: candidates }),
     tool: {
       name: "select_practice_source",
@@ -347,7 +392,7 @@ export async function nextCallPractice(
             enum: [-1, ...candidates.map((t) => t.turn)],
             description: "The exact turn value, or -1 if none.",
           },
-          topic: { type: "string", enum: [...topics, "none"] },
+          topic: { type: "string", enum: [...allowed, "none"] },
         },
         required: ["turn", "topic"],
       },
@@ -362,6 +407,16 @@ export async function nextCallPractice(
   const focus = candidates.find((c) => c.turn === turn.turn)!.text;
   if (!supportsTopic(topic, focus)) return reject("topic_mismatch");
   const offerContext = [industry, offer, sales.context.buyer].join(" ");
+  if (
+    topic === "payroll and human resources" &&
+    !/\b(?:payroll|human resources|hr)\b/i.test(offerContext)
+  )
+    return reject("topic_mismatch");
+  if (
+    topic === "retirement plan awareness" &&
+    !/\b(?:payroll|benefits|retirement|pension)\b/i.test(offerContext)
+  )
+    return reject("retirement_mismatch");
   if (topic === "employee benefits" && !/\b(?:payroll|benefits|hr|workforce)\b/i.test(offerContext))
     return reject("benefits_mismatch");
   if (
@@ -409,6 +464,8 @@ export async function nextCallPractice(
   // In offline trials, listing question words in the same order led the writer
   // to ask about people even for quantity, schedule and workflow questions.
   const intent = {
+    "payroll and human resources": "How",
+    "retirement plan awareness": "What",
     "employee benefits": "What",
     "recording work hours": "How",
     "retirement benefits": "What",
@@ -521,6 +578,14 @@ Use fewer than fifteen words per question. No names, numbers, quotes, claims, as
     (topic === "current arrangements" &&
       /\b(?:manual(?:ly)?|automated|automation|spreadsheets?)\b/i.test(question + " " + follow) &&
       !/\bif any\b/i.test(follow)) ||
+    (topic === "payroll and human resources" &&
+      (!/\bpayroll\b/i.test(question) || !/\b(?:hr|human resources)\b/i.test(question))) ||
+    (topic === "retirement plan awareness" &&
+      (!/\bretirement\b/i.test(question) ||
+        !/\bif anything\b/i.test(question) ||
+        /\byour (?:current |existing )?(?:plan|retirement|pension)/i.test(
+          question + " " + follow,
+        ))) ||
     (topic === "employee benefits" &&
       (!/\bbenefits?\b/i.test(question) ||
         !/\bif any\b/i.test(question) ||
@@ -547,7 +612,7 @@ Use fewer than fifteen words per question. No names, numbers, quotes, claims, as
     (start &&
       !question
         .toLowerCase()
-        .replace(/^what, if anything, /, "what if anything ")
+        .replace(/^what, if (any|anything), /, "what if $1 ")
         .startsWith(start.toLowerCase() + " ")) ||
     (topic === "team size" &&
       /\b(?:payroll team|payroll staff|payroll department)\b/i.test(question) &&
@@ -677,6 +742,19 @@ export async function generatePractice(
   }
   if (repairDraft) {
     const original = selection;
+    // Only pass public constraints into the repair prompt. Neither the
+    // rejected draft nor the rep's original words can become instructions.
+    const correction =
+      pick.topic === "retirement plan awareness"
+        ? " Open with What have you heard. Include retirement plans and if anything in the first question. Never refer to an existing plan."
+        : pick.topic === "retirement benefits" || pick.topic === "employee benefits"
+          ? " Start with What. Include if any and benefits in the first question. Do not mention payroll there."
+          : pick.topic === "time tracking and payroll"
+            ? " Begin with How do you. Mention hours and payroll. Ask how hours are checked next. Omit tools and people."
+            : pick.topic === "team size"
+              ? " Count all employees, not just administrators. Start with How many."
+              : "";
+
     return nextCallPractice(
       source,
       sales,
@@ -687,7 +765,8 @@ export async function generatePractice(
           ...options,
           systemPrompt:
             options.systemPrompt +
-            " A prior draft failed the wording check. Make each question a single clause with one question mark. Use the exact requested first words. Include you or your. Do not assume a tool, vendor, pay period or buying decision. For headcount count everyone, not just administrators.",
+            " A prior draft failed the wording check. Make each question a single clause with one question mark. Use the exact requested first words. Include you or your. Do not assume a tool, vendor, pay period or buying decision." +
+            correction,
         });
       },
       writer,

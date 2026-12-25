@@ -73,6 +73,12 @@ examples = {
         "how do staff clock in", "how are you handling time tracking",
         "is the clock connected to payroll", "do you record hours by location",
     ],
+    "serviceScope": [
+        "is payroll included with hr", "does it cover both hr and payroll",
+        "is that hr only or do you use payroll too", "just human resources or payroll as well",
+        "do you have hr alongside payroll", "is that for hr or payroll",
+        "does payroll come with the hr platform", "do you run hr and payroll together",
+    ],
     "scope": [
         "was your last conversation about payroll", "did we discuss time tracking",
         "did you talk about the software before", "was that just about time clocks",

@@ -586,3 +586,50 @@ it("distinguishes a calendar change from pitching past a live time constraint", 
     ),
   ).toContain("pause");
 });
+
+it.each([
+  [
+    "I am really busy right now and cannot talk.",
+    "We offer payroll software that automates timesheets, tracks vacation and produces tax reports. Let me tell you how it works.",
+    "pause",
+  ],
+  [
+    "We already use a provider and are happy with them. I am hesitant to change.",
+    "Our service will give you better reports. I can book a demo for you today.",
+    "changeBeforeMeeting",
+  ],
+])(
+  "prioritizes a graded objection over a competing presentation on the same turn for %s",
+  (buyer, rep, rule) => {
+    const turns = sourceTurns(
+      null,
+      [
+        "Rep: Is now a good time?",
+        "Buyer: Yes.",
+        "Rep: We can discuss your current process.",
+        "Buyer: " + buyer,
+        "Rep: " + rep,
+      ].join("\n"),
+    );
+    const row = {
+      ...grade(4, "clarification", false),
+      anchor: 3,
+      evidence: { buyer: [turns[3]], rep: [turns[4]] },
+    };
+    const m = conversationMoments(turns, [row]);
+    expect(m.get("objections")?.options?.find((o) => o.rep.turn_id === 4)?.rules).toContain(rule);
+    expect(m.get("presentation")?.rep.turn_id).not.toBe(4);
+    expect(m.get("presentation")?.options?.some((o) => o.rep.turn_id === 4)).toBeFalsy();
+  },
+);
+
+it("grounds suggestions only with matching offer words, keeping caller speech out of drafting", async () => {
+  const { prompts } = await review(
+    opening,
+    { audit, draft, verdict },
+    { ...sales.context, offer: "Payroll and timekeeping software" },
+  );
+  expect(prompts[1].mentionedOfferTerms).toEqual(["payroll"]);
+  expect(JSON.stringify(prompts[1])).not.toContain("How many employees");
+  expect(prompts[0]).not.toHaveProperty("workspace");
+});

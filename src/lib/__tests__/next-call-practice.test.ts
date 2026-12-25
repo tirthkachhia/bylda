@@ -455,3 +455,56 @@ it("uses separate selector, drafting and verification models for threshold quest
   expect(result?.topic).toBe("team size");
   expect(models).toEqual(["selector", "writer", "verifier"]);
 });
+
+it.each([
+  [
+    "payroll and human resources",
+    "Does that include payroll as well as HR?",
+    "How do you manage payroll alongside human resources?",
+    "How do you update payroll when an employee changes roles?",
+    "Can I reach your payroll or HR department?",
+  ],
+  [
+    "retirement plan awareness",
+    "Have you heard about the 401(k) program?",
+    "What have you heard about retirement plans, if anything?",
+    "What would you like to understand better?",
+    "Have you heard of that software?",
+  ],
+])(
+  "uses explicit source evidence for %s and screens unrelated questions",
+  async (topic, source, question, follow, wrong) => {
+    const context = { ...sales.context, industry: "Payroll", offer: "Payroll software" };
+    const attempt = (q: string) =>
+      run({
+        turns: sourceTurns(null, "Rep: " + q),
+        pick: { topic },
+        context,
+        copy: { question, follow },
+      });
+    expect(await attempt(source).result).toMatchObject({ topic });
+    const miss = attempt(wrong);
+    expect(await miss.result).toBeNull();
+    expect(miss.ask).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not offer unrelated specialist topics when no source supports them", async () => {
+  const { ask, result } = run();
+  await result;
+  const tool = JSON.stringify(ask.mock.calls[0][0].tool);
+  expect(tool).not.toContain("payroll and human resources");
+  expect(tool).not.toContain("retirement plan awareness");
+});
+it("accepts a punctuated if-any qualifier without assuming benefits exist", async () => {
+  const { result } = run({
+    turns: sourceTurns(null, "Rep: Do you provide any benefits for workers?"),
+    context: { ...sales.context, industry: "Payroll", offer: "Payroll software" },
+    pick: { topic: "employee benefits" },
+    copy: {
+      question: "What, if any, benefits do you offer employees?",
+      follow: "How do you handle changes to those benefits?",
+    },
+  });
+  expect(await result).toMatchObject({ topic: "employee benefits" });
+});

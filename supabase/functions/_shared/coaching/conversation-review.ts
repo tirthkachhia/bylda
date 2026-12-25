@@ -315,6 +315,17 @@ const patterns: Record<string, Pattern> = {
       "What do you like about the way you do that now?",
     ],
   },
+  changeBeforeMeeting: {
+    stage: "objections",
+    cue: "The buyer expressed hesitation about changing their current setup.",
+    observation:
+      "The rep asked for a meeting before exploring the buyer’s hesitation about switching.",
+    why: "Respect the hesitation. Give the buyer a chance to name the disruption or end the discussion before asking for time.",
+    lines: [
+      "I hear you. What would concern you most about changing how you handle @?",
+      "That makes sense. We can leave things as they are.",
+    ],
+  },
   switchingEffort: {
     stage: "objections",
     cue: "The buyer expressed reluctance about switching.",
@@ -691,6 +702,12 @@ export function conversationMoments(
         !options.some((o) => o.rules.includes("needFirst") || o.rules.includes("stacked")))
     )
       continue;
+    if (
+      stage === "objections" &&
+      options.some((o) => o.rep.turn_id === moments.get("presentation")?.rep.turn_id)
+    ) {
+      moments.delete("presentation");
+    }
     const first =
       options.find(
         (o) =>
@@ -834,7 +851,7 @@ export async function reviewMoment(
     presentation:
       "Require an explanation of an offer or its value. Reject a product name alone. A claim of failing to check fit requires the whole marked turn to lack such a check.",
     objections:
-      "Require an explicit concern immediately followed by the described substantive reply. Reject a factual question, acknowledgment alone, scheduling or refusal.",
+      "Check the explicit request for time or consultation and the immediately following rep response. A direct ask for a signature or commitment counts even when phrased as a short question. A request to consult someone is not itself a refusal. Reject administrative scheduling, a genuine clarification, an acknowledgment alone or an explicit refusal.",
     closing:
       "A specific proposed or negotiated follow-up counts, including a day or time for a meeting. No acceptance is implied. Exclude contact details alone.",
   };
@@ -949,6 +966,25 @@ export async function reviewMoment(
   const lines = templates.filter((line) => stageLineAllowed(line, guidance));
   if (!lines.length) return null;
   const workspace = { industry, offer, goal: screenedField(goal), guidance };
+  // Ground the topic in this exchange without forwarding transcript text to
+  // the writer. Hints are a subset of the manager's own product terms.
+  const mentioned = new Set(
+    cleanTopic([rep.text, buyer?.text, ...evidence.lead.map((t) => t.text)].join(" ")).split(" "),
+  );
+  const offerTerms = [
+    ...new Set(
+      cleanTopic(offer)
+        .split(" ")
+        .filter(
+          (word) =>
+            word.length >= 3 &&
+            mentioned.has(word) &&
+            !/^(?:for|and|the|with|that|your|you|our|service|services|software|solution|solutions|system|platform)$/.test(
+              word,
+            ),
+        ),
+    ),
+  ];
   const draft = await ask({
     ...attempt,
     model: writer,
@@ -957,11 +993,15 @@ export async function reviewMoment(
       (lines.length === 1
         ? "Only one template is permitted. Return choice 1 if suitable or 0 to abstain. "
         : "Choose 1 or 2. Return 0 if neither option fits. ") +
-      "Extract a short lowercase product or service noun phrase for @, using consecutive words from offer. No names, claims, prices or punctuation. Keep the specific type of product. No commentary.",
+      "Extract a short lowercase product or service noun phrase for @, using consecutive words from offer. No names, claims, prices or punctuation. Keep the specific type of product. No commentary." +
+      (offerTerms.length
+        ? " Prefer a concise phrase focused on the mentioned offer terms. Leave out unrelated products. Do not assume adoption or agreement."
+        : ""),
     userPrompt: JSON.stringify({
       stage,
       observation: p.observation,
       workspace,
+      ...(offerTerms.length ? { mentionedOfferTerms: offerTerms } : {}),
       one: lines[0],
       two: lines[1],
     }),
@@ -1040,14 +1080,14 @@ export async function reviewMoment(
 export function momentRevision(m: Moment) {
   if (m.options)
     return (
-      "stage-v5-" +
+      "stage-v6-" +
       m.stage +
       "-" +
       m.options.map((o) => [o.rep.turn_id, o.buyer?.turn_id ?? "x", ...o.rules].join(".")).join("-")
     );
   return m.exchange
     ? correctionRevision
-    : "stage-v4-" + m.stage + "-" + m.rule + "-" + m.rep.turn_id;
+    : "stage-v6-" + m.stage + "-" + m.rule + "-" + m.rep.turn_id;
 }
 export type StageCache = {
   revision: string;
