@@ -508,3 +508,45 @@ it("accepts a punctuated if-any qualifier without assuming benefits exist", asyn
   });
   expect(await result).toMatchObject({ topic: "employee benefits" });
 });
+
+it.each([true, false])(
+  "repairs one replacement draft without changing its turn or retrying its verdict (%s)",
+  async (safe) => {
+    const turns = sourceTurns(
+      null,
+      "Rep: Can you put me through to the main contact?\nRep: Do you offer employees any benefits?",
+    );
+    const responses = [
+      { turn: 0, topic: "retirement benefits" },
+      { turn: 1, topic: "employee benefits" },
+      { question: "What benefits do you offer employees?", follow: "How do you manage changes?" },
+      {
+        question: "What benefits, if any, do you offer employees?",
+        follow: "How do you manage changes to those benefits?",
+      },
+      { ...valid, source_turn: 1, safe },
+    ];
+    const ask = vi.fn(
+      async (o: PALCallOptions) => ({ model: o.model, toolResult: responses.shift() }) as PALResult,
+    );
+    const result = await generatePractice(
+      turns,
+      { ...sales, context: { ...sales.context, industry: "Payroll", offer: "Payroll software" } },
+      ask,
+      "select",
+      "verify",
+      undefined,
+      "draft",
+    );
+    if (safe) expect(result).toMatchObject({ turn: 1, topic: "employee benefits" });
+    else expect(result).toBeNull();
+    expect(ask.mock.calls.map(([o]) => o.model)).toEqual([
+      "select",
+      "select",
+      "draft",
+      "draft",
+      "verify",
+    ]);
+    expect(ask.mock.calls[3][0].systemPrompt).toContain("What benefits, if any");
+  },
+);

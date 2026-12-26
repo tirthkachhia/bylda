@@ -9,7 +9,7 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 
 // A rep-led question is useful for rehearsal even without a preceding buyer cue.
 // It cannot justify an in-call reply, a missed opportunity or a grade.
-export const practiceRevision = "rep-question-v21";
+export const practiceRevision = "rep-question-v22";
 export type Practice = {
   skill?: "opening" | "routing" | "scheduling" | "support" | "coverage";
   turn: number;
@@ -822,23 +822,25 @@ export async function generatePractice(
     onWithheld?.(reason);
     return null;
   }
-  if (repairDraft) {
-    const original = selection;
+  const repair = async (input: Evidence[], original: PALResult) => {
+    const topic = original.toolResult?.topic;
     // Only pass public constraints into the repair prompt. Neither the
     // rejected draft nor the rep's original words can become instructions.
     const correction =
-      pick.topic === "retirement plan awareness"
+      topic === "retirement plan awareness"
         ? " Open with What have you heard. Include retirement plans and if anything in the first question. Never refer to an existing plan."
-        : pick.topic === "retirement benefits" || pick.topic === "employee benefits"
-          ? " Begin with What benefits, if any. Ask what they offer employees. Never specify a type of benefit. Omit retirement and pension from both questions."
-          : pick.topic === "time tracking and payroll"
-            ? " Begin with How do you. Mention hours and payroll. Ask how hours are checked next. Omit tools and people."
-            : pick.topic === "team size"
-              ? " Count all employees, not just administrators. Start with How many."
-              : "";
+        : topic === "retirement benefits"
+          ? " Begin with What retirement benefits, if any. Do not assume a plan. Omit payroll in the opening."
+          : topic === "employee benefits"
+            ? " Begin with What benefits, if any. Ask what they offer employees. Never specify a type of benefit. Omit retirement and pension from both questions."
+            : topic === "time tracking and payroll"
+              ? " Begin with How do you. Mention hours and payroll. Ask how hours are checked next. Omit tools and people."
+              : topic === "team size"
+                ? " Count all employees, not just administrators. Start with How many."
+                : "";
 
     const repaired = await nextCallPractice(
-      source,
+      input,
       sales,
       async (options) => {
         if (options.tool?.name === "select_practice_source") return original;
@@ -861,7 +863,8 @@ export async function generatePractice(
     if (reason === "question_format") return alternate();
     onWithheld?.(reason);
     return null;
-  }
+  };
+  if (repairDraft) return repair(source, selection);
   // Remove only the rejected rep question. Retain every buyer refusal and
   // original turn ID. A new candidate must independently pass all three stages.
   const others = source.filter((t) => t.speaker !== "rep" || t.turn_id !== pick.turn);
@@ -880,10 +883,26 @@ export async function generatePractice(
   ) {
     return alternate();
   }
-  const second = await nextCallPractice(others, sales, bounded, writer, reviewer, (code) => {
-    reason = code;
-  });
+  let replacement: PALResult | undefined;
+  const second = await nextCallPractice(
+    others,
+    sales,
+    async (options) => {
+      const response = await bounded(options);
+      if (options.tool?.name === "select_practice_source") replacement = response;
+      return response;
+    },
+    writer,
+    reviewer,
+    (code) => {
+      reason = code;
+    },
+  );
   if (second) return second;
+  // The first source failed before drafting. Allow the same single format
+  // repair for the replacement, never another selection or a review retry.
+  if (reason === "question_format" && replacement && deadline - Date.now() >= 18000)
+    return repair(others, replacement);
   if (["no_selection", "topic_mismatch", "administrative"].includes(reason)) return alternate();
   onWithheld?.(reason);
   return null;
