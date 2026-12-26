@@ -10,7 +10,7 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 
 // A rep-led question is useful for rehearsal even without a preceding buyer cue.
 // It cannot justify an in-call reply, a missed opportunity or a grade.
-export const practiceRevision = "rep-question-v23";
+export const practiceRevision = "rep-question-v24";
 export type Practice = {
   contextTurn?: number;
   focus?: string;

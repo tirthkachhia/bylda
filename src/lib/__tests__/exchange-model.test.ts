@@ -274,3 +274,118 @@ it("keeps multiple candidate subjects and filters private numbers, prompts and n
   expect(result[0].prior).toBeUndefined();
   expect(result.flatMap((r) => r.tags)).toContain("employee benefits");
 });
+
+const meeting = sourceTurns(
+  null,
+  "Buyer: Monday won't work for me.\nRep: Could we try a meeting later next week instead?\nBuyer: I need to check with Pat about the schedule.",
+);
+it.each([
+  ["conflict", 0, "calendar conflict", "more convenient window"],
+  ["coordination", 2, "coordinating with others", "information"],
+  ["scope", 0, "meeting agenda", "decide afterward"],
+  ["window", 2, "preferred timing", "one question"],
+] as const)("selects an isolated scheduling goal for %s", async (kind, turn, focus, goal) => {
+  const original = sourceTurns(
+    null,
+    kind === "scope"
+      ? "Buyer: Can we talk about our options?\nRep: Could we try a meeting later next week instead?"
+      : kind === "window"
+        ? "Buyer: I see.\nRep: Could we try a meeting later next week instead?\nBuyer: Friday works better."
+        : "Buyer: Monday won't work for me.\nRep: Could we try a meeting later next week instead?\nBuyer: I need to check with Pat about the schedule.",
+  );
+  const lines = {
+    conflict: [
+      "What would make revisiting payroll worth your time?",
+      "When would that be easier for you?",
+    ],
+    coordination: [
+      "What would your group want to know about payroll?",
+      "What could I share to help you decide together?",
+    ],
+    scope: [
+      "Which part of payroll would you like to explore first?",
+      "What would you like to decide afterward?",
+    ],
+    window: [
+      "Which payroll question should we prioritize in the time you have?",
+      "Would answering that be enough for you?",
+    ],
+  }[kind];
+  const ask = model(
+    { key: "1.scheduling", cue: "1.scheduling." + turn + "." + kind },
+    { question: lines[0], follow: lines[1] },
+    {
+      ...pass,
+      turn: 1,
+      context_turn: turn,
+    },
+  );
+  const r = await skillPractice(
+    original,
+    practiceTurns(original),
+    sales,
+    ask,
+    "writer",
+    "review",
+    vi.fn(),
+  );
+  expect(r).toMatchObject({
+    turn: 1,
+    contextTurn: turn,
+    focus,
+    question: lines[0],
+    follow: lines[1],
+  });
+  const selection = JSON.parse(ask.mock.calls[0][0].userPrompt!);
+  expect(selection.cueDefinitions[kind]).toMatch(/buyer/);
+  expect(selection.exchanges[0].cues).toContainEqual({
+    key: "1.scheduling." + turn + "." + kind,
+    kind,
+    side: turn === 0 ? "before" : "after",
+  });
+  const prompt = JSON.parse(ask.mock.calls[1][0].userPrompt!);
+  expect(prompt.follow).toContain(goal);
+  expect(JSON.stringify(prompt)).not.toMatch(/Pat|Monday|Friday|won't work/);
+  expect(JSON.parse(ask.mock.calls[2][0].userPrompt!).buyer.turn).toEqual(turn);
+});
+it.each(["2.scheduling.0.conflict", "1.scheduling.99.conflict", "1.scheduling.0.__proto__"])(
+  "rejects an unrelated scheduling cue %s",
+  async (cue) => {
+    const ask = model({ key: "1.scheduling", cue });
+    expect(
+      await skillPractice(meeting, practiceTurns(meeting), sales, ask, "writer", "review", vi.fn()),
+    ).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(1);
+  },
+);
+it("withholds when the reviewer points to the other buyer turn", async () => {
+  const ask = model({ key: "1.scheduling", cue: "1.scheduling.0.conflict" }, draft, {
+    ...pass,
+    turn: 1,
+    context_turn: 2,
+  });
+  expect(
+    await skillPractice(meeting, practiceTurns(meeting), sales, ask, "writer", "review", vi.fn()),
+  ).toBeNull();
+});
+
+it("keeps a scheduling exercise neutral when the buyer gives no precise cue", async () => {
+  const neutral = sourceTurns(
+    null,
+    "Rep: Can we find a time next week?\nBuyer: I see what you mean.",
+  );
+  const ask = model({ key: "0.scheduling", cue: "none" }, draft, pass);
+  const r = await skillPractice(
+    neutral,
+    practiceTurns(neutral),
+    sales,
+    ask,
+    "writer",
+    "review",
+    vi.fn(),
+  );
+  expect(r?.skill).toBe("scheduling");
+  expect(r?.contextTurn).toBeUndefined();
+  expect(r?.focus).toBeUndefined();
+  expect(JSON.parse(ask.mock.calls[2][0].userPrompt!).buyer).toBeUndefined();
+});
