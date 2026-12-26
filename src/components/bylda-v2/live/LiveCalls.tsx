@@ -2,11 +2,18 @@ import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { SalesEvidence } from "./SalesEvidence";
 import { RepresentativeFilter } from "./WorkspaceScopeControls";
 import { BehaviorIcon } from "../visualizations";
-import { SlidersHorizontal, RefreshCw } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  MessageSquareText,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Rate } from "../insights";
 import { callName, lengthLabel } from "@/lib/bylda-v2/call-display";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
@@ -36,6 +43,9 @@ import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail
 import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
 import { behaviorRunSourceQuery } from "@/lib/coaching/behavior";
 import { resolveBehaviorSource, type CallSourceTarget } from "@/lib/coaching/source-navigation";
+
+const cardsPerPage = 9;
+const profilesPerRequest = 3;
 
 function ResponsivePreview({
   open,
@@ -75,6 +85,7 @@ export function LiveCalls() {
   });
   const [inspecting, setInspecting] = useState(false);
   const [fingerprints, setFingerprints] = useState(location.view === "fingerprints");
+  const [cardPage, setCardPage] = useState(0);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
@@ -146,10 +157,44 @@ export function LiveCalls() {
   );
   const hasDuration = rows.some((x) => x.duration && x.duration > 0);
   const current = rows.find((x) => x.id === selected) ?? rows[0];
-  const profiles = useQuery(
-    canonicalProfilesQuery(c.organizationId, [...rows.map((x) => x.id), ...checked]),
-  );
-  const profile = (id: string) => profiles.data?.find((x) => x.callId === id);
+  const compared = rows.filter((x) => checked.includes(x.id));
+  const lastCardPage = Math.max(0, Math.ceil(rows.length / cardsPerPage) - 1);
+  const page = Math.min(cardPage, lastCardPage);
+  const visibleCards = rows.slice(page * cardsPerPage, (page + 1) * cardsPerPage);
+  const cardIds = [
+    ...new Set([
+      ...visibleCards.map((x) => x.id),
+      ...compared.map((x) => x.id),
+      ...(current ? [current.id] : []),
+    ]),
+  ];
+  // A slow profile request must not hide the call list or the other chart groups.
+  const cardProfiles = useQueries({
+    queries:
+      fingerprints && !unavailable
+        ? Array.from({ length: Math.ceil(cardIds.length / profilesPerRequest) }, (_, index) =>
+            canonicalProfilesQuery(
+              c.organizationId,
+              cardIds.slice(index * profilesPerRequest, (index + 1) * profilesPerRequest),
+            ),
+          )
+        : [],
+  });
+  const tableProfiles = useQuery({
+    ...canonicalProfilesQuery(c.organizationId, fingerprints ? [] : rows.map((x) => x.id)),
+    enabled: !fingerprints && !unavailable && rows.length > 0,
+  });
+  const profileQuery = (id: string) =>
+    fingerprints
+      ? cardProfiles[Math.floor(cardIds.indexOf(id) / profilesPerRequest)]
+      : tableProfiles;
+  const profile = (id: string) => profileQuery(id)?.data?.find((x) => x.callId === id);
+  const profileFailed = fingerprints
+    ? cardProfiles.some((query) => query.isError)
+    : tableProfiles.isError;
+  const profilesLoading = fingerprints
+    ? visibleCards.some((call) => profileQuery(call.id)?.isPending)
+    : tableProfiles.isPending;
   const sources = useInfiniteQuery(
     canonicalObservationsQuery(c.organizationId, {
       callIds: current ? [current.id] : [],
@@ -163,8 +208,8 @@ export function LiveCalls() {
   const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
   useEffect(() => {
     setChecked([]);
-  }, [query, outcome, behavior, rep, queue, sourceFilter?.days]);
-  const compared = rows.filter((x) => checked.includes(x.id));
+    setCardPage(0);
+  }, [query, outcome, behavior, rep, queue, order, sourceFilter?.days]);
   function inspect(id: string) {
     setSelected(id);
     setInspecting(true);
@@ -307,14 +352,7 @@ export function LiveCalls() {
           onChange={setQueue}
         />
       </div>
-      <QueryState
-        pending={q.isPending}
-        error={q.error || profiles.error}
-        retry={() => {
-          void q.refetch();
-          void profiles.refetch();
-        }}
-      >
+      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         <p className="b2-meta ph-result-count">
           {total ?? rows.length} {total === 1 ? "call" : "calls"}
           {" · Last " + (sourceFilter?.days ?? 60) + " days"}
@@ -322,6 +360,25 @@ export function LiveCalls() {
           {outcome && " · " + outcome.replaceAll("_", " ")}
           {behavior ? " · " + behaviorLabels[behavior] : ""}
         </p>
+        {profileFailed && (
+          <div className="b2-fingerprint-status" role="status">
+            <span>
+              {fingerprints ? "Some fingerprints couldn’t load." : "Call measures couldn’t load."}
+            </span>
+            <button
+              className="b2-link"
+              onClick={() => {
+                if (fingerprints)
+                  cardProfiles.forEach((query) => {
+                    if (query.isError) void query.refetch();
+                  });
+                else void tableProfiles.refetch();
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {!rows.length ? (
           <Empty
             title="No calls match these filters"
@@ -344,31 +401,85 @@ export function LiveCalls() {
           <div className="b2-library">
             <div>
               {fingerprints ? (
-                <div className="b2-fingerprint-list b2-live-fingerprints">
-                  {rows.map((call) => (
-                    <div className="b2-live-fingerprint-card" key={call.id}>
-                      {compareCheckbox(call)}
-                      <button
-                        className="b2-fingerprint-item"
-                        aria-pressed={call.id === current?.id}
-                        onClick={() => inspect(call.id)}
+                <>
+                  <div className="b2-fingerprint-status" role="status">
+                    <span>
+                      {profilesLoading ? "Loading fingerprints…" : "Select two calls to compare."}
+                    </span>
+                  </div>
+                  <div className="b2-live-fingerprints">
+                    {visibleCards.map((call) => (
+                      <div
+                        className="b2-live-fingerprint-card"
+                        key={call.id}
+                        data-current={call.id === current?.id}
                       >
-                        <MeasuredFingerprint
-                          rows={profile(call.id)?.rows}
-                          pending={profiles.isPending}
-                        />
-                        <span className="b2-fingerprint-description">
-                          <strong>{callName(call)}</strong>
-                          <small>
-                            {call.repName ?? "Unassigned"} ·{" "}
-                            {formatWhen(call.started_at ?? call.created_at)}
-                          </small>
-                          <span>{callOutcome(call)}</span>
-                        </span>
+                        <button
+                          className="b2-live-fingerprint-open"
+                          aria-label={`Preview ${callName(call)}`}
+                          aria-describedby={`fingerprint-${call.id}`}
+                          aria-pressed={call.id === current?.id}
+                          onClick={() => inspect(call.id)}
+                        >
+                          <span
+                            className="b2-live-fingerprint-visual"
+                            id={`fingerprint-${call.id}`}
+                          >
+                            <MeasuredFingerprint
+                              rows={profile(call.id)?.rows}
+                              pending={profileQuery(call.id)?.isPending}
+                              unavailable={profileQuery(call.id)?.isError}
+                            />
+                          </span>
+                          <span className="b2-live-fingerprint-copy">
+                            <strong>{callName(call)}</strong>
+                            <small>
+                              <Clock3 size={13} aria-hidden />{" "}
+                              <span>
+                                {call.repName ?? "Unassigned"} ·{" "}
+                                {formatWhen(call.started_at ?? call.created_at)}
+                              </span>
+                            </small>
+                            <span className="b2-live-fingerprint-outcome">
+                              <MessageSquareText size={14} aria-hidden />
+                              <span>{callOutcome(call)}</span>
+                            </span>
+                          </span>
+                        </button>
+                        <label className="b2-live-fingerprint-select" title="Select for comparison">
+                          {compareCheckbox(call)}
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                  {lastCardPage > 0 && (
+                    <nav className="b2-fingerprint-pages" aria-label="Fingerprint pages">
+                      <span className="b2-meta">
+                        {page * cardsPerPage + 1}–{page * cardsPerPage + visibleCards.length} of{" "}
+                        {rows.length}
+                        {q.hasNextPage ? " loaded" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="b2-button"
+                        aria-label="Previous fingerprints"
+                        disabled={page === 0}
+                        onClick={() => setCardPage(page - 1)}
+                      >
+                        <ChevronLeft size={16} aria-hidden />
                       </button>
-                    </div>
-                  ))}
-                </div>
+                      <button
+                        type="button"
+                        className="b2-button"
+                        aria-label="Next fingerprints"
+                        disabled={page === lastCardPage}
+                        onClick={() => setCardPage(page + 1)}
+                      >
+                        <ChevronRight size={16} aria-hidden />
+                      </button>
+                    </nav>
+                  )}
+                </>
               ) : (
                 <div className="b2-table-scroll">
                   <table className="b2-library-table" data-length={hasDuration}>
@@ -440,7 +551,7 @@ export function LiveCalls() {
                                     <span className="b2-meta">{counts(lead.current)}</span>
                                   </span>
                                 </span>
-                              ) : profiles.isPending ? (
+                              ) : profilesLoading ? (
                                 "Checking…"
                               ) : (
                                 "—"
@@ -452,7 +563,11 @@ export function LiveCalls() {
                               onClick={(event) => event.stopPropagation()}
                             >
                               <Go area="call" id={x.id}>
-                                {profiles.isPending ? "Checking…" : state}
+                                {profilesLoading
+                                  ? "Checking…"
+                                  : profileFailed && !profile(x.id)
+                                    ? "Review"
+                                    : state}
                               </Go>
                             </td>
                           </tr>
@@ -579,7 +694,11 @@ export function LiveCalls() {
                   {x.repName} · #{x.id.replaceAll("-", "").slice(-6)}
                 </small>
                 <div className="b2-comparison-fingerprint">
-                  <MeasuredFingerprint rows={profile(x.id)?.rows} pending={profiles.isPending} />
+                  <MeasuredFingerprint
+                    rows={profile(x.id)?.rows}
+                    pending={profileQuery(x.id)?.isPending}
+                    unavailable={profileQuery(x.id)?.isError}
+                  />
                 </div>
               </div>
             ))}

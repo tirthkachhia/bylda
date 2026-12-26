@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   hasSchedule: false,
   jobActive: false,
   runId: "canonical-run",
+  extraCalls: 0,
+  unavailableProfile: "",
 }));
 vi.mock("@/components/app/coaching/DeliveryChannels", () => ({ DeliveryChannels: () => null }));
 const call: CoachingCall = {
@@ -142,20 +144,28 @@ vi.mock("@tanstack/react-query", async () => {
         read,
       }));
     if (key === "coaching-call") data = call;
-    if (key === "canonical-call-profiles")
-      data = [
-        {
-          callId: call.id,
-          reviewState: call.coaching_stage === "analyzing" ? "processing" : "partial",
-          status: state.jobActive ? "processing" : "completed",
-          jobActive: state.jobActive,
-          runId: state.runId,
-          rows:
-            call.coaching_stage === "analyzing"
-              ? []
-              : [{ behavior: "clarification", current: { ...measurement, rateAvailable: true } }],
-        },
-      ];
+    if (key === "canonical-call-profiles") {
+      const ids = opts.queryKey[2] as string[];
+      if (ids.includes(state.unavailableProfile))
+        return {
+          data: undefined,
+          isPending: false,
+          error: new Error("Timeout"),
+          isError: true,
+          refetch: state.refetch,
+        };
+      data = ids.map((id) => ({
+        callId: id,
+        reviewState: call.coaching_stage === "analyzing" ? "processing" : "partial",
+        status: state.jobActive ? "processing" : "completed",
+        jobActive: state.jobActive,
+        runId: state.runId,
+        rows:
+          call.coaching_stage === "analyzing"
+            ? []
+            : [{ behavior: "clarification", current: { ...measurement, rateAvailable: true } }],
+      }));
+    }
     if (key === "canonical-explorer")
       data = {
         totalCalls: 20,
@@ -253,7 +263,19 @@ vi.mock("@tanstack/react-query", async () => {
       state.scopes.push(opts.queryKey);
       const pages =
         key === "v2-calls"
-          ? [{ calls: [call], total: 1, nextOffset: null }]
+          ? [
+              {
+                calls: [
+                  call,
+                  ...Array.from({ length: state.extraCalls }, (_, index) => ({
+                    ...call,
+                    id: `call-${index + 1}`,
+                  })),
+                ],
+                total: state.extraCalls + 1,
+                nextOffset: null,
+              },
+            ]
           : key === "v2-reports"
             ? [{ reports: [report], total: 1, nextOffset: null }]
             : key === "v2-objectives"
@@ -332,6 +354,8 @@ beforeEach(() => {
   state.hasSchedule = false;
   state.jobActive = false;
   state.runId = "canonical-run";
+  state.extraCalls = 0;
+  state.unavailableProfile = "";
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -672,6 +696,30 @@ describe("PR #11 layout with the live backend", () => {
       "org",
       expect.objectContaining({ days: 7, repId: "rep" }),
     ]);
+  });
+  it("keeps available fingerprints visible when a request fails and loads charts page by page", () => {
+    state.extraCalls = 11;
+    state.unavailableProfile = call.id;
+    render("calls", true, "fingerprints");
+    expect(host.querySelectorAll(".b2-live-fingerprint-card")).toHaveLength(9);
+    expect(host.querySelectorAll(".b2-live-fingerprint-card .b2-fingerprint-glyph")).toHaveLength(
+      6,
+    );
+    expect(host.textContent).toContain("Some fingerprints couldn’t load.");
+    const loadedIds = () =>
+      state.scopes
+        .filter(
+          (key): key is [string, string, string[]] =>
+            Array.isArray(key) && key[0] === "canonical-call-profiles" && Array.isArray(key[2]),
+        )
+        .map((key) => key[2]);
+    expect(loadedIds().every((batch) => batch.length <= 3)).toBe(true);
+    expect(loadedIds().flat()).not.toContain("call-11");
+    act(() =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Next fingerprints"]')!.click(),
+    );
+    expect(host.querySelectorAll(".b2-live-fingerprint-card")).toHaveLength(3);
+    expect(loadedIds().flat()).toContain("call-11");
   });
   it.each(["analysis_failed", "transcribed"])(
     "keeps verified findings when an older summary is %s",

@@ -1,22 +1,148 @@
 .b2-live-fingerprints {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(252px, calc((100% - 24px) / 3))), 1fr)
+  );
+  gap: 12px;
+}
+
+.b2-fingerprint-status,
+.b2-fingerprint-pages {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--b2-secondary);
+  font-size: 12px;
+}
+
+.b2-fingerprint-pages {
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .b2-live-fingerprint-card {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  align-items: start;
   min-width: 0;
-  gap: 8px;
+  border: 1px solid var(--b2-line);
+  border-radius: 8px;
+  background: var(--b2-white, white);
 }
 
-.b2-live-fingerprint-card .b2-fingerprint-item {
-  flex: 1;
-  min-height: 112px;
-  padding: 12px 4px;
+.b2-live-fingerprint-card[data-current="true"] {
+  border-color: var(--b2-focus);
+  background: var(--b2-selected);
 }
 
-.b2-live-fingerprint-card .b2-fingerprint-description {
+.b2-live-fingerprint-open {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 114px;
+  padding: 12px 0 12px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.b2-live-fingerprint-open:hover strong {
+  text-decoration: underline;
+}
+
+.b2-live-fingerprint-visual {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 68px;
+}
+
+.b2-fingerprint-placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--b2-secondary);
+}
+
+.b2-fingerprint-placeholder small {
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .b2-fingerprint-placeholder[data-loading] svg {
+    animation: b2-fingerprint-spin 1.2s linear infinite;
+  }
+}
+
+@keyframes b2-fingerprint-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.b2-live-fingerprint-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.b2-live-fingerprint-copy strong,
+.b2-live-fingerprint-copy small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.b2-live-fingerprint-copy small,
+.b2-live-fingerprint-outcome {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--b2-secondary);
+}
+
+.b2-live-fingerprint-copy svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.b2-live-fingerprint-outcome > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  color: var(--b2-text);
+}
+
+.b2-live-fingerprint-select {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.b2-live-fingerprint-select input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--b2-focus);
+}
+
+.b2-live-fingerprint-select:has(input:disabled) {
+  cursor: default;
 }
 
 .b2-comparison-fingerprint {
