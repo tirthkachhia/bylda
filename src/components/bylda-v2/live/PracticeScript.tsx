@@ -88,6 +88,13 @@ export function PracticeScript({
         <Go area="call" id={call} view={"canonical:" + run + ":" + practice.turn}>
           Review the rep’s question
         </Go>
+        {practice.focus && practice.contextTurn !== undefined && (
+          <div>
+            <Go area="call" id={call} view={"canonical:" + run + ":" + practice.contextTurn}>
+              Buyer context · {practice.focus}
+            </Go>
+          </div>
+        )}
         <small className="b2-meta">AI practice · {practice.model}</small>
       </details>
     </div>

@@ -143,6 +143,11 @@ async function callAnthropic(
     if (resp.status === 429) throw new Error("RATE_LIMIT");
     if (resp.status === 402) throw new Error("PAYMENT_REQUIRED");
     const text = await resp.text();
+    // Insufficient provider credits can also arrive as invalid_request_error
+    // (400). Changing the model or replaying the same input cannot fix it.
+    if (resp.status === 400 && /credit balance (?:is )?too low|insufficient credits/i.test(text)) {
+      throw new Error("PAYMENT_REQUIRED");
+    }
     throw new Error(`Anthropic API ${resp.status}: ${text}`);
   }
 

@@ -7,6 +7,11 @@ import { useWorkspace } from "../context";
 import { PracticeScript } from "./PracticeScript";
 import "./next-call-practice.css";
 
+function practiceError(error: unknown, fallback: string) {
+  return error instanceof Error && "code" in error && error.code === "MODEL_UNAVAILABLE"
+    ? "AI practice is temporarily unavailable. Your assessment is saved."
+    : fallback;
+}
 type Result = {
   state: "preview" | "available" | "ready" | "withheld" | "generating" | "unavailable";
   version?: number;
@@ -69,7 +74,12 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
             saved assessment stays unchanged.
           </p>
           {write.isError && (
-            <p role="alert">Practice could not finish. Check the team profile and try again.</p>
+            <p role="alert">
+              {practiceError(
+                write.error,
+                "Practice could not finish. Check the team profile and try again.",
+              )}
+            </p>
           )}
           <Action
             disabled={!data.version || q.isFetching}
@@ -121,7 +131,12 @@ function OfferPreview({ call, run }: { call: string; run: string }) {
       ) : (
         <>
           {preview.isError && (
-            <p role="alert">Check the product name or refresh this call and try again.</p>
+            <p role="alert">
+              {practiceError(
+                preview.error,
+                "Check the product name or refresh this call and try again.",
+              )}
+            </p>
           )}
           {preview.data && (
             <p role="status">No verified exercise for this offer. Try a different call.</p>

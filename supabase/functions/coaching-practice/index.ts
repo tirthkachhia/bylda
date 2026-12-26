@@ -410,7 +410,17 @@ Deno.serve(async (req: Request) => {
     if (saved.error) throw saved.error;
     lease = undefined;
     return await send(state, result);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "PAYMENT_REQUIRED") {
+      console.error("coaching-practice: provider credit balance unavailable");
+      return json(
+        {
+          code: "MODEL_UNAVAILABLE",
+          error: "AI coaching is temporarily unavailable. Your assessment is saved.",
+        },
+        503,
+      );
+    }
     return json({ error: "Practice could not finish. Your assessment is saved." }, 503);
   } finally {
     if (lease) await cache().delete().eq("token", lease).is("result", null);

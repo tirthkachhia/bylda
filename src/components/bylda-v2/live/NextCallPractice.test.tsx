@@ -4,9 +4,10 @@ import { createRoot } from "react-dom/client";
 import { it, expect, vi, afterEach } from "vitest";
 import { NextCallPractice } from "./NextCallPractice";
 const edge = vi.hoisted(() => vi.fn());
+const go = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/invokeEdge", () => ({ invokeEdge: edge }));
 vi.mock("../context", () => ({
-  useWorkspace: () => ({ service: { context: { organizationId: "org", userId: "viewer" } } }),
+  useWorkspace: () => ({ go, service: { context: { organizationId: "org", userId: "viewer" } } }),
 }));
 const settle = () =>
   act(async () => {
@@ -34,6 +35,7 @@ afterEach(() => {
   client.clear();
   vi.unstubAllGlobals();
   edge.mockReset();
+  go.mockReset();
 });
 it("hides preview for viewers without generation access", async () => {
   await render(false);
@@ -60,6 +62,8 @@ it("requires explicit preview, keeps the offer out of the read cache and clears 
       follow: "How do you check them?",
       check: "Check",
       turn: 2,
+      contextTurn: 0,
+      focus: "pay cycle",
     },
   });
   await act(async () => button.click());
@@ -79,7 +83,29 @@ it("requires explicit preview, keeps the offer out of the read cache and clears 
         .map((q) => q.state.data),
     ),
   ).not.toContain("Payroll");
+  const links = host.querySelectorAll<HTMLButtonElement>("details .b2-link");
+  expect(links[1].textContent).toContain("Buyer context");
+  act(() => links[1].click());
+  expect(go).toHaveBeenCalledWith("call", "canonical:run:0", "call");
   edit("Benefits");
   expect(host.querySelector("blockquote")).toBeNull();
+  expect(edge).toHaveBeenCalledTimes(2);
+});
+
+it("identifies provider outages without blaming the user's offer", async () => {
+  await render(true);
+  const input = host.querySelector("input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "Payroll",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  edge.mockRejectedValueOnce(Object.assign(new Error("internal"), { code: "MODEL_UNAVAILABLE" }));
+  await act(async () => host.querySelector("button")!.click());
+  await settle();
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("temporarily unavailable");
+  expect(host.textContent).not.toContain("internal");
   expect(edge).toHaveBeenCalledTimes(2);
 });

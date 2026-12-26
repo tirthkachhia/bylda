@@ -186,6 +186,7 @@ function StageReview({
   const [selected, setSelected] = useState<Stage["id"]>();
   const [checking, setChecking] = useState<Stage["id"]>();
   const [failed, setFailed] = useState<string>();
+  const [offline, setOffline] = useState(false);
   const batch = useRef<AbortController | null>(null);
   useEffect(() => () => batch.current?.abort(), []);
 
@@ -206,6 +207,7 @@ function StageReview({
     batch.current = controller;
     const { signal } = controller;
     setFailed(undefined);
+    setOffline(false);
     let current = queue[0];
     try {
       // Each response contains the whole review. Publish it before starting
@@ -243,8 +245,9 @@ function StageReview({
         cache.setQueryData(queryKey, result);
         if (result.stages?.some((s) => s.state === "generating")) break;
       }
-    } catch {
+    } catch (error) {
       if (signal.aborted) return;
+      setOffline(error instanceof Error && "code" in error && error.code === "MODEL_UNAVAILABLE");
       setFailed(current.label);
       if (!preview) await cache.invalidateQueries({ queryKey, exact: true });
     } finally {
@@ -295,9 +298,13 @@ function StageReview({
       )}
       {failed && !running && (
         <p role="alert">
-          We couldn’t finish the review for {failed}.{" "}
-          {preview ? "This preview is unsaved." : "Completed stages are saved."} Review the
-          remaining stages to try again.
+          {offline ? (
+            "AI coaching is temporarily unavailable."
+          ) : (
+            <>We couldn’t finish the review for {failed}.</>
+          )}{" "}
+          {preview ? "This preview is unsaved." : "Completed stages are saved."}{" "}
+          {offline ? "Try again later." : "Review the remaining stages to try again."}
         </p>
       )}
       <div className="b2-correction-detail" data-feedback-stage={active.id}>

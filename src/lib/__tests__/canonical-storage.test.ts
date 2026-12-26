@@ -188,6 +188,79 @@ it("publishes atomically and shows a valid small-sample frequency while withhold
   await system();
   expect((await claim()).state).toBe("completed");
 });
+it("scopes verified observations once and preserves job state, period, and access checks", async () => {
+  await system();
+  await db.exec("begin");
+  try {
+    await db.exec(
+      "alter table calls add column excluded_from_metrics boolean default false; alter table reps add column excluded_from_metrics boolean default false;",
+    );
+    await db.exec(
+      readFileSync("supabase/migrations/20261226000001_scoped_coaching_reads.sql", "utf8"),
+    );
+    const cards = async (ids: string[]) =>
+      (
+        await db.query<any>("select coaching_canonical_call_profiles($1,$2::uuid[]) value", [
+          org,
+          ids,
+        ])
+      ).rows[0].value;
+    const explore = async (ids: string[] | null) =>
+      (
+        await db.query<any>(
+          "select coaching_canonical_explorer($1,'2026-12-01','2027-01-01',null,'',null,$2::uuid[]) value",
+          [org, ids],
+        )
+      ).rows[0].value;
+    await asUser(agent);
+    expect(await cards([])).toEqual([]);
+    const rows = await cards([call, call]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual(rows[1]);
+    expect(rows[0].rows.map((r: any) => r.behavior)).toEqual([
+      "discovery",
+      "clarification",
+      "listening",
+      "next-step",
+    ]);
+    expect(rows[0].rows[0].current).toMatchObject({ observed: 1, eligible: 1 });
+    expect(rows[0].rows[1].current).toMatchObject({
+      observed: 0,
+      eligible: 0,
+      eventIds: [],
+      rateAvailable: false,
+    });
+    expect(await explore([])).toMatchObject({ totalCalls: 0, eligibleCalls: 0, sequenceCalls: 0 });
+    const all = await explore(null);
+    expect(all.rows).toHaveLength(4);
+    expect(all.rows[1].examples[0]).toMatchObject({ id: call, observations: 1 });
+    expect(all.rows[1].current).toMatchObject({ eligible: 1, observed: 1 });
+    await system();
+    await db.query("update calls set started_at='2026-11-25' where id=$1", [call]);
+    await asUser(agent);
+    const moved = await explore(null);
+    expect(moved.rows[1].previous.eligible).toBe(1);
+    expect(moved.eligibleCalls).toBe(0);
+    await system();
+    await db.query("update call_transcripts set transcript_text='changed' where id=$1", [
+      transcript,
+    ]);
+    await asUser(owner);
+    expect((await cards([call]))[0].rows[0].current.eligible).toBe(0);
+    expect((await explore(null)).rows[1].previous.eligible).toBe(0);
+    await asUser(peer);
+    expect((await explore(null)).totalCalls).toBe(0);
+    await db.exec("savepoint denied");
+    await expect(cards([call])).rejects.toThrow(/authorized/);
+    await db.exec("rollback to denied");
+    await expect(
+      db.query("select * from coaching_verified_runs($1,array[$2::uuid])", [org, call]),
+    ).rejects.toThrow(/permission denied/);
+  } finally {
+    await db.exec("rollback");
+    await system();
+  }
+});
 it("reports job activity separately from retained evidence and releases the retry gate on expiry", async () => {
   await system();
   await db.exec("begin");
