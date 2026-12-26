@@ -401,7 +401,11 @@ function stageExplanation({ state, reason }: Stage) {
 function stageStatus(stage: Stage) {
   switch (stage.state) {
     case "available":
-      return stage.correction?.strength ? "Strength" : "Improve";
+      return stage.correction?.strength
+        ? "Strength"
+        : stage.correction?.kind === "clarification"
+          ? "Clarify"
+          : "Improve";
     case "ready":
       return "Ready";
     case "generating":
@@ -432,6 +436,11 @@ function Feedback({
         <Go area="call" id={call} view={"canonical:" + run + ":" + item.rep}>
           Rep{item.repTime !== null ? " · " + time(item.repTime) : ""}
         </Go>
+        {item.kind && (
+          <small className="b2-meta">
+            {item.kind === "clarification" ? "Clarification opportunity" : "Objection handling"}
+          </small>
+        )}
         <p>{item.mistake}</p>
       </div>
       <div className="b2-correction-rewrite">

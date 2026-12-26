@@ -25,6 +25,7 @@ export function PracticeScript({
   }
   return (
     <div className="b2-rehearsal">
+      {practice.skill && <div className="b2-meta">Practice · {practice.topic}</div>}
       <div aria-live="polite" className={step === "ask" ? undefined : "b2-rehearsal-pair"}>
         <div>
           <h4>{step === "ask" ? "Ask this aloud" : "Opening question"}</h4>
@@ -77,8 +78,12 @@ export function PracticeScript({
       <details>
         <summary>Why this script?</summary>
         <p>
-          The rep asked about {practice.topic}. This is a new conversation using your team’s offer.
-          The buyer’s answer is hypothetical.
+          {practice.skill ? (
+            "Use this exchange to practice " + practice.topic + " with a new prospect."
+          ) : (
+            <>The rep asked about {practice.topic}.</>
+          )}{" "}
+          The response is hypothetical. This exercise does not affect the grade.
         </p>
         <Go area="call" id={call} view={"canonical:" + run + ":" + practice.turn}>
           Review the rep’s question

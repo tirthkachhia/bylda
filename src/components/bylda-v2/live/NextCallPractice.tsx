@@ -59,14 +59,14 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
         <PracticeScript key={data.version} practice={practice} call={call} run={run} />
       ) : data.state === "withheld" ? (
         <p>
-          No script passed review for this call and team profile. Try another call with a clear
-          discovery question.
+          No script passed review for this call and team profile. Try another call with a clear rep
+          question.
         </p>
       ) : (
         <>
           <p>
-            Use a question from this call and your latest offer to rehearse discovery with a new
-            prospect. The saved assessment stays unchanged.
+            Use a question from this call and your latest offer to rehearse with a new prospect. The
+            saved assessment stays unchanged.
           </p>
           {write.isError && (
             <p role="alert">Practice could not finish. Check the team profile and try again.</p>

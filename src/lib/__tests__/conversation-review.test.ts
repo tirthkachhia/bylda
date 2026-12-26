@@ -378,9 +378,17 @@ const findChoice = (rule: string) =>
 const runReview = async (
   m: Moment,
   choice: string,
-  check: Record<string, boolean> = { ...verdict, supported: true },
+  check: Record<string, boolean | number | undefined> = { ...verdict, supported: true },
 ) => {
-  const responses = [{ choice }, draft, check];
+  const option = m.options?.[Number(choice.split(".")[0]) - 1];
+  const specialist = m.stage === "objections";
+  const responses = [
+    { choice },
+    specialist ? { line: "What would you like to understand first?" } : draft,
+    specialist
+      ? { buyer_id: option?.buyer?.turn_id, rep_id: option?.rep.turn_id, ...check }
+      : check,
+  ];
   const ask = vi.fn(
     async (o: PALCallOptions) => ({ model: o.model, toolResult: responses.shift() }) as PALResult,
   );
@@ -511,6 +519,7 @@ it("distinguishes neutral setup follow-up from an actual objection and respects 
   };
   const m = conversationMoments(s, [graded]).get("objections")!;
   const { result, requests } = await runReview(m, "1.setupFollowup");
+  expect(result?.kind).toBe("clarification");
   expect(result?.cue).toBe("The buyer described a system or provider they use today.");
   expect(requests[2].scope).toContain("No objection is claimed");
   const credited = conversationMoments(s, [
@@ -620,5 +629,18 @@ it.each([
     expect(m.get("objections")?.options?.find((o) => o.rep.turn_id === 4)?.rules).toContain(rule);
     expect(m.get("presentation")?.rep.turn_id).not.toBe(4);
     expect(m.get("presentation")?.options?.some((o) => o.rep.turn_id === 4)).toBeFalsy();
+  },
+);
+
+it.each([{ buyer_id: 6 }, { rep_id: 7 }])(
+  "requires the final objection review to verify the original pair %o",
+  async (forged) => {
+    const review = await runReview(resistance, findChoice("meetingPush"), {
+      ...verdict,
+      supported: true,
+      ...forged,
+    });
+    expect(review.result).toBeNull();
+    expect(review.phase).toBe("verification");
   },
 );

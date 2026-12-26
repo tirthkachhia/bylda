@@ -1,3 +1,5 @@
+import { objectionRank } from "./objection-reply.ts";
+import { specificObjection } from "./objection-signals.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import type { Moment, StageId } from "./conversation-review.ts";
 import type { correctionCandidates } from "./call-correction.ts";
@@ -27,6 +29,12 @@ const content = (t: Evidence) =>
   t.text.length <= 1200 &&
   !!screenedField(t.text) &&
   !/(?:\d[ .()-]*){5}/.test(t.text);
+// Generic negatives, an existing provider or a mention of money alone do
+// not establish buyer resistance. Match the action on the rep side as well.
+const salesMove =
+  /\b(?:we (?:do|offer|help|provide|handle|can|work|specialize)|our (?:platform|company|service|software|system|team)|benefits|discounts?|rebates?|switch to|upgrade|demo|benchmarking|cheaper|sign today|worth (?:the|it)|price is|payment plan|lower (?:your|the) price)\b/i;
+const pushback =
+  /\b(?:too (?:much|expensive|high|costly|busy)|over (?:our |my )?budget|can.t afford|cannot afford|hesitant|reluctant|worr\w*|concern\w*|not sure|doubt|unsure|objection|can.t change|don.t (?:want|need)|not (?:going|looking|ready|a fit|comfortable)|already (?:have|use|using|pay|work)|under contract|locked in|happy with (?:our|my|what|them|the)|satisfied with|prefer to (?:stay|keep)|rather (?:stay|keep)|won.t work|wouldn.t work|problem with|issue with|hard to|difficult to|disrupt\w*)\b/i;
 const backchannel =
   /^(?:(?:um|uh|oh|yeah|right|sure|okay|ok|i see|i understand|got it|m+h+m+)[.,!?…\s-]*)+$/i;
 
@@ -49,7 +57,7 @@ export function stageOptions(
   }
   const eligible = (t: Evidence) => !disputed.has(t.turn_id) && content(t);
   const end = stop < 0 ? source.length : stop;
-  const options: { option: StageOption; score: number }[] = [];
+  const options: { option: StageOption; score: number; precise: boolean }[] = [];
   const clear = new Set<number>(),
     missed = new Set<string>(),
     anchors = new Set<number>();
@@ -64,7 +72,7 @@ export function stageOptions(
     const miss = g.behavior_key === "premature" ? g.observed : !g.observed;
     for (const b of g.evidence.buyer) {
       if (!miss) {
-        clear.add(b.turn_id);
+        if (g.evidence.rep.some((r) => r.turn_id > b.turn_id)) clear.add(b.turn_id);
         continue;
       }
       if (g.anchor === b.turn_id) anchors.add(b.turn_id);
@@ -76,7 +84,7 @@ export function stageOptions(
     if (
       rep.speaker !== "rep" ||
       !eligible(rep) ||
-      (reserved.has(rep.turn_id) && !(stage === "objections" && rep.turn_id === pitchTurn)) ||
+      (reserved.has(rep.turn_id) && stage !== "objections") ||
       rep.text.length < 12 ||
       backchannel.test(rep.text.trim())
     )
@@ -85,7 +93,7 @@ export function stageOptions(
       words = text.trim().split(/\s+/).length;
     const primary = current?.rep.turn_id === rep.turn_id;
     const following = source.slice(i + 1, Math.min(end, i + 3));
-    const add = (rules: string[], score: number, j = i) => {
+    const add = (rules: string[], score: number, j = i, precise = false) => {
       const buyer = j < i ? source[j] : undefined;
       const lead = source.slice(Math.max(0, j - 2), j),
         between = source.slice(j + 1, i);
@@ -103,10 +111,34 @@ export function stageOptions(
       options.push({
         option: { buyer, rep, lead, between, following, rules: [...new Set(rules)] },
         score,
+        precise,
       });
     };
     if (stage === "objections") {
       if (words < 5) continue;
+      // Screen precise buyer/reply pairs before generic stage allocation.
+      // Reuse the same timing, dispute and screening checks as all other options.
+      if (
+        !reserved.has(rep.turn_id) ||
+        rep.turn_id === pitchTurn ||
+        rep.turn_id === moments.get("opening")?.rep.turn_id
+      ) {
+        let found = false;
+        for (let j = i - 1; j >= Math.max(0, i - 5); j--) {
+          const b = source[j];
+          if (!eligible(b)) break;
+          if (b.speaker !== "customer") continue;
+          if (clear.has(b.turn_id)) break;
+          const key = specificObjection(b, rep, source.slice(j + 1, i));
+          if (!key) continue;
+          const count = options.length;
+          add([key], Number(anchors.has(b.turn_id)), j, true);
+          found = options.length > count;
+          break;
+        }
+        if (found) continue;
+      }
+      if (reserved.has(rep.turn_id) && rep.turn_id !== pitchTurn) continue;
       // A short acknowledgment can separate the concern and the real answer.
       // No intervening substantive rep speech or unrelated buyer question.
       for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
@@ -123,19 +155,30 @@ export function stageOptions(
           busy = pressure.test(b.text),
           cost = price.test(b.text);
         if (!linked && !busy && !incumbent && !cost) break;
-        const concern =
-          /\b(?:can.t|cannot|don.t|won.t|wouldn.t|not|no|too|hesitant|problem|hard|worr\w*|concern\w*|difficult|expensive|unhappy|issue|prefer|rather|unsure|need to|already|switch\w*|change|bound|contract|comfortable|satisfied|happy)\b/i.test(
-            b.text,
+        const concern = pushback.test(b.text);
+        const selling = salesMove.test(text) || appointment.test(text);
+        const identifying =
+          /\b(?:who|which)\b.{0,50}\b(?:contact|in charge|account rep|representative|hearing back|your rep)\b/i.test(
+            text,
           );
+        if (
+          identifying ||
+          /\b(?:not happy with|no complaints|don.t have any complaints)\b/i.test(b.text)
+        )
+          break;
         const unavailable =
           /\b(?:busy|can.t talk|no time|bad time|in (?:a |another )?meeting|not a good time|call (?:me )?back|on another call|in the middle|running late)\b/i.test(
             b.text,
           );
         const rules: string[] = [];
-        if (incumbent && linked && words >= 8 && !asked.has(rep.turn_id))
+        if (incumbent && linked && salesMove.test(text) && words >= 8 && !asked.has(rep.turn_id))
           rules.push("setupFollowup");
-        if (concern && incumbent) rules.push("incumbent");
-        if (concern && /\b(?:switch\w*|chang(?:e|ing)|transition|move providers)\b/i.test(b.text))
+        if (concern && incumbent && selling) rules.push("incumbent");
+        if (
+          concern &&
+          selling &&
+          /\b(?:switch\w*|chang(?:e|ing)|transition|move providers)\b/i.test(b.text)
+        )
           rules.push("switchingEffort");
         // A busy week is a calendar constraint. Only flag a continued pitch
         // when the buyer cannot talk now and the rep keeps selling.
@@ -162,9 +205,9 @@ export function stageOptions(
         )
           break;
         if (unavailable && liveConstraint && !rescheduling && pitch.test(text)) rules.push("pause");
-        if (cost && concern) rules.push("priceConcern");
+        if (cost && concern && selling) rules.push("priceConcern");
         if (concern && appointment.test(text)) rules.push("meetingPush");
-        if (concern && linked) rules.push("clarify");
+        if (concern && linked && selling) rules.push("clarify");
         // A single concrete sequence can otherwise produce five overlapping
         // descriptions. Verify the precise claim, with abstention still allowed.
         if (
@@ -176,7 +219,8 @@ export function stageOptions(
         if (rules.length && b.text.trim().split(/\s+/).length >= 2)
           add(
             rules,
-            Number(linked) * 5 +
+            objectionRank(b.text) +
+              Number(linked) * 5 +
               Number(anchors.has(b.turn_id)) * 4 +
               Number(incumbent || busy || cost) * 3 +
               Number(words >= 8) * 2 +
@@ -209,7 +253,11 @@ export function stageOptions(
         add(["needFirst"], 5);
     }
   }
-  const best = options.sort((a, b) => b.score - a.score);
+  // Prefer an explicit concern to generic inferences from other exchanges.
+  const specific = stage === "objections" && options.some(({ precise }) => precise);
+  const best = options
+    .filter(({ precise }) => !specific || precise)
+    .sort((a, b) => b.score - a.score);
   const result: StageOption[] = [];
   let size = 0;
   for (const { option } of best) {

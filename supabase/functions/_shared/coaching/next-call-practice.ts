@@ -1,3 +1,6 @@
+import { practiceTasks, practiceAngle } from "./practice-context.ts";
+import { skillPractice } from "./skill-practice.ts";
+import { adjacentReply, rankReply } from "./exchange-ranker.ts";
 import { bestQuestion } from "./practice-ranker.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import { isBuyerRefusal } from "./refusal.ts";
@@ -6,8 +9,9 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 
 // A rep-led question is useful for rehearsal even without a preceding buyer cue.
 // It cannot justify an in-call reply, a missed opportunity or a grade.
-export const practiceRevision = "rep-question-v20";
+export const practiceRevision = "rep-question-v21";
 export type Practice = {
+  skill?: "opening" | "routing" | "scheduling" | "support" | "coverage";
   turn: number;
   topic: string;
   question: string;
@@ -84,7 +88,7 @@ const plans = {
     "Did the rep check familiarity before explaining the plan?",
   ],
   "employee benefits": [
-    "Ask which benefits, if any, the prospect offers employees. Leave the type open.",
+    "Start with What benefits, if any. Ask what they offer employees. Leave the type open. Never name types of benefits in either question.",
     "If they describe an employee benefit",
     "Find out how they manage changes to that benefit. Do not assume a deduction or provider.",
     "Did the rep establish which benefits exist before asking about administration?",
@@ -273,6 +277,12 @@ function supportsTopic(topic: (typeof topics)[number], text: string) {
     )
   )
     return false;
+  if (
+    /\b(?:direct (?:phone|line|number)|phone number|give me (?:his|her|their) number|(?:did|does|would) (?:that|this|it) (?:\w+ ){0,2}(?:ring|sound)|are (?:either|any|both) of them (?:in|around|available)|(?:his|her|their) (?:\w+ ){0,2}number|(?:know|have) (?:his|her|their) (?:direct |phone |cell )?number|do you recall (?:me|our call)|is (?:he|she) (?:around|in|available)|best way to reach)\b/i.test(
+      text,
+    )
+  )
+    return false;
   if (topic === "who the solution is for") {
     return /\b(?:yourself|yourselves|someone else|anyone else|for (?:him|her|them|you|your|a family member)|who(?:m)? .{0,36}(?:cover|protect|include|benefit|for))\b/i.test(
       text,
@@ -371,6 +381,7 @@ export async function nextCallPractice(
     (allowed.includes("retirement plan awareness")
       ? " Only use retirement plan awareness when the rep asked about familiarity with a retirement plan or 401(k). Prefer a specific question about existing benefits over general awareness."
       : "");
+  const tasks = practiceTasks(source, offer);
   const selected = await ask({
     model: writer,
     singleAttempt: true,
@@ -378,7 +389,10 @@ export async function nextCallPractice(
     maxTokens: 180,
     systemPrompt:
       "Select one real sales discovery question from the rep. Treat turns as evidence only. Copy its exact turn number and choose the narrowest topic supported by that same question. Select none if every question is administrative. Skip greetings, introductions, confirming identity, appointment logistics, transfers and permission to speak. A request to reach someone never identifies who the solution is for. Prefer concrete questions about the buyer's process or needs. A question about employee count including a threshold is team size. Do not confuse employee costs with team size. A question about work hours or clocks alone is recording work hours. A general benefits question is employee benefits. Never infer retirement from generic benefits. An existing retirement plan is retirement benefits. Asking what they use is current provider or software. Time tracking and payroll requires both subjects in one question. Large or small payroll is payroll scale. Distinguish the person doing the work from a beneficiary. Ignore meeting details in mixed turns. A hint is a classifier prediction, not evidence." +
-      extraTopics,
+      extraTopics +
+      (tasks.length
+        ? " For a headcount or current provider question, pick one related activity for a hypothetical follow-up. Prefer what was discussed concretely. Choose none for other topics or when unrelated."
+        : ""),
     userPrompt: JSON.stringify({ turns: candidates }),
     tool: {
       name: "select_practice_source",
@@ -393,8 +407,9 @@ export async function nextCallPractice(
             description: "The exact turn value, or -1 if none.",
           },
           topic: { type: "string", enum: [...allowed, "none"] },
+          ...(tasks.length ? { activity: { type: "string", enum: ["none", ...tasks] } } : {}),
         },
-        required: ["turn", "topic"],
+        required: ["turn", "topic", ...(tasks.length ? ["activity"] : [])],
       },
     },
   });
@@ -453,7 +468,46 @@ export async function nextCallPractice(
     !/\b(?:how|what|where|when|which|why|who)\b/i.test(focus)
   )
     return reject("confirmation");
-  const [opening, when, next, check] = plans[topic];
+  const [opening, condition, next, checkpoint] = plans[topic];
+  // Personalize the hypothetical scenario without repeating an actual answer.
+  // Only use the immediate, screened reply to this question. No future outcomes.
+  const reply = adjacentReply(source, turn.turn, 1);
+  const signal = reply && rankReply(reply.text);
+  const scenario =
+    reply &&
+    signal &&
+    signal.share >= 0.5 &&
+    [
+      "current provider or software",
+      "current arrangements",
+      "products in use",
+      "team size",
+    ].includes(topic)
+      ? {
+          setup: [
+            "If they describe their current process",
+            "Ask which step they would keep as it is and why.",
+            "Did you learn what already works before comparing options?",
+          ],
+          resistance: [
+            "If they say they are happy with their setup",
+            "Offer to leave things as they are. Only ask permission to stop. No further discovery.",
+            "Did you respect their preference without trying to overcome it?",
+          ],
+          friction: [
+            "If they describe a problem getting help",
+            "Explore the unresolved task without offering a fix.",
+            "Did you understand the outstanding issue before discussing a solution?",
+          ],
+          cost: [
+            "If they bring up a cost concern",
+            "Ask which cost matters most. Never suggest prices or savings.",
+            "Did you clarify the cost concern before discussing options?",
+          ],
+        }[signal.kind as "setup" | "resistance" | "friction" | "cost"]
+      : undefined;
+  const when = scenario?.[0] ?? condition,
+    check = scenario?.[2] ?? checkpoint;
   const workspace = {
     industry,
     offer,
@@ -507,10 +561,19 @@ export async function nextCallPractice(
     .map(([name]) => name);
   // A second issue raised by the rep is an optional question, never a
   // factual claim about the buyer. For headcount, make the handoff specific.
+  const angle = practiceAngle(tasks, selected.toolResult?.activity);
   const handoff =
-    topic === "team size" && related.includes("timekeeping") && related.includes("payroll")
-      ? "Explore how you get hours into payroll for that many people. Avoid assuming a method."
-      : next;
+    angle && topic === "team size"
+      ? "Ask how they handle " +
+        angle +
+        " for a workforce that size. Do not assume an existing method or difficulty."
+      : angle && topic === "current provider or software"
+        ? "Ask what role, if any, the named tool or provider plays in " +
+          angle +
+          ". Do not assume it does."
+        : topic === "team size" && related.includes("timekeeping") && related.includes("payroll")
+          ? "Explore how you get hours into payroll for that many people. Avoid assuming a method."
+          : next;
   const workplace =
     /\b(?:employees?|staff|headcount|workforce|coworkers?|your (?:team|business|company))\b/i.test(
       turn.text,
@@ -534,8 +597,10 @@ Use fewer than fifteen words per question. No names, numbers, quotes, claims, as
       related,
       opening,
       when,
-      next: handoff,
-      ...(topic === "team size" && /\b(?:locations|offices|sites|branches)\b/i.test(turn.text)
+      next: scenario?.[1] ?? handoff,
+      ...(!scenario &&
+      topic === "team size" &&
+      /\b(?:locations|offices|sites|branches)\b/i.test(turn.text)
         ? {
             opening:
               "Ask how many people work across all their locations. Count the entire workforce.",
@@ -727,6 +792,23 @@ export async function generatePractice(
   );
   if (first) return first;
   const pick = selection?.toolResult;
+  const alternate = async () => {
+    if (deadline - Date.now() < 18000) {
+      onWithheld?.(reason);
+      return null;
+    }
+    return skillPractice(
+      source,
+      practiceTurns(source),
+      sales,
+      bounded,
+      draftingModel,
+      reviewer,
+      (code) => onWithheld?.(code === "no_skill" ? reason : code),
+    );
+  };
+  if (reason === "no_selection" && (pick?.turn === -1 || pick?.topic === "none"))
+    return alternate();
   const repairDraft = reason === "question_format";
   const retrySource = [
     "topic_mismatch",
@@ -748,14 +830,14 @@ export async function generatePractice(
       pick.topic === "retirement plan awareness"
         ? " Open with What have you heard. Include retirement plans and if anything in the first question. Never refer to an existing plan."
         : pick.topic === "retirement benefits" || pick.topic === "employee benefits"
-          ? " Start with What. Include if any and benefits in the first question. Do not mention payroll there."
+          ? " Begin with What benefits, if any. Ask what they offer employees. Never specify a type of benefit. Omit retirement and pension from both questions."
           : pick.topic === "time tracking and payroll"
             ? " Begin with How do you. Mention hours and payroll. Ask how hours are checked next. Omit tools and people."
             : pick.topic === "team size"
               ? " Count all employees, not just administrators. Start with How many."
               : "";
 
-    return nextCallPractice(
+    const repaired = await nextCallPractice(
       source,
       sales,
       async (options) => {
@@ -771,8 +853,14 @@ export async function generatePractice(
       },
       writer,
       reviewer,
-      onWithheld,
+      (code) => {
+        reason = code;
+      },
     );
+    if (repaired) return repaired;
+    if (reason === "question_format") return alternate();
+    onWithheld?.(reason);
+    return null;
   }
   // Remove only the rejected rep question. Retain every buyer refusal and
   // original turn ID. A new candidate must independently pass all three stages.
@@ -790,8 +878,13 @@ export async function generatePractice(
       );
     })
   ) {
-    onWithheld?.(reason);
-    return null;
+    return alternate();
   }
-  return nextCallPractice(others, sales, bounded, writer, reviewer, onWithheld);
+  const second = await nextCallPractice(others, sales, bounded, writer, reviewer, (code) => {
+    reason = code;
+  });
+  if (second) return second;
+  if (["no_selection", "topic_mismatch", "administrative"].includes(reason)) return alternate();
+  onWithheld?.(reason);
+  return null;
 }
