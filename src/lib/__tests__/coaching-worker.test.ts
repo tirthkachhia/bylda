@@ -128,3 +128,47 @@ describe("worker fetch", () => {
     expect(res.status).toBe(404);
   });
 });
+
+it("schedules one pilot coach after extraction, alongside independent review", async () => {
+  const { env, sendScore } = makeEnv();
+  env.BYLDA_PROGRESSIVE_ORG = item.organization_id;
+  const msg = { ...item, kind: "analyze" as const };
+  const continuation = { ...msg, progressiveQueued: true };
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ ok: true, state: "processing" }))
+    .mockImplementationOnce(async () =>
+      Response.json({ ok: true, state: "processing", pending_behavior: true }),
+    );
+  try {
+    await processMessage(msg, env);
+    expect(sendScore).toHaveBeenNthCalledWith(1, [{ body: msg }]);
+    await processMessage(msg, env);
+    expect(sendScore).toHaveBeenNthCalledWith(2, [
+      { body: { ...msg, kind: "canonical" } },
+      { body: continuation },
+    ]);
+    await processMessage(continuation, env);
+    expect(sendScore).toHaveBeenNthCalledWith(3, [{ body: continuation }]);
+    expect(parseEnqueueItems({ items: [continuation] })?.[0].progressiveQueued).toBeUndefined();
+  } finally {
+    fetcher.mockRestore();
+  }
+});
+
+it("lets the bridge dispatch the final review exactly once on the main route", async () => {
+  const { env, sendScore } = makeEnv();
+  env.BYLDA_COACHING_MODE = "joint-v14";
+  const msg = { ...item, kind: "analyze" as const };
+  const fetcher = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementationOnce(async () => Response.json({ ok: true, state: "processing" }))
+    .mockImplementationOnce(async () => Response.json({ ok: true, state: "completed" }));
+  try {
+    await processMessage(msg, env);
+    await processMessage(msg, env);
+    expect(sendScore.mock.calls).toEqual([[[{ body: msg }]]]);
+  } finally {
+    fetcher.mockRestore();
+  }
+});

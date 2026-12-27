@@ -244,7 +244,7 @@ export async function triggerAnalysis(
   callId: string,
   fetchImpl: FetchLike = fetch,
   lastAttempt = false,
-): Promise<boolean | "processing" | "waiting"> {
+): Promise<boolean | "processing" | "waiting" | "extracting"> {
   try {
     const res = await fetchImpl(`${env.SUPABASE_URL}/functions/v1/coaching-analyze`, {
       method: "POST",
@@ -260,6 +260,7 @@ export async function triggerAnalysis(
     const result = (await res.json().catch(() => null)) as {
       ok?: boolean;
       state?: string;
+      pending_behavior?: boolean;
       call_id?: string;
     } | null;
     if (result?.call_id !== undefined && result.call_id !== callId) return false;
@@ -271,7 +272,8 @@ export async function triggerAnalysis(
     )
       return "waiting";
     if (res.status !== 200) return false;
-    if (result?.ok === true && result.state === "processing") return "processing";
+    if (result?.ok === true && result.state === "processing")
+      return result.pending_behavior === true ? "extracting" : "processing";
     return result?.ok === true && (!result.state || result.state === "completed");
   } catch {
     // A transport error cannot establish whether the invocation committed.

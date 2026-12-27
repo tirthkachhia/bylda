@@ -1,3 +1,4 @@
+import { terraEnabled, routedProvider, routedModel } from "../_shared/coaching/terra-route.ts";
 // coaching-playbook-guidelines — turns one playbook version into its checklist
 // of observable behaviors (the behavior vocabulary later judgments cite by code).
 // Authenticates the user (verify_jwt = true); RLS on the version proves access.
@@ -58,16 +59,19 @@ Deno.serve(async (req) => {
     return json({ error: message }, status);
   };
 
+  const fast = terraEnabled(version.organization_id);
   let result;
   try {
     result = await callPAL(
       {
+        ...routedModel(fast),
+        meter: { stage: "playbook", call: null },
         systemPrompt: GUIDELINES_SYSTEM_PROMPT,
         userPrompt: `Turn this playbook into guidelines.\n\n<playbook version="${version.version}">\n${version.content}\n</playbook>`,
         tool: guidelinesTool,
         maxTokens: 3000,
       },
-      { ANTHROPIC_API_KEY: Deno.env.get("ANTHROPIC_API_KEY") },
+      routedProvider(fast),
     );
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Guideline extraction failed", 502);

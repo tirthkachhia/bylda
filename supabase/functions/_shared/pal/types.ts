@@ -20,6 +20,8 @@ export interface PALMessage {
 }
 
 export interface PALCallOptions {
+  /** Internal only, never sent to the model. */
+  meter?: { call: string | null; stage: "native" | "canonical" | "practice" | "ask" | "playbook" };
   systemPrompt: string;
   /** Single-turn: pass userPrompt. Multi-turn: pass messages (last must be user role). */
   userPrompt?: string;
@@ -29,6 +31,10 @@ export interface PALCallOptions {
   timeoutMs?: number;
   /** A durable queue owns retries for this model call. */
   singleAttempt?: boolean;
+  /** Optional only on server-selected queued jobs. */
+  serviceTier?: "flex";
+  /** Opt-in for the progressive Terra coach. */
+  reasoningEffort?: "low";
   /** Override the auto-selected model. */
   model?: string;
 }
@@ -41,6 +47,7 @@ export interface PALResult {
   model: string;
   provider: ProviderName;
   latencyMs: number;
+  serviceTier?: string;
   /** Real USD cost calculated from ai_model_catalog rates. */
   actualCostUsd: number;
   /** Virtual credits consumed (weights output tokens 2x, minimum 1). */

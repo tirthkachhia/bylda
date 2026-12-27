@@ -118,3 +118,13 @@
   border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   border-radius: 8px;
 }
+.b2-rehearsal .b2-handoff-evidence > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin-block: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.b2-rehearsal .b2-handoff-evidence .b2-link {
+  min-height: 2.5rem;
+}

@@ -154,13 +154,24 @@ export function normalizeCanonical(raw: unknown, source: Evidence[], owned: numb
     input?.first_owned_turn_id === owned[0] &&
     input.last_owned_turn_id === owned[owned.length - 1] &&
     input.inspected_turn_count === owned.length;
+  const byId = new Map(source.map((turn) => [turn.turn_id, turn]));
+  const hasRange =
+    input?.first_owned_turn_id !== undefined ||
+    input?.last_owned_turn_id !== undefined ||
+    input?.inspected_turn_count !== undefined;
+  // An alternate coverage representation cannot override contradictory IDs.
   if (
+    byId.size !== source.length ||
+    !owned.length ||
+    new Set(owned).size !== owned.length ||
+    !owned.every((id) => Number.isSafeInteger(id) && byId.has(id)) ||
+    (hasRange && !exactRange) ||
+    (input?.covered_turn_ids !== undefined && !exactCoverage) ||
     input?.complete !== true ||
     !Array.isArray(input.opportunities) ||
     (!exactCoverage && !exactRange)
   )
     throw new Error("Canonical analysis did not cover the complete source chunk.");
-  const byId = new Map(source.map((turn) => [turn.turn_id, turn]));
   const observations: CanonicalObservation[] = [];
   const keys = new Map<string, number>();
   for (const row of input.opportunities)
@@ -206,7 +217,11 @@ export function normalizeCanonical(raw: unknown, source: Evidence[], owned: numb
       key: row.key,
       anchor: row.anchor,
       observed: row.observed,
-      stage: typeof row.stage === "string" ? row.stage : "unknown",
+      stage: canonicalTool.parameters.properties.opportunities.items.properties.stage.enum.includes(
+        row.stage,
+      )
+        ? row.stage
+        : "unknown",
       opportunity: row.opportunity.slice(0, 2000),
       explanation: row.explanation.slice(0, 4000),
       confidence: row.confidence,
@@ -252,35 +267,87 @@ function acceptsProposal(
     Array.from(
       value
         .toLowerCase()
-        .matchAll(/\b(?:at\s+(\d{1,2})(?::(\d\d))?\s*(am|pm)?|(\d{1,2})(?::(\d\d))?\s*(am|pm))\b/g),
+        .replace(/([ap])\.m\.?/g, "$1m")
+        .matchAll(
+          /\b(?:at\s+)?(\d{1,2})(?::(\d\d)(?:\s*(am|pm))?|\s*(am|pm))\b|\bat\s+(\d{1,2})\b/g,
+        ),
       (m) => ({
-        hour: Number(m[1] ?? m[4]),
-        minute: Number(m[2] ?? m[5] ?? 0),
-        meridiem: m[3] ?? m[6],
+        hour: Number(m[1] ?? m[5]),
+        minute: Number(m[2] ?? 0),
+        meridiem: m[3] ?? m[4],
       }),
     );
   const times = clocks(proposal.text);
-  if (
-    times.length &&
-    clocks(text).some(
-      (t) =>
-        !times.some(
-          (o) =>
-            o.hour === t.hour &&
-            o.minute === t.minute &&
-            (!o.meridiem || !t.meridiem || t.meridiem === o.meridiem),
-        ),
+  const chosen = clocks(text);
+  const matches = (t: (typeof times)[number]) =>
+    times.some(
+      (o) =>
+        o.hour === t.hour &&
+        o.minute === t.minute &&
+        (!o.meridiem || !t.meridiem || t.meridiem === o.meridiem),
+    );
+  if (times.length && !chosen.every(matches)) return false;
+
+  // Speech recognition can split "Thursday works ... if finance approves"
+  // across consecutive buyer turns. Don't let a quote omit the condition
+  // or a counteroffer, but allow unrelated follow-up questions.
+  const at = source.findIndex((t) => t.turn_id === proposal.turn_id);
+  for (let i = at + 1; i < source.length && source[i].speaker === "customer"; i++) {
+    if (source[i].turn_id === reply.turn_id) continue;
+    const tail = source[i].text
+      .toLowerCase()
+      .trim()
+      .replace(/^(?:actually|but|however)[, ]+/, "");
+    if (
+      (offered && tail.match(days)?.some((day) => !offered.includes(day))) ||
+      (times.length && !clocks(tail).every(matches)) ||
+      /^(?:if|unless|provided|assuming|as long as|pending|subject to|only if|instead|i need to check|let me check)\b/.test(
+        tail,
+      ) ||
+      (/^(?:(?:can|could) we (?:do|move|change)|how about|what about|let['’]s do|(?:i|we) can do)\b/.test(
+        tail,
+      ) &&
+        (tail.match(days) ||
+          clocks(tail).length ||
+          /\b(?:instead|later|earlier|move|change)\b/.test(tail)))
     )
-  )
-    return false;
-  return quotes.some(
-    (q) =>
-      q.turn_id === reply.turn_id &&
-      /\b(?:works for (?:me|us)|(?:that|then|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9](?: ?[ap]m)?) works|send (?:me |us )?(?:the |an? )?(?:invite|invitation|calendar link)|let['’]s (?:do|meet|book|schedule)|book it|see you (?:then|on)|i['’]ll be there)\b/i.test(
-        q.quote.trim(),
-      ),
-  );
+      return false;
+  }
+
+  const scheduling =
+    /\b(?:meet|meeting|demo|appointment|slot|available|availability|schedule|book|call|invite|free)\b/i.test(
+      proposal.text,
+    ) ||
+    (times.length > 1 && /\b(?:i|we) have\b/i.test(proposal.text)) ||
+    (times.length > 0 && /\b(?:work|how about|what about)\b/i.test(proposal.text));
+  return quotes.some((q) => {
+    if (q.turn_id !== reply.turn_id) return false;
+    const excerpt = q.quote.trim();
+    // "We can do 10:00" must identify exactly one of the rep's offered
+    // slots. A time in a status report is not a scheduling proposal.
+    if (/^(?:(?:yes|okay|sure)[, ]+)?(?:we|i) can do (?:at )?\d/i.test(excerpt)) {
+      return (
+        scheduling && chosen.length === 1 && matches(chosen[0]) && clocks(excerpt).length === 1
+      );
+    }
+    if (/\bthat works\b/i.test(excerpt)) {
+      const action = /\b(?:email|send|share|follow up|reconnect|show|review|talk|speak)\b/i.test(
+        proposal.text,
+      );
+      return (
+        (scheduling || action || !!offered) && times.length <= 1 && (offered?.length ?? 0) <= 1
+      );
+    }
+    return /\b(?:works for (?:me|us)|(?:then|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|[0-9](?: ?[ap]m)?) works|send (?:me |us )?(?:the |an? )?(?:invite|invitation|calendar link)|let['’]s (?:do|meet|book|schedule)|book it|see you (?:then|on)|i['’]ll be there)\b/i.test(
+      excerpt,
+    );
+  });
 }
+
+// A standalone price request is not evidence of a concern. Do not apply
+// this exclusion to longer cues which may also state an objection.
+const priceInquiry =
+  /^(?:how much (?:is it|is that|does (?:it|that) cost)|what(?: is|['’]s) (?:the|your) (?:price|cost|fee)|(?:(?:can|could) you|do you have (?:the )?information to) (?:give|send) (?:me|us) (?:a |the )?(?:price|quote))(?: (?:right now|today))?(?: or no)?[.?! ]*$/i;
 
 export function reviewCanonical(
   observations: CanonicalObservation[],
@@ -311,6 +378,7 @@ export function reviewCanonical(
           q.turn_id === turn.turn_id &&
           q.quote.trim().length >= Math.min(4, turn.text.trim().length),
       );
+    if (!citedTurns.some((t) => t.turn_id === observation.anchor && cited(t))) return false;
     const buyer = observation.buyer.filter(cited);
     const reps = observation.rep.filter(cited);
     if (!reps.length || (observation.buyer.length && !buyer.length)) return false;
@@ -325,6 +393,10 @@ export function reviewCanonical(
       !buyer.some((b) => reps.some((r) => r.turn_id > b.turn_id))
     )
       return false;
+    if (observation.key === "clarification") {
+      const cues = buyer.filter((b) => reps.some((r) => r.turn_id > b.turn_id));
+      if (cues.length && cues.every((b) => priceInquiry.test(b.text.trim()))) return false;
+    }
     if (observation.key === "next-step") {
       // A buyer cue before the proposal cannot also be its acceptance.
       const response = buyer.filter((b) => reps.some((r) => r.turn_id < b.turn_id));
@@ -345,17 +417,11 @@ export function reviewCanonical(
       )
         return false;
     }
-    return (
-      quotes.every(
-        (quote: { turn_id: number; quote: string }) =>
-          typeof quote.quote === "string" &&
-          quote.quote.trim() &&
-          source.some((turn) => turn.turn_id === quote.turn_id && turn.text.includes(quote.quote)),
-      ) &&
-      quotes.some((quote: { turn_id: number }) => quote.turn_id === observation.anchor) &&
-      quotes.some((quote: { turn_id: number }) =>
-        observation.rep.some((turn) => turn.turn_id === quote.turn_id),
-      )
+    return quotes.every(
+      (quote: { turn_id: number; quote: string }) =>
+        typeof quote.quote === "string" &&
+        quote.quote.trim() &&
+        source.some((turn) => turn.turn_id === quote.turn_id && turn.text.includes(quote.quote)),
     );
   });
 }

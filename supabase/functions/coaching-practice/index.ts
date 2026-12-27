@@ -1,3 +1,26 @@
+import { progressiveRevision } from "../_shared/coaching/progressive-coach.ts";
+import { buildSalesOntology } from "../_shared/coaching/sales-ontology.ts";
+import type { StageReview } from "../_shared/coaching/conversation-review.ts";
+import {
+  jointEnabled,
+  defaultOffer,
+  coachingKey,
+  evidenceEnabled,
+  progressiveEnabled,
+  terraEnabled,
+  terraOffer,
+  currentPacket,
+} from "../_shared/coaching/terra-route.ts";
+import { jointCoachRevision } from "../_shared/coaching/joint-coach.ts";
+import { evidenceRevision } from "../_shared/coaching/terra-evidence.ts";
+import { terraRevision } from "../_shared/coaching/terra-first.ts";
+import { groundedCoach, groundedRevision, type Hint } from "../_shared/coaching/grounded-coach.ts";
+import { pilotEnabled, pilotModel } from "../_shared/pal/coaching-responses.ts";
+import {
+  buyerBrief,
+  buyerPractice,
+  buyerPracticeRevision,
+} from "../_shared/coaching/buyer-practice.ts";
 import {
   conversationMoments,
   momentRevision,
@@ -131,8 +154,48 @@ Deno.serve(async (req: Request) => {
       )
         return null;
       const sales = await loadSalesContext(db, org);
-      if (!sales && (!manager.data || input.action === "generate" || (correction && !conversation)))
+      const sharedRead =
+        input.action === "read" &&
+        !correction &&
+        evidenceEnabled(org) &&
+        [jointCoachRevision, evidenceRevision].includes(src.review_protocol);
+      if (
+        !sales &&
+        !sharedRead &&
+        (!manager.data || input.action === "generate" || (correction && !conversation))
+      )
         return null;
+      const fast = terraEnabled(org);
+      const fullContext =
+        !correction &&
+        (!sales || sales.context.enabled) &&
+        (fast ||
+          (pilotEnabled(org, Deno.env.get("BYLDA_COACHING_PILOT_ORG")) &&
+            pilotEnabled(org, Deno.env.get("BYLDA_COACHING_CONTEXT_ORG"))));
+      let hints: Hint[] | null = null;
+      if (fullContext) {
+        const rows = await client
+          .from("coaching_canonical_observations")
+          .select("anchor,behavior_key,observed,coaching_canonical_disputes(status)")
+          .eq("run_id", run.id)
+          .eq("organization_id", org)
+          .order("anchor")
+          .order("behavior_key")
+          .limit(1000);
+        if (
+          rows.error ||
+          rows.data.length >= 1000 ||
+          rows.data.some((row) =>
+            row.coaching_canonical_disputes.some((d) => d.status !== "upheld"),
+          )
+        )
+          return null;
+        hints = rows.data.map(({ anchor, behavior_key, observed }) => ({
+          anchor,
+          behavior_key,
+          observed,
+        }));
+      }
       const reasons: Partial<Record<StageId, SkipReason>> = {};
       let moments = new Map<StageId, Moment>();
       let candidate: ReturnType<typeof correctionCandidates>[number] | undefined;
@@ -150,17 +213,95 @@ Deno.serve(async (req: Request) => {
       }
       return {
         run,
+        fast,
         org,
         sales,
         canGenerate: manager.data === true,
         source: live,
+        hints,
         candidate,
         moments,
         reasons,
       };
     };
     const info = await current();
-    if (!info || (!correction && !practiceTurns(info.source).length)) return unavailable();
+    if (!info) return unavailable();
+    const { fast } = info;
+    const checkedStages = (stages: StageReview[]): StageReview[] => {
+      if (!fast) return stages;
+      const graph = buildSalesOntology(info.source, [], null, stages);
+      const approved = new Set(
+        graph.findings.filter((f) => f.layer === "stage").map((f) => f.concept),
+      );
+      return stages.map((stage) =>
+        stage.state === "available" && !approved.has(stage.id)
+          ? { id: stage.id, label: stage.label, state: "withheld", reason: "changed" }
+          : stage,
+      );
+    };
+    const src = info.run.source_snapshot;
+    const full = evidenceEnabled(info.org);
+    const expected =
+      jointEnabled(info.org) && src.review_protocol !== evidenceRevision
+        ? jointCoachRevision
+        : evidenceRevision;
+    if (
+      !correction &&
+      input.action !== "preview" &&
+      String(src.review_protocol).includes("-terra-evidence-") &&
+      (!full || src.review_protocol !== expected)
+    )
+      return unavailable();
+    // A cached progressive run is either reusable or stale. A read of an old
+    // revision must not silently start generation via a legacy fallback.
+    if (
+      !correction &&
+      input.action !== "preview" &&
+      typeof src.review_protocol === "string" &&
+      src.review_protocol.includes("-progressive-") &&
+      (src.review_protocol !== progressiveRevision || !progressiveEnabled(info.org))
+    )
+      return unavailable();
+    if (
+      fast &&
+      !correction &&
+      (src.review_protocol === expected ||
+        src.review_protocol === terraRevision ||
+        (src.review_protocol === progressiveRevision && progressiveEnabled(info.org))) &&
+      input.action !== "preview"
+    ) {
+      const context = await terraOffer(
+        info.sales,
+        defaultOffer(info.org),
+        full ? expected : terraRevision,
+      );
+      if (
+        !context ||
+        info.hints === null ||
+        context.key !== src.terra_context ||
+        (input.action === "generate" &&
+          (!info.canGenerate || input.version !== info.sales?.version))
+      )
+        return unavailable();
+      const job = await client
+        .from("coaching_canonical_jobs")
+        .select("results")
+        .eq("organization_id", info.org)
+        .eq("call_id", input.call_id)
+        .eq("run_id", info.run.id)
+        .eq("status", "completed")
+        .maybeSingle();
+      if (job.error || !job.data) return unavailable();
+      const packet = currentPacket(job.data.results, info.source, src.review_protocol);
+      return packet ? json({ ...packet, version: info.sales?.version }) : unavailable();
+    }
+    const pilot =
+      !correction &&
+      (!info.sales || info.sales.context.enabled) &&
+      (fast || pilotEnabled(info.org, Deno.env.get("BYLDA_COACHING_PILOT_ORG"))) &&
+      (info.hints !== null || buyerBrief(info.source).length > 0);
+    if (!correction && !pilot && !practiceTurns(info.source).length) return unavailable();
+    const providerKey = fast || pilot ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
     const { run, org, sales, canGenerate, source } = info;
     if (!sales) {
       if (conversation && input.action === "read")
@@ -168,12 +309,19 @@ Deno.serve(async (req: Request) => {
       if (input.action === "read") return json({ state: "preview", canGenerate: true });
       const draft = previewContext(input.offer);
       if (!draft) return json({ error: "Use a short product or service name." }, 400);
-      const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+      const apiKey = providerKey === "OPENAI_API_KEY" ? coachingKey() : Deno.env.get(providerKey);
       if (!apiKey) return json({ error: "Practice is unavailable." }, 503);
       const models: string[] = [];
       let reason: string | undefined;
       const previewAsk = async (options: PALCallOptions) => {
-        const response = await callPAL(options, { ANTHROPIC_API_KEY: apiKey });
+        const response = await callPAL(
+          fast
+            ? { ...options, model: pilotModel, meter: { stage: "practice", call: input.call_id } }
+            : options,
+          {
+            [providerKey]: apiKey,
+          },
+        );
         models.push(response.model);
         logAnalysisCost(
           input.call_id,
@@ -228,26 +376,46 @@ Deno.serve(async (req: Request) => {
           Date.now(),
           info.reasons,
         );
-        return json({ state: "available", preview: true, canGenerate: true, stages, models });
+        return json({
+          state: "available",
+          preview: true,
+          canGenerate: true,
+          stages: checkedStages(stages),
+          models,
+        });
       }
-      const practice = await generatePractice(
-        source,
-        draft,
-        previewAsk,
-        CLAUDE_HAIKU_MODEL,
-        "claude-opus-4-7",
-        (cause) => {
-          reason = cause;
-        },
-        CLAUDE_MODEL,
-      );
+      const review = info.hints
+        ? await groundedCoach(source, draft, info.hints, previewAsk, pilotModel)
+        : null;
+      const practice = info.hints
+        ? (review?.practice ?? null)
+        : pilot
+          ? await buyerPractice(source, draft, previewAsk, pilotModel, pilotModel, (code) => {
+              reason = code;
+            })
+          : await generatePractice(
+              source,
+              draft,
+              previewAsk,
+              CLAUDE_HAIKU_MODEL,
+              "claude-opus-4-7",
+              (cause) => {
+                reason = cause;
+              },
+              CLAUDE_MODEL,
+            );
       const after = await current();
-      if (!after?.canGenerate || after.sales)
+      if (
+        !after?.canGenerate ||
+        after.sales ||
+        JSON.stringify(after.hints) !== JSON.stringify(info.hints)
+      )
         return json({ error: "Access or the team profile changed. Refresh this call." }, 409);
       return json({
         state: practice ? "available" : "withheld",
         preview: true,
         reason,
+        finding: practice ? undefined : review?.finding,
         practice,
         models,
       });
@@ -291,7 +459,9 @@ Deno.serve(async (req: Request) => {
       );
       return json({
         ...meta,
-        stages: canGenerate ? stages : stages.filter((s) => s.state === "available"),
+        stages: canGenerate
+          ? checkedStages(stages)
+          : checkedStages(stages).filter((s) => s.state === "available"),
       });
     };
     const moment = conversation ? info.moments.get(input.stage) : undefined;
@@ -309,12 +479,16 @@ Deno.serve(async (req: Request) => {
         ? momentRevision(moment)
         : correction
           ? correctionRevision
-          : practiceRevision,
+          : info.hints
+            ? groundedRevision
+            : pilot
+              ? buyerPracticeRevision
+              : practiceRevision,
     };
-    const send = async (state: string, result?: unknown) => {
+    const send = async (state: string, result?: unknown, finding?: unknown) => {
       if (conversation) return snapshot();
       const meta = { state, version: sales.version, canGenerate };
-      if (!correction) return json({ ...meta, practice: result });
+      if (!correction) return json({ ...meta, practice: result, finding });
       const item = result as Correction | undefined;
       if (!item) return json(meta);
       if (item.rep !== info.candidate?.rep.turn_id || item.buyer !== info.candidate.buyer.turn_id)
@@ -346,13 +520,14 @@ Deno.serve(async (req: Request) => {
       return await send(
         entry.result.state,
         correction ? entry.result.correction : entry.result.practice,
+        entry.result.finding,
       );
     if (entry && Date.parse(entry.started_at) > Date.now() - 90000) return await send("generating");
     if (input.action === "read") return await send("ready");
     if (!canGenerate) return json({ error: "Manager access required." }, 403);
     if (input.version !== sales.version)
       return json({ error: "The team profile changed. Refresh this review." }, 409);
-    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    const apiKey = providerKey === "OPENAI_API_KEY" ? coachingKey() : Deno.env.get(providerKey);
     if (!apiKey) return json({ error: "Practice is unavailable." }, 503);
     if (entry) await cache().delete().match(match).eq("token", entry.token).is("result", null);
     const token = crypto.randomUUID();
@@ -361,7 +536,14 @@ Deno.serve(async (req: Request) => {
     if (claim) throw claim;
     lease = token;
     const ask = async (options: PALCallOptions) => {
-      const response = await callPAL(options, { ANTHROPIC_API_KEY: apiKey });
+      const response = await callPAL(
+        fast
+          ? { ...options, model: pilotModel, meter: { stage: "practice", call: input.call_id } }
+          : options,
+        {
+          [providerKey]: apiKey,
+        },
+      );
       logAnalysisCost(
         input.call_id,
         moment ? "stage-" + moment.stage : correction ? "correction" : "practice",
@@ -371,34 +553,44 @@ Deno.serve(async (req: Request) => {
     };
     const args = [sales, ask, CLAUDE_HAIKU_MODEL, CLAUDE_MODEL] as const;
     let reason: ReviewFailure | undefined;
+    const review = info.hints
+      ? await groundedCoach(source, sales, info.hints, ask, pilotModel)
+      : null;
     const result = moment
       ? await reviewMoment(moment, ...args, (phase) => {
           reason = phase;
         })
       : info.candidate
         ? await callCorrection(info.candidate, ...args)
-        : await generatePractice(
-            source,
-            sales,
-            ask,
-            CLAUDE_HAIKU_MODEL,
-            "claude-opus-4-7",
-            undefined,
-            CLAUDE_MODEL,
-          );
+        : info.hints
+          ? (review?.practice ?? null)
+          : pilot
+            ? await buyerPractice(source, sales, ask, pilotModel, pilotModel)
+            : await generatePractice(
+                source,
+                sales,
+                ask,
+                CLAUDE_HAIKU_MODEL,
+                "claude-opus-4-7",
+                undefined,
+                CLAUDE_MODEL,
+              );
     const after = await current();
     if (
       !after?.canGenerate ||
       after.sales?.version !== sales.version ||
+      JSON.stringify(after.hints) !== JSON.stringify(info.hints) ||
       after.candidate?.rep.turn_id !== info.candidate?.rep.turn_id ||
       (conversation && JSON.stringify([...after.moments]) !== JSON.stringify([...info.moments]))
     )
       return json({ error: "The review or team profile changed. Refresh this call." }, 409);
     const state = result ? "available" : "withheld";
+    const finding = result ? undefined : review?.finding;
     const saved = await cache()
       .update({
         result: {
           state,
+          finding,
           reason: result ? undefined : reason,
           [correction ? "correction" : "practice"]: result,
         },
@@ -409,7 +601,7 @@ Deno.serve(async (req: Request) => {
       .single();
     if (saved.error) throw saved.error;
     lease = undefined;
-    return await send(state, result);
+    return await send(state, result, finding);
   } catch (error) {
     if (error instanceof Error && error.message === "PAYMENT_REQUIRED") {
       console.error("coaching-practice: provider credit balance unavailable");

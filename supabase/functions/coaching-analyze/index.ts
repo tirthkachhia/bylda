@@ -1,3 +1,5 @@
+import { dispatchAnalysis } from "../_shared/coaching/analysis-dispatch.ts";
+import { mainRoute } from "../_shared/coaching/terra-route.ts";
 // coaching-analyze — internal bridge from the Cloudflare transcriber worker to analyze-call.
 //
 // Why this exists: analyze-call treats a request as internal only when its bearer
@@ -49,34 +51,54 @@ Deno.serve(async (req) => {
     .maybeSingle();
   if (!transcript) return json({ error: "No transcript for this call" }, 404);
 
-  const response = await fetch(`${supabaseUrl}/functions/v1/analyze-call`, {
+  const result = await dispatchAnalysis(
+    supabaseUrl + "/functions/v1/analyze-call",
+    serviceKey,
+    callId,
+    fetch,
+    !!body && "last_attempt" in body && body.last_attempt === true,
+  );
+  if (result.status !== 200) return result;
+  const progress = await result.clone().json();
+  if (progress.state !== "completed") return result;
+  const { data: call, error } = await admin
+    .from("calls")
+    .select("organization_id,user_id")
+    .eq("id", callId)
+    .single();
+  if (error || !call) return json({ error: "Call unavailable" }, 503);
+  if (!mainRoute(call.organization_id)) return result;
+  // Older imports can have no assigned user. Use an existing workspace
+  // member for queue routing only. Authorization still uses the worker secret.
+  const userId =
+    call.user_id ??
+    (
+      await admin
+        .from("organization_members")
+        .select("user_id")
+        .eq("organization_id", call.organization_id)
+        .limit(1)
+        .maybeSingle()
+    ).data?.user_id;
+  if (!userId) return json({ error: "Workspace unavailable" }, 503);
+  const worker = Deno.env.get("COACHING_WORKER_URL");
+  if (!worker) return json({ error: "Queue unavailable" }, 503);
+  const queued = await fetch(worker.replace(/\/$/, "") + "/enqueue", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ call_id: callId, resumable: true }),
-    signal: AbortSignal.timeout(150_000),
-  }).catch((error) => {
-    console.error("[coaching-analyze] dispatch", error instanceof Error ? error.message : error);
-    return null;
-  });
-  if (!response) return json({ error: "analyze-call unreachable" }, 502);
-  const text = await response.text().catch(() => "");
-  if (!response.ok) {
-    console.error("[coaching-analyze] analyze-call", response.status, text.slice(0, 300));
-    return json({ error: "analyze-call failed", status: response.status }, 502);
-  }
-  let analysis: unknown = null;
-  try {
-    analysis = JSON.parse(text);
-  } catch {
-    analysis = text.slice(0, 300);
-  }
-  const state =
-    analysis && typeof analysis === "object" && "state" in analysis
-      ? String(analysis.state)
-      : "completed";
-  return json({ ok: true, state, call_id: callId, analysis });
+    redirect: "error",
+    headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: [
+        {
+          kind: "canonical",
+          call_id: callId,
+          organization_id: call.organization_id,
+          user_id: userId,
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!queued?.ok) return json({ error: "Coaching dispatch failed" }, 502);
+  return result;
 });

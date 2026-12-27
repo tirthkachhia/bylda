@@ -60,6 +60,7 @@ type Result = {
   call_id?: string;
   completed_chunks?: number;
   pending_review?: boolean;
+  pending_behavior?: boolean;
   objections?: number;
   next_steps?: number;
 };
@@ -105,7 +106,7 @@ export async function dispatchAnalysis(
       (!Number.isSafeInteger(body.completed_chunks) ||
         (body.completed_chunks ?? -1) < 0 ||
         typeof body.pending_review !== "boolean" ||
-        (!body.pending_review && body.completed_chunks === 0))
+        (!body.pending_review && body.completed_chunks === 0 && body.pending_behavior !== true))
     )
       return failure();
     // Older analyze-call builds omit state only on the final summary response.
@@ -116,7 +117,14 @@ export async function dispatchAnalysis(
       return failure();
     if (body.state !== undefined && body.state !== "processing" && body.state !== "completed")
       return failure();
-    return Response.json({ ok: true, state: body.state ?? "completed", call_id: callId });
+    return Response.json({
+      ok: true,
+      state: body.state ?? "completed",
+      call_id: callId,
+      ...(body.state === "processing" && body.pending_behavior === true
+        ? { pending_behavior: true }
+        : {}),
+    });
   } catch {
     // A dropped connection does not tell us whether the database committed.
     return waiting();

@@ -183,36 +183,35 @@ export async function draftScripts(items: CanonicalObservation[], ask: Ask, mode
   );
   return drafts;
 }
+// The reviewer judges meaning. Reject proof fragments that cannot demonstrate
+// the skill even if the reviewer copied them verbatim from a real rep turn.
+const acknowledgment =
+  /^(?:(?:ok(?:ay)?|yeah|yes|right|great|got it|i see|i understand|i hear you|understood|sure|thank you|thanks|sounds good|that makes sense|makes sense|absolutely|uh huh)\b[ ,.!?]*)+$/i;
+const administrative =
+  /\b(?:(?:can|may|could|shall) (?:i|we) (?:show|tell|pitch|send|demo|book|schedule)|would you like (?:me to |us to |to )?(?:see|book|schedule|hear)|(?:does|would|will|is) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|next week|that time)\b.{0,24}\b(?:work|good|okay|fine)|(?:what|which) (?:day|time) (?:works|is best)|(?:am i|are you) (?:speaking (?:with|to)|the right person))\b/i;
+const isInquiry = (text: string) =>
+  !acknowledgment.test(text) &&
+  !administrative.test(text) &&
+  // ASR may omit punctuation on a real question or invitation to elaborate.
+  (/[?？]/.test(text) ||
+    /\b(what|which|where|when|how|why|who|do you|are you|did you|would you|could you|can you|tell me|walk me through|is there|is it|is that|does that|did i|help me understand)\b/i.test(
+      text,
+    ));
+
 // Used only after the whole observation has passed independent evidence review.
 // Withhold unsupported positives. Do not turn them into negative observations.
 export function provesSkill(skill: CanonicalKey, replies: string[], raw: unknown) {
   if (skill !== "listening" && skill !== "clarification" && skill !== "discovery") return true;
   const proof = raw as { reflection?: unknown; question?: unknown } | null;
-  const excerpt = (s: unknown) =>
+  const excerpt = (s: unknown): s is string =>
     typeof s === "string" && s.trim().length >= 4 && replies.some((t) => t.includes(s));
-  if (!excerpt(proof?.question)) return false;
-  if (skill === "discovery") {
-    // Speech recognition often drops punctuation. Require a real question or
-    // an invitation to describe the process, not an acknowledgment with a tag.
-    const q = String(proof?.question).trim();
-    return (
-      q.length >= 4 &&
-      !/\b(?:(?:can|may|could|shall) (?:i|we) (?:show|tell|pitch|send|demo|book|schedule)|would you like (?:me to |us to |to )?(?:see|book|schedule|hear)|(?:does|would|will|is) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today|next week|that time)\b.{0,24}\b(?:work|good|okay|fine)|(?:what|which) (?:day|time) (?:works|is best)|(?:am i|are you) (?:speaking (?:with|to)|the right person))\b/i.test(
-        q,
-      ) &&
-      !/^(?:ok(?:ay)?|yeah|yes|right|great|got it|i see|understood|sure|thank you|thanks|sounds good|that makes sense)(?:[ ,.!?]+(?:ok(?:ay)?|yeah|yes|right|great|sure|thanks|got it|thank you))*[ ,.!?]*$/i.test(
-        q,
-      ) &&
-      (/[?？]/.test(q) ||
-        /\b(what|which|where|when|how|why|who|do you|are you|did you|would you|could you|can you|tell me|walk me through|is there)\b/i.test(
-          q,
-        ))
-    );
-  }
+  if (!excerpt(proof?.question) || !isInquiry(proof.question.trim())) return false;
+  if (skill !== "listening") return true;
+  const normalized = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   return (
-    skill === "clarification" ||
-    (excerpt(proof?.reflection) &&
-      String(proof?.reflection).trim() !== String(proof?.question).trim())
+    excerpt(proof.reflection) &&
+    !acknowledgment.test(proof.reflection.trim()) &&
+    normalized(proof.reflection) !== normalized(proof.question)
   );
 }
 export function verifiedSkills(items: CanonicalObservation[], raw: unknown) {
@@ -222,9 +221,32 @@ export function verifiedSkills(items: CanonicalObservation[], raw: unknown) {
       return true;
     const id = item.key + ":" + item.anchor;
     const review = Array.isArray(reviews) ? reviews.filter((r) => r?.claim_id === id) : [];
-    if (review.length !== 1 || !Array.isArray(review[0].quotes)) return false;
-    const replies = item.rep.filter((t) =>
-      review[0].quotes.some((q: { turn_id?: number } | null) => q?.turn_id === t.turn_id),
+    if (
+      review.length !== 1 ||
+      review[0].verdict !== "supported" ||
+      !Array.isArray(review[0].quotes)
+    )
+      return false;
+    // For reactive skills, an earlier rep question is context, not proof of
+    // how the rep responded to the buyer. Use the cited cue when available.
+    const quoted = (t: Evidence) =>
+      review[0].quotes.some(
+        (q: { turn_id?: number; quote?: unknown } | null) =>
+          q?.turn_id === t.turn_id &&
+          typeof q.quote === "string" &&
+          q.quote.trim().length >= Math.min(4, t.text.trim().length) &&
+          t.text.includes(q.quote),
+      );
+    const cues = item.buyer.filter(quoted);
+    const replies = item.rep.filter(
+      (t) =>
+        t.speaker === "rep" &&
+        quoted(t) &&
+        (item.key === "discovery" ||
+          (t.turn_id >= item.anchor &&
+            (cues.length ? cues : item.buyer).some(
+              (b) => b.speaker === "customer" && b.turn_id < t.turn_id,
+            ))),
     );
     return provesSkill(
       item.key,

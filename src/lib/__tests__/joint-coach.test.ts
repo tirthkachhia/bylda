@@ -1,0 +1,248 @@
+import { it, expect, vi } from "vitest";
+import {
+  coachWindow,
+  respectsDeferral,
+  checkedClause,
+  jointCoach,
+  jointCoachRevision,
+  safePriority,
+  groundedRehearsal,
+} from "../../../supabase/functions/_shared/coaching/joint-coach";
+import { includeCandidates } from "../../../supabase/functions/_shared/coaching/progressive-analysis";
+import {
+  jointEnabled,
+  currentPacket,
+} from "../../../supabase/functions/_shared/coaching/terra-route";
+import { evidenceReviewTool } from "../../../supabase/functions/_shared/coaching/evidence-review";
+import { pilotModel } from "../../../supabase/functions/_shared/pal/coaching-responses";
+import type { Evidence } from "../../../supabase/functions/_shared/coaching/behavior-intelligence";
+import type { PALCallOptions, PALResult } from "../../../supabase/functions/_shared/pal/types";
+function turn(turn_id: number, speaker: Evidence["speaker"], text: string): Evidence {
+  return { turn_id, speaker, text, start_s: null, end_s: null };
+}
+const call = [
+  turn(0, "customer", "We need to compare payroll costs."),
+  turn(1, "rep", "I cover accounts in multiple countries. Can I call Friday at 10:30?"),
+  turn(2, "customer", "Yes, Friday at 10:30 works."),
+  turn(3, "rep", "I can send an estimate after the call."),
+];
+const brief = { final: [1, 2], anchors: [0, 1], candidates: "N+1/2" };
+const response = {
+  proof: [0, 1],
+  need: "The buyer wants to compare costs.",
+  coaching: "Clarify which charges to include.",
+  action: "Both agreed to a Friday callback at 10:30.",
+  actionIds: [1, 2],
+  detail: "The rep promised a $99 discount.",
+  detailIds: [3],
+  scenario: "I'm comparing payroll costs.",
+  question: "Which fees matter most to your comparison?",
+  when: "If they say onboarding charges",
+  follow: "How many new hires are you budgeting for?",
+  verified: [],
+};
+function mock(d: Record<string, unknown> = {}) {
+  return vi.fn(
+    async (o: PALCallOptions): Promise<PALResult> => ({
+      model: o.model ?? pilotModel,
+      content: "",
+      provider: "openai",
+      tokensIn: 0,
+      tokensOut: 0,
+      actualCostUsd: 0.002,
+      credits: 1,
+      latencyMs: 12,
+      toolResult: { ...response, ...d },
+    }),
+  );
+}
+it("keeps a verified callback when the separate price lacks support, with the same practice packet", async () => {
+  const ask = mock();
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(r.card.next).toBe(response.action);
+  expect(r.finding.actionEvidence).toEqual([1, 2]);
+  expect(r.observations).toEqual([]);
+  expect(r.ontology.outcome).toBe("unknown");
+  const cached = currentPacket([{ complete: true, terra: r }], call, jointCoachRevision);
+  expect(cached?.practice?.finding?.next).toEqual(r.card.next);
+  expect(cached?.canGenerate).toBe(false);
+  expect(currentPacket([{ complete: true, terra: r }], call)).toBeNull();
+});
+it.each(["Tuesday at 10:30", "Friday at 10:31", "A payment cleared", "Approved for $200"])(
+  "withholds unsupported details %s",
+  (v) => {
+    expect(checkedClause(v, [1, 2], call)).toBe("");
+  },
+);
+it("requires two speakers for a confirmed meeting", () => {
+  expect(checkedClause("The buyer agreed to a Friday call.", [1], call)).toBe("");
+});
+it("keeps source-proven dates when the term is in a separate citation", async () => {
+  const r = await jointCoach(
+    call,
+    "Payroll",
+    brief,
+    mock({
+      action: "The rep offered to send an estimate after the Friday call.",
+      actionIds: [3],
+      detail: "",
+      detailIds: [1],
+    }),
+  );
+  expect(r.finding.next).toContain("Friday");
+  expect(r.finding.actionEvidence).toEqual([3, 1]);
+});
+it("does not turn seller geography into buyer operations", async () => {
+  const r = await jointCoach(
+    call,
+    "Payroll",
+    brief,
+    mock({ scenario: "We have payroll in several countries." }),
+  );
+  expect(r.practice).toBeNull();
+  expect(r.card.question).toBe("");
+  expect(r.card.next).toContain("Friday");
+});
+it("distinguishes reported speech from an opt-out", () => {
+  expect(
+    groundedRehearsal([turn(0, "customer", "The next person might just hang up.")], "We can talk."),
+  ).toBe(true);
+  for (const v of ["Please hang up.", "Hang up.", "Do not contact me.", "Leave me alone."])
+    expect(groundedRehearsal([turn(0, "customer", v)], "We can talk.")).toBe(false);
+});
+it("drops protected standalone clauses without sharing numbers", () => {
+  expect(
+    safePriority(
+      "The buyer is comparing premiums; she cannot access her account number until later.",
+    ),
+  ).toBe("The buyer is comparing premiums.");
+  expect(safePriority("Account number 12345678")).toBe("");
+  expect(safePriority("The buyer wants a quote; only if approved.")).toBe("");
+});
+it("uses only cited, available turns with no private or nonexistent references", async () => {
+  const src = [...call, turn(4, "rep", "password 1234")];
+  const ask = mock({ proof: [0, 1, 4, 990] });
+  const r = await jointCoach(src, "Payroll", brief, ask);
+  expect(ask.mock.calls[0][0].userPrompt).not.toContain("1234");
+  expect(r.finding.evidence).toEqual([0, 1, 2]);
+  expect(r.partial).toBe(true);
+});
+it("limits a long coach input while retaining later corrections and exact indices", () => {
+  const src = Array.from({ length: 450 }, (_, i) =>
+    turn(i, "rep", "The team is still discussing how to proceed with the next step."),
+  );
+  src[417] = turn(417, "customer", "Instead, the effective date is tomorrow.");
+  const win = coachWindow(src, { final: [416], anchors: [120] });
+  expect(win.partial).toBe(true);
+  expect(win.text.length).toBeLessThanOrEqual(16600);
+  expect(win.text).toContain("417B Instead");
+  expect(win.visible.has(120)).toBe(true);
+});
+it("keeps native review intact when adding proposals", () => {
+  const p = includeCandidates({
+    systemPrompt: "Review every claim.",
+    tool: evidenceReviewTool,
+    userPrompt: "{}",
+  });
+  expect(p.tool?.parameters.required).toContain("candidates");
+  expect(evidenceReviewTool.parameters.required).not.toContain("candidates");
+  expect(p.userPrompt).toBe("{}");
+});
+it("requires all three server gates and keeps other tenants out", () => {
+  const org = "00000000-0000-0000-0000-000000000001";
+  const enabled = new Set(["BYLDA_TERRA_FIRST_ORG", "BYLDA_TERRA_EVIDENCE_ORG"]);
+  vi.stubGlobal("Deno", { env: { get: (k: string) => (enabled.has(k) ? org : undefined) } });
+  try {
+    expect(jointEnabled(org)).toBe(false);
+    enabled.add("BYLDA_JOINT_COACH_ORG");
+    expect(jointEnabled(org)).toBe(true);
+    expect(jointEnabled(org.replace(/1$/, "2"))).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("recovers a specific delivery problem without another analysis request", async () => {
+  const exchange = [
+    turn(0, "customer", "I didn't receive the email."),
+    turn(1, "rep", "We can call instead."),
+  ];
+  const ask = mock({ scenario: "", question: "", when: "", follow: "", proof: [0, 1] });
+  ask.mockImplementationOnce(ask.getMockImplementation()!).mockImplementationOnce(
+    mock({
+      scenario: "The email hasn't arrived.",
+      question: "Would a call work instead?",
+      when: "If they prefer a call this afternoon",
+      follow: "What time works this afternoon?",
+    }),
+  );
+  const result = await jointCoach(exchange, "Software", { final: [1], anchors: [0] }, ask);
+  expect(ask.mock.calls.map(([o]) => o.tool?.name)).toEqual(["coach_exchange", "rehearse"]);
+  expect(result.practice?.question).toBe("Would a call work instead?");
+  expect(result.practice?.finding).toBe(result.finding);
+});
+it("keeps protected boundaries and simple message-taking out of repairs", async () => {
+  for (const text of ["I can take a message.", "I did not receive it. Do not call me again."]) {
+    const ask = mock({ scenario: "", question: "", when: "", follow: "" });
+    const result = await jointCoach(
+      [turn(0, "customer", text), ...call.slice(1)],
+      "Payroll",
+      brief,
+      ask,
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.practice).toBeNull();
+  }
+});
+it("recovers a question behind a redundant preface without another model call", async () => {
+  const ask = mock({ question: "Would it help to compare fees? Which fees should we include?" });
+  const result = await jointCoach(call, "Payroll", brief, ask);
+  expect(result.practice?.question).toBe("Which fees should we include?");
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+it("never treats two substantive questions as one", async () => {
+  const r = await jointCoach(
+    call,
+    "Payroll",
+    brief,
+    mock({ question: "How many people? Who handles this?" }),
+  );
+  expect(r.practice).toBeNull();
+});
+it("can still read the card when an optional repair fails", async () => {
+  const ask = mock({ scenario: "", question: "", when: "", follow: "" });
+  ask
+    .mockImplementationOnce(ask.getMockImplementation()!)
+    .mockRejectedValueOnce(Error("Unavailable"));
+  const result = await jointCoach(
+    [turn(0, "customer", "I did not receive it."), ...call.slice(1)],
+    "Payroll",
+    brief,
+    ask,
+  );
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(result.practice).toBeNull();
+  expect(result.finding.next).toBe(response.action);
+});
+it("separates future check-ins from permission to reopen a decision", () => {
+  const turns = [
+    turn(0, "customer", "We might consider it, but not right now."),
+    turn(1, "customer", "A periodic check-in is fine."),
+  ];
+  expect(respectsDeferral(turns, "Should we compare quotes?", "")).toBe(false);
+  expect(respectsDeferral(turns, "When would a check-in be useful?", "")).toBe(true);
+  expect(
+    respectsDeferral(
+      [...turns, turn(2, "customer", "Let's compare quotes.")],
+      "Should we compare quotes?",
+      "",
+    ),
+  ).toBe(true);
+  expect(
+    respectsDeferral(
+      [turn(0, "customer", "No, not right now.")],
+      "Which prices would you compare?",
+      "",
+    ),
+  ).toBe(true);
+});

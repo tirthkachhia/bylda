@@ -2,6 +2,33 @@ import { useState } from "react";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
 import { Action, Go } from "../primitives";
 
+export function HandoffEvidence({
+  finding,
+  call,
+  run,
+}: {
+  finding: NonNullable<Practice["finding"]>;
+  call: string;
+  run: string;
+}) {
+  const turns = [...new Set(finding.actionEvidence ?? [])]
+    .filter((id) => Number.isSafeInteger(id) && id >= 0 && finding.evidence.includes(id))
+    .sort((a, b) => a - b);
+  if (!turns.length) return null;
+  return (
+    <details className="b2-handoff-evidence">
+      <summary>Review handoff evidence ({turns.length})</summary>
+      <div>
+        {turns.map((id) => (
+          <Go key={id} area="call" id={call} view={"canonical:" + run + ":" + id}>
+            Turn {id + 1}
+          </Go>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function PracticeScript({
   practice,
   call,
@@ -13,8 +40,13 @@ export function PracticeScript({
 }) {
   const [step, setStep] = useState<"read" | "ask" | "respond" | "check">("read");
   const [message, setMessage] = useState("");
-  const { question, follow, when, check } = practice;
-  const text = [question, when, follow].filter(Boolean).join("\n");
+  const [second, setSecond] = useState(false);
+  const { question, check } = practice;
+  const { follow, when } = second && practice.alternate ? practice.alternate : practice;
+  const buyer = practice.source === "buyer" && practice.scenario;
+  const text = [buyer ? "Practice buyer · " + buyer : "", question, when, follow]
+    .filter(Boolean)
+    .join("\n");
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -25,10 +57,20 @@ export function PracticeScript({
   }
   return (
     <div className="b2-rehearsal">
+      {practice.finding && (
+        <p className="b2-rehearsal-check">
+          <strong>{practice.finding.coaching}</strong>
+        </p>
+      )}
+      {buyer && (
+        <p className="b2-rehearsal-check">
+          <strong>Simulated buyer</strong> {buyer}
+        </p>
+      )}
       {practice.skill && <div className="b2-meta">Practice · {practice.topic}</div>}
       <div aria-live="polite" className={step === "ask" ? undefined : "b2-rehearsal-pair"}>
         <div>
-          <h4>{step === "ask" ? "Ask this aloud" : "Opening question"}</h4>
+          <h4>{step === "ask" ? "Ask this aloud" : buyer ? "Your reply" : "Opening question"}</h4>
           <blockquote>{question}</blockquote>
         </div>
         {step !== "ask" && (
@@ -43,6 +85,19 @@ export function PracticeScript({
           </p>
         )}
       </div>
+      {practice.alternate && step !== "ask" && (
+        <div className="b2-rehearsal-actions">
+          <Action
+            onClick={() => {
+              setMessage("");
+              setSecond((v) => !v);
+              if (step === "check") setStep("respond");
+            }}
+          >
+            {second ? "Show first answer" : "Try another buyer answer"}
+          </Action>
+        </div>
+      )}
       <div className="b2-rehearsal-actions">
         <Action
           primary
@@ -77,8 +132,19 @@ export function PracticeScript({
       )}
       <details>
         <summary>Why this script?</summary>
+        {practice.finding && (
+          <>
+            <p>{practice.finding.need}</p>
+            <p>
+              <strong>Next step</strong> {practice.finding.next}
+            </p>
+            <HandoffEvidence finding={practice.finding} call={call} run={run} />
+          </>
+        )}
         <p>
-          {practice.skill ? (
+          {buyer ? (
+            <>Practice responding to {practice.topic}.</>
+          ) : practice.skill ? (
             "Use this exchange to practice " + practice.topic + " with a new prospect."
           ) : (
             <>The rep asked about {practice.topic}.</>
@@ -86,7 +152,7 @@ export function PracticeScript({
           The response is hypothetical. This exercise does not affect the grade.
         </p>
         <Go area="call" id={call} view={"canonical:" + run + ":" + practice.turn}>
-          Review the rep’s question
+          {buyer ? "Review the buyer’s words" : "Review the rep’s question"}
         </Go>
         {practice.focus && practice.contextTurn !== undefined && (
           <div>

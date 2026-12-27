@@ -1,7 +1,8 @@
 // Provider Abstraction Layer — Phase 1
-// Routes all AI calls through a single interface. Currently Anthropic-only; the
-// provider/model selection is plan-based and extends the existing model-router logic.
-// Phase 2 will add OpenAI, Grok, and DeepSeek adapters behind the same interface.
+// Routes all AI calls through a single interface. Anthropic handles requests by default.
+// The coaching pilot has an explicit key and model. Other routes keep their existing provider.
+import { recordInference } from "../coaching/analysis-cost.ts";
+import { coachingResponse, pilotModel, reviewModel } from "./coaching-responses.ts";
 
 import { CLAUDE_HAIKU_MODEL, CLAUDE_MODEL } from "../config.ts";
 import type { PALCallOptions, PALResult, ProviderName } from "./types.ts";
@@ -266,13 +267,23 @@ async function callOllama(
 
 export async function callPAL(
   opts: PALCallOptions,
-  env: { ANTHROPIC_API_KEY?: string },
+  env: { ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string },
   plan = "starter",
   toolKey?: string,
   rawInput?: string,
   ollamaEndpoint?: string,
   ollamaModel?: string,
 ): Promise<PALResult> {
+  if (opts.model === pilotModel || opts.model === reviewModel) {
+    try {
+      const result = await coachingResponse(opts, env.OPENAI_API_KEY ?? "");
+      recordInference(opts, result);
+      return result;
+    } catch (error) {
+      recordInference(opts, undefined, error);
+      throw error;
+    }
+  }
   // Derive raw text for complexity scoring: prefer explicit rawInput, else last user message.
   const inputText =
     rawInput ?? opts.userPrompt ?? opts.messages?.filter((m) => m.role === "user").at(-1)?.content;

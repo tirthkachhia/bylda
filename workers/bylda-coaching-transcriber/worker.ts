@@ -30,6 +30,9 @@ import {
 import { scoreChunk, type ScoreChunk } from "./score.ts";
 
 export interface Env extends BaseEnv {
+  /** Match the leased analysis pilot. Explicit scoring requests still run. */
+  BYLDA_PROGRESSIVE_ORG?: string;
+  BYLDA_COACHING_MODE?: string;
   TRANSCRIBE_QUEUE: QueueLike<TranscribeMessage>;
   /** Scoring chunks: seconds each, so they must not queue behind transcriptions. */
   SCORE_QUEUE: QueueLike<TranscribeMessage>;
@@ -47,6 +50,8 @@ export type TranscribeMessage = {
   content_type: string;
   /** Present on continuation messages of a chunked scoring run. */
   chunk?: ScoreChunk;
+  /** Internal continuation only, never accepted from enqueue input. */
+  progressiveQueued?: boolean;
 };
 
 export const MAX_ENQUEUE_ITEMS = 50;
@@ -54,6 +59,14 @@ const MAX_ATTEMPTS = 3; // keep in step with wrangler.jsonc consumers[].max_retr
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+function progressive(msg: TranscribeMessage, env: Env) {
+  if (env.BYLDA_COACHING_MODE === "joint-v14") return true;
+  return (
+    !!env.BYLDA_PROGRESSIVE_ORG &&
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(env.BYLDA_PROGRESSIVE_ORG) &&
+    msg.organization_id === env.BYLDA_PROGRESSIVE_ORG
+  );
+}
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -136,7 +149,10 @@ async function handleEnqueue(request: Request, env: Env): Promise<Response> {
     (item) => item.kind === "score" || item.kind === "analyze" || item.kind === "canonical",
   );
   for (const item of items.filter((item) => item.kind === "analyze" || item.kind === "score"))
-    if (!score.some((queued) => queued.kind === "canonical" && queued.call_id === item.call_id))
+    if (
+      !progressive(item, env) &&
+      !score.some((queued) => queued.kind === "canonical" && queued.call_id === item.call_id)
+    )
       score.push({ ...item, kind: "canonical" });
   if (transcribe.length)
     await env.TRANSCRIBE_QUEUE.sendBatch(transcribe.map((item) => ({ body: item })));
@@ -146,6 +162,13 @@ async function handleEnqueue(request: Request, env: Env): Promise<Response> {
 
 /** Hand a call to the scoring pipeline (chunk 0). */
 async function enqueueScoring(msg: TranscribeMessage, env: Env): Promise<void> {
+  // Background pilot defers the separate per-exchange model to explicit scoring.
+  if (progressive(msg, env)) {
+    await env.SCORE_QUEUE.sendBatch([
+      { body: { ...msg, kind: "analyze", audio_path: "", content_type: "", chunk: undefined } },
+    ]);
+    return;
+  }
   await env.SCORE_QUEUE.sendBatch([
     {
       body: {
@@ -219,9 +242,18 @@ export async function processMessage(
     if (!outcome) throw new Error("Saved-transcript analysis did not complete");
     // Continue only after the current checkpoint is durable. Each delivery gets
     // its own request budget, and queue failures retry the retained checkpoint.
-    if (outcome === "processing") {
+    const startCoach =
+      env.BYLDA_COACHING_MODE !== "joint-v14" &&
+      outcome !== "extracting" &&
+      progressive(msg, env) &&
+      !msg.progressiveQueued;
+    if (outcome === "processing" || outcome === "extracting" || startCoach) {
       try {
-        await env.SCORE_QUEUE.sendBatch([{ body: msg }]);
+        const jobs: { body: TranscribeMessage }[] = [];
+        if (startCoach) jobs.push({ body: { ...msg, kind: "canonical" } });
+        if (outcome === "processing" || outcome === "extracting")
+          jobs.push({ body: startCoach ? { ...msg, progressiveQueued: true } : msg });
+        await env.SCORE_QUEUE.sendBatch(jobs);
       } catch (error) {
         throw new AnalysisContinuationError(
           error instanceof Error ? error.message : "Queue unavailable",

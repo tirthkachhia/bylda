@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invokeEdge } from "@/lib/invokeEdge";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
-import { Action } from "../primitives";
+import { Action, Go } from "../primitives";
 import { useWorkspace } from "../context";
-import { PracticeScript } from "./PracticeScript";
+import { HandoffEvidence, PracticeScript } from "./PracticeScript";
 import "./next-call-practice.css";
 
 function practiceError(error: unknown, fallback: string) {
@@ -15,9 +15,37 @@ function practiceError(error: unknown, fallback: string) {
 type Result = {
   state: "preview" | "available" | "ready" | "withheld" | "generating" | "unavailable";
   version?: number;
+  shared?: boolean;
   canGenerate?: boolean;
   practice?: Practice;
+  finding?: Practice["finding"];
 };
+function FindingOnly({
+  finding,
+  call,
+  run,
+}: {
+  finding: NonNullable<Practice["finding"]>;
+  call: string;
+  run: string;
+}) {
+  return (
+    <div className="b2-rehearsal">
+      <p>
+        <strong>{finding.coaching}</strong>
+      </p>
+      <p>{finding.need}</p>
+      <p>{finding.next}</p>
+      <HandoffEvidence finding={finding} call={call} run={run} />
+      <small className="b2-meta">No verified rehearsal for this exchange.</small>
+      {finding.evidence.length > 0 && (
+        <Go area="call" id={call} view={"canonical:" + run + ":" + finding.evidence[0]}>
+          Review the evidence
+        </Go>
+      )}
+    </div>
+  );
+}
 export function NextCallPractice({ call, run }: { call: string; run: string }) {
   const { service } = useWorkspace();
   const c = service.context!;
@@ -48,7 +76,13 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
         Practice unavailable. <button onClick={() => void q.refetch()}>Retry</button>
       </p>
     );
-  if (!data || data.state === "unavailable" || (data.state !== "available" && !data.canGenerate))
+  if (
+    !data ||
+    data.state === "unavailable" ||
+    (data.state !== "available" &&
+      !data.canGenerate &&
+      !(data.state === "withheld" && data.finding))
+  )
     return null;
   if (data.state === "preview")
     return <OfferPreview key={queryKey.join(":")} call={call} run={run} />;
@@ -56,12 +90,16 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
   const busy = write.isPending || data.state === "generating";
   return (
     <section className="b2-next-practice" aria-label="Next-call practice">
-      <div className="b2-meta">Team profile v{data.version} · Ungraded practice</div>
+      <div className="b2-meta">
+        {data.shared ? "From this call" : "Team profile v" + data.version} · Ungraded practice
+      </div>
       <h3>Practice for the next call</h3>
       {busy ? (
         <p role="status">Writing and checking a practice question…</p>
       ) : data.state === "available" && practice ? (
         <PracticeScript key={data.version} practice={practice} call={call} run={run} />
+      ) : data.state === "withheld" && data.finding ? (
+        <FindingOnly finding={data.finding} call={call} run={run} />
       ) : data.state === "withheld" ? (
         <p>
           No script passed review for this call and team profile. Try another call with a clear rep
@@ -128,6 +166,8 @@ function OfferPreview({ call, run }: { call: string; run: string }) {
         <p role="status">Writing and checking your questions…</p>
       ) : preview.data?.practice ? (
         <PracticeScript practice={preview.data.practice} call={call} run={run} />
+      ) : preview.data?.finding ? (
+        <FindingOnly finding={preview.data.finding} call={call} run={run} />
       ) : (
         <>
           {preview.isError && (

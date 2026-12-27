@@ -109,3 +109,69 @@ it("identifies provider outages without blaming the user's offer", async () => {
   expect(host.textContent).not.toContain("internal");
   expect(edge).toHaveBeenCalledTimes(2);
 });
+
+it("identifies simulated buyer words and links the rehearsal to the original buyer turn", async () => {
+  await render(true);
+  const input = host.querySelector("input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "Payroll",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  edge.mockResolvedValueOnce({
+    state: "available",
+    practice: {
+      source: "buyer",
+      scenario: "I need a quote.",
+      turn: 0,
+      topic: "a request for a quote",
+      question: "How many people do you pay?",
+      when: "If they share headcount",
+      follow: "How often do you pay them?",
+      check: "Did I scope the quote?",
+    },
+  });
+  await act(async () => host.querySelector("button")!.click());
+  await settle();
+  expect(host.textContent).toContain("Simulated buyer");
+  expect(host.textContent).not.toContain("The rep asked");
+  const click = (text: string) =>
+    act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === text)!.click());
+  click("Rehearse");
+  expect(host.textContent).toContain("I need a quote.");
+  expect(host.textContent).not.toContain("How often do you pay them?");
+  click("Show follow-up");
+  expect(host.textContent).toContain("How often do you pay them?");
+  const link = host.querySelector<HTMLButtonElement>("details .b2-link")!;
+  expect(link.textContent).toContain("Review the buyer’s words");
+  act(() => link.click());
+  expect(go).toHaveBeenCalledWith("call", "canonical:run:0", "call");
+});
+it("keeps a verified finding visible when rehearsal was withheld", async () => {
+  await render(true);
+  const input = host.querySelector("input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      "Payroll",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  edge.mockResolvedValueOnce({
+    state: "withheld",
+    finding: {
+      need: "Keep time entry.",
+      coaching: "Verify the buyer's priority.",
+      next: "No appointment agreed.",
+      evidence: [0, 1],
+    },
+  });
+  await act(async () => host.querySelector("button")!.click());
+  await settle();
+  expect(host.textContent).toContain("Verify the buyer's priority.");
+  expect(host.textContent).not.toContain("Rehearse");
+  act(() => host.querySelector<HTMLButtonElement>(".b2-link")!.click());
+  expect(go).toHaveBeenCalledWith("call", "canonical:run:0", "call");
+});
