@@ -104,3 +104,12 @@ describe("saved-transcript re-analysis", () => {
     expect(sendBatch).toHaveBeenCalled();
   });
 });
+
+it("keeps exchange scoring on the main audio route, leaving canonical review to the bridge", async () => {
+  const sendBatch = vi.fn(async () => undefined);
+  const env = { BYLDA_COACHING_MODE: "joint-v14", SCORE_QUEUE: { sendBatch } } as unknown as Env;
+  await processMessage({ ...item, kind: "transcribe", audio_path: "saved.mp3" }, env);
+  expect(sendBatch.mock.calls).toEqual([
+    [[{ body: { ...item, kind: "score", chunk: undefined } }]],
+  ]);
+});

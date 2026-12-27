@@ -1,6 +1,7 @@
 // Supabase access for the transcriber worker: Storage download, PostgREST
 // reads/writes with the service-role key, and the internal analyze-call trigger.
 // Every function takes an injectable fetch so it can be unit-tested.
+import { GEMINI_MODEL } from "../../supabase/functions/_shared/coaching/transcript-schema.ts";
 import type { BaseEnv as Env } from "./env.ts";
 
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
@@ -190,14 +191,29 @@ export type GeminiUsageInput = {
   userId: string;
   organizationId: string;
   callId: string;
+  status?: "succeeded" | "failed";
   usage: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   durationMs: number;
 };
 
-export function geminiCostUsd(usage: GeminiUsageInput["usage"]): number {
+export function geminiCostUsd(usage: GeminiUsageInput["usage"], at = Date.now()): number | null {
+  if (
+    !Number.isSafeInteger(usage.promptTokenCount) ||
+    !Number.isSafeInteger(usage.candidatesTokenCount) ||
+    (usage.promptTokenCount ?? 0) <= 0 ||
+    (usage.candidatesTokenCount ?? 0) < 0 ||
+    !Number.isSafeInteger(usage.thoughtsTokenCount ?? 0) ||
+    (usage.thoughtsTokenCount ?? 0) < 0
+  )
+    return null;
+  // https://aistudio.google.com/docs/pricing#gemini-3.8-flash
+  const multiplier = at >= Date.UTC(2027, 0, 1) ? 2 : 1;
   const tokensIn = usage.promptTokenCount ?? 0;
   const tokensOut = (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0);
-  return (tokensIn * GEMINI_INPUT_USD_PER_M + tokensOut * GEMINI_OUTPUT_USD_PER_M) / 1_000_000;
+  return (
+    (multiplier * (tokensIn * GEMINI_INPUT_USD_PER_M + tokensOut * GEMINI_OUTPUT_USD_PER_M)) /
+    1_000_000
+  );
 }
 
 /** One usage_events row per transcription so Gemini spend shows up with every other model call. */
@@ -219,9 +235,9 @@ export async function recordGeminiUsage(
       credits_used: 0,
       tokens_in: tokensIn,
       tokens_out: tokensOut,
-      model: "gemini-3.8-flash",
+      model: GEMINI_MODEL,
       duration_ms: input.durationMs,
-      status: "succeeded",
+      status: input.status ?? "succeeded",
       provider_name: "gemini",
       actual_cost_usd: geminiCostUsd(input.usage),
       routing_reason: "coaching_transcriber",

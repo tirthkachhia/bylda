@@ -235,10 +235,20 @@ describe("triggerAnalysis", () => {
 
 describe("recordGeminiUsage", () => {
   it("prices input and output tokens from the pinned list prices", () => {
-    expect(geminiCostUsd({ promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 })).toBe(
-      4.5,
-    );
-    expect(geminiCostUsd({})).toBe(0);
+    expect(
+      geminiCostUsd(
+        { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 },
+        Date.UTC(2026, 11, 31),
+      ),
+    ).toBe(4.5);
+    expect(
+      geminiCostUsd(
+        { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 },
+        Date.UTC(2027, 0, 1),
+      ),
+    ).toBe(9);
+    expect(geminiCostUsd({})).toBeNull();
+    expect(geminiCostUsd({ promptTokenCount: 40 })).toBeNull();
   });
 
   it("posts a usage_events row with the uploader, org, provider, and cost", async () => {

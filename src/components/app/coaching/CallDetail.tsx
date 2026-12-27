@@ -1,3 +1,4 @@
+import { recordingError } from "@/lib/coaching/recording-error";
 import { callName } from "@/lib/bylda-v2/call-display";
 import { Link } from "@tanstack/react-router";
 import { FigmaCallTimeline } from "./FigmaCallTimeline";
@@ -491,9 +492,9 @@ export function CallDetail({
       )}
       {call.coaching_stage?.includes("failed") && (
         <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
-          {call.coaching_error ||
+          {recordingError(call.coaching_error)?.message ||
             "Latest processing did not complete. Previous retained results are preserved; re-analyze to retry."}
-          {!call.transcript && (
+          {!call.transcript && recordingError(call.coaching_error)?.canReupload !== false && (
             <Link
               className="figma-button ml-2"
               to="/app/crm/calls"

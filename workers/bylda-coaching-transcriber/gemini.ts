@@ -218,13 +218,16 @@ export async function generateTranscript(
     if (chunk.usageMetadata) usage = chunk.usageMetadata;
   }
 
-  if (finishReason === "MAX_TOKENS") throw new GeminiOutputTooLongError();
-  if (!text) throw new Error(`Gemini returned no text (${finishReason ?? "no candidate"})`);
+  if (finishReason === "MAX_TOKENS") throw Object.assign(new GeminiOutputTooLongError(), { usage });
+  if (!text)
+    throw Object.assign(new Error(`Gemini returned no text (${finishReason ?? "no candidate"})`), {
+      usage,
+    });
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error("Gemini returned text that is not valid JSON");
+    throw Object.assign(new Error("Gemini returned text that is not valid JSON"), { usage });
   }
   return { json, usage, finishReason };
 }
@@ -248,9 +251,17 @@ export async function deleteFile(
 }
 
 async function safeText(res: Response): Promise<string> {
-  try {
-    return (await res.text()).slice(0, 300);
-  } catch {
-    return "";
+  // Never copy the provider response, API credentials or request details to calls.metadata.
+  if (
+    res.status === 401 ||
+    res.status === 403 ||
+    (res.status === 400 &&
+      /API_KEY_INVALID|API key not valid/i.test(await res.text().catch(() => "")))
+  ) {
+    throw Object.assign(
+      new Error("Transcription credentials need administrator attention. The recording is saved."),
+      { name: "TranscriptionConfigurationError" },
+    );
   }
+  return res.status === 503 ? "overloaded" : "provider error";
 }

@@ -1,3 +1,4 @@
+import { recordingError } from "@/lib/coaching/recording-error";
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AudioLines, Check, CircleAlert, Clock3, FileQuestion } from "lucide-react";
@@ -122,7 +123,8 @@ export function RecordingStatus({
                         </p>
                         {state === "interrupted" && (
                           <p role="status">
-                            {call.coaching_error || "Processing was interrupted."}
+                            {recordingError(call.coaching_error)?.message ||
+                              "Processing was interrupted."}
                           </p>
                         )}
                         {state === "ready" && call.insight?.summary && (

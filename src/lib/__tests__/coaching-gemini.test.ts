@@ -200,3 +200,13 @@ describe("deleteFile", () => {
     expect(await deleteFile("files/abc", "KEY", throwing)).toBe(false);
   });
 });
+
+it("does not retry a revoked key or expose the provider response", async () => {
+  const f = fetchSequence([
+    json({ error: { reason: "API_KEY_INVALID", message: "private" } }, { status: 400 }),
+  ]);
+  await expect(uploadAudio("b", 1, "audio/mpeg", "c", "KEY", f)).rejects.toMatchObject({
+    name: "TranscriptionConfigurationError",
+    message: "Transcription credentials need administrator attention. The recording is saved.",
+  });
+});

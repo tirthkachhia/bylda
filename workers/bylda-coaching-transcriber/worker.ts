@@ -162,10 +162,19 @@ async function handleEnqueue(request: Request, env: Env): Promise<Response> {
 
 /** Hand a call to the scoring pipeline (chunk 0). */
 async function enqueueScoring(msg: TranscribeMessage, env: Env): Promise<void> {
-  // Background pilot defers the separate per-exchange model to explicit scoring.
+  // Main audio jobs still need exchange scores. The bridge alone starts canonical
+  // review after analysis commits. Only the older workspace pilot defers scoring.
   if (progressive(msg, env)) {
     await env.SCORE_QUEUE.sendBatch([
-      { body: { ...msg, kind: "analyze", audio_path: "", content_type: "", chunk: undefined } },
+      {
+        body: {
+          ...msg,
+          kind: env.BYLDA_COACHING_MODE === "joint-v14" ? "score" : "analyze",
+          audio_path: "",
+          content_type: "",
+          chunk: undefined,
+        },
+      },
     ]);
     return;
   }
@@ -302,14 +311,31 @@ async function transcribeRecording(msg: TranscribeMessage, env: Env): Promise<"d
   let generated: Awaited<ReturnType<typeof generateTranscript>>;
   try {
     await waitForActive(file.name, env.GEMINI_API_KEY);
-    generated = await generateTranscript(file.uri, audio.contentType, env.GEMINI_API_KEY);
+    try {
+      generated = await generateTranscript(file.uri, audio.contentType, env.GEMINI_API_KEY);
+    } catch (error) {
+      // A truncated or malformed response may still incur the full model charge.
+      await meter((error as { usage?: typeof generated.usage })?.usage ?? {}, "failed");
+      throw error;
+    }
   } finally {
     if (!(await deleteFile(file.name, env.GEMINI_API_KEY))) {
       console.warn("[transcriber] Unable to confirm temporary file deletion", msg.call_id);
     }
   }
 
+  async function meter(usage: typeof generated.usage, status: "succeeded" | "failed") {
+    await recordGeminiUsage(env, {
+      userId: msg.user_id,
+      organizationId: msg.organization_id,
+      callId: msg.call_id,
+      usage,
+      status,
+      durationMs: Date.now() - startedAt,
+    }).catch((error) => console.error("[transcriber] usage row", String(error)));
+  }
   const validated = validateStructuredTranscript(generated.json);
+  await meter(generated.usage, validated.ok ? "succeeded" : "failed");
   if (!validated.ok) {
     await setCoachingStage(env, msg.call_id, "failed", { coaching_error: validated.reason });
     return "failed";
@@ -328,14 +354,6 @@ async function transcribeRecording(msg: TranscribeMessage, env: Env): Promise<"d
       generated_at: new Date().toISOString(),
     },
   });
-  await recordGeminiUsage(env, {
-    userId: msg.user_id,
-    organizationId: msg.organization_id,
-    callId: msg.call_id,
-    usage: generated.usage,
-    durationMs: Date.now() - startedAt,
-  }).catch((error) => console.error("[transcriber] usage row", String(error)));
-
   await setCoachingStage(env, msg.call_id, "scoring");
   await enqueueScoring(msg, env);
   return "done";
@@ -374,7 +392,9 @@ export default {
         } else message.ack();
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
-        const permanent = error instanceof GeminiOutputTooLongError;
+        const permanent =
+          error instanceof GeminiOutputTooLongError ||
+          (error instanceof Error && error.name === "TranscriptionConfigurationError");
         const exhausted = message.attempts >= MAX_ATTEMPTS;
         console.error("[transcriber]", msg.call_id, `attempt ${message.attempts}`, text);
         if (error instanceof AnalysisContinuationError) {

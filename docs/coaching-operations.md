@@ -2,7 +2,7 @@
 
 The global release switch is the server secret `BYLDA_COACHING_MODE=joint-v14`. The credential is `BYLDA_COACHING_API_KEY`. Workspace profile disablement remains in effect. With no profile the only offer context comes from the conversation. New saved-transcript jobs share Luna analysis and Terra verification when the checkpoint supports it. A standalone canonical job can use the evidence route. Longer or unsupported sources can use chunked review. Existing records are not automatically reprocessed.
 
-The Supabase bridge schedules canonical analysis after the final native commit. Older workers can enqueue early. They still run separate scoring for new audio. Set the Cloudflare worker variable `BYLDA_COACHING_MODE=joint-v14` on the updated worker only after the bridge is active to defer that scoring until requested. The worker and database have independent release cycles.
+The Supabase bridge schedules canonical analysis after the final native commit. Older workers can enqueue early. They still run separate scoring for new audio. Set the Cloudflare worker variable `BYLDA_COACHING_MODE=joint-v14` on the updated worker only after the bridge is active to run exchange scoring once and let the bridge start canonical review after analysis commits. The worker and database have independent release cycles.
 
 ## Health checks
 
@@ -29,3 +29,9 @@ If the new worker switch is active, revert that worker first. Set the Supabase s
 The call review asks “Would you use this script?” on shared rehearsals. Each viewer can change their own answer. A negative answer opens a review item at the next check. Read the current counts with `select * from coaching_ops.feedback`. Ratings apply to the specific analysis version and never trigger regeneration. Treat missing votes as unknown.
 
 The recorded spend view combines native and canonical receipts with worker audio and scoring usage by call. It counts optional Ask and practice requests separately. Costs on a recording accumulate over a rolling 24 hours, including retries or repeated tests. Null categories mean no recorded charge in that category. Check for missing receipts before drawing conclusions. Repeated questions can take the optional total over one cent without exceeding the core analysis target. Workspace-wide requests with no single call are only in the stage breakdown.
+
+## Fresh audio
+
+Use `select * from coaching_ops.audio_health order by created_at desc` to reconcile new recordings for 24 hours. It starts at the upload, so a rejected credential can trigger `audio_configuration` even before a provider returns usage. Inspect failed attempts, missing stages and delayed jobs. Exclude test profiles with `where not excluded` when reporting customer results. Keep the total upload count and failure count alongside averages.
+
+Only complete receipts get a model total and remaining infrastructure budget. The estimate includes transcription, exchange scoring, native analysis and canonical review. Add metered storage, network egress, compute, queues and allocated fixed charges before calling it all-in. Reconcile against provider invoices and include failed attempts. A positive remainder alone does not establish the target.
