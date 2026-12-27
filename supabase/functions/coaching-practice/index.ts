@@ -66,7 +66,8 @@ Deno.serve(async (req: Request) => {
       !stageIds.includes(input.stage)) ||
     !isAskUuid(input?.call_id) ||
     !isAskUuid(input?.run_id) ||
-    !["read", "generate", "preview"].includes(input?.action) ||
+    !["read", "generate", "preview", "rate"].includes(input?.action) ||
+    (input?.action === "rate" && (typeof input.useful !== "boolean" || input.kind !== undefined)) ||
     (input?.action === "preview" && input.kind === "correction")
   )
     return json({ error: "Select a reviewed call." }, 400);
@@ -155,7 +156,7 @@ Deno.serve(async (req: Request) => {
         return null;
       const sales = await loadSalesContext(db, org);
       const sharedRead =
-        input.action === "read" &&
+        ["read", "rate"].includes(input.action) &&
         !correction &&
         evidenceEnabled(org) &&
         [jointCoachRevision, evidenceRevision].includes(src.review_protocol);
@@ -293,8 +294,33 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (job.error || !job.data) return unavailable();
       const packet = currentPacket(job.data.results, info.source, src.review_protocol);
-      return packet ? json({ ...packet, version: info.sales?.version }) : unavailable();
+      if (!packet) return unavailable();
+      if (packet.practice && input.action === "rate") {
+        const { error } = await db.from("coaching_script_ratings").upsert(
+          {
+            run_id: info.run.id,
+            user_id: user.id,
+            useful: input.useful,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "run_id,user_id" },
+        );
+        return error
+          ? json({ error: "Rating could not be saved." }, 503)
+          : json({ state: "rated", useful: input.useful });
+      }
+      if (input.action === "rate") return unavailable();
+      const rating = packet.practice
+        ? await db
+            .from("coaching_script_ratings")
+            .select("useful")
+            .eq("run_id", info.run.id)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : null;
+      return json({ ...packet, version: info.sales?.version, useful: rating?.data?.useful });
     }
+    if (input.action === "rate") return unavailable();
     const pilot =
       !correction &&
       (!info.sales || info.sales.context.enabled) &&

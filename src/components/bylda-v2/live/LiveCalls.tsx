@@ -826,17 +826,35 @@ export function LiveCallReview() {
   // Keep checking during that gap, even if the first profile was empty.
   const preparing = !coachingProcessingState(q.data?.coaching_stage, q.data?.coaching_updated_at)
     .canRetry;
+  // A completed earlier run can remain visible until the replacement is committed.
+  const [pendingReview, setPendingReview] = useState<{
+    id: string;
+    run?: string | null;
+    until: number;
+  }>();
+  const watching =
+    pendingReview?.id === location.id && !!pendingReview && Date.now() < pendingReview.until;
   const currentProfile = useQuery({
     ...canonicalProfilesQuery(c.organizationId, location.id ? [location.id] : []),
     refetchOnMount: "always",
     refetchInterval: ({ state }) => {
       const profile = state.data?.[0];
-      if (canonicalJobActive(profile)) return 5000;
+      if (
+        canonicalJobActive(profile) ||
+        preparing ||
+        (watching && pendingReview?.run === profile?.runId && profile?.reviewState !== "failed")
+      )
+        return 5000;
       if (profile?.runId || profile?.reviewState === "failed") return false;
       return preparing || (location.view === "review" && state.dataUpdateCount < 10) ? 3000 : false;
     },
   });
-  const active = canonicalJobActive(currentProfile.data?.[0]);
+  const active =
+    canonicalJobActive(currentProfile.data?.[0]) ||
+    (watching &&
+      pendingReview?.run === currentProfile.data?.[0]?.runId &&
+      currentProfile.data?.[0]?.reviewState !== "failed" &&
+      q.data?.coaching_stage !== "analysis_failed");
   const reviewState = currentProfile.data?.[0]?.reviewState;
   const hasReview = reviewState === "complete" || reviewState === "partial";
   // A separate summary job may have failed. Its status does not describe this review.
@@ -961,6 +979,11 @@ export function LiveCallReview() {
                 !currentProfile.isError
                   ? async (id) => {
                       await rescoreCall(id);
+                      setPendingReview({
+                        id,
+                        run: currentProfile.data?.[0]?.runId,
+                        until: Date.now() + 600000,
+                      });
                       await qc.invalidateQueries({
                         queryKey: ["canonical-call-profiles", c.organizationId],
                       });

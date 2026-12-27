@@ -24,3 +24,5 @@ Review failed jobs, unexpected standard-tier usage and stale processing first. C
 ## Rollback
 
 If the new worker switch is active, revert that worker first. Set the Supabase secret `BYLDA_COACHING_MODE=off` to disable global routing. Keep per-org pilot secrets unset. Check the bridge, pending queues and the last successful analysis before retrying an individual failed call. Use the previous production GitHub commit to rebuild the frontend or restore the previous Vercel production deployment. The monitoring migration is additive and can remain installed. To stop the checks run `select cron.unschedule('bylda-coaching-health')`.
+
+The call review asks “Would you use this script?” on shared rehearsals. Each viewer can change their own answer. A negative answer opens a review item at the next check. Read the current counts with `select * from coaching_ops.feedback`. Ratings apply to the specific analysis version and never trigger regeneration. Treat missing votes as unknown.

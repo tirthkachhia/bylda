@@ -16,6 +16,7 @@ type Result = {
   state: "preview" | "available" | "ready" | "withheld" | "generating" | "unavailable";
   version?: number;
   shared?: boolean;
+  useful?: boolean;
   canGenerate?: boolean;
   practice?: Practice;
   finding?: Practice["finding"];
@@ -69,6 +70,20 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
     retry: false,
     onSettled: () => cache.invalidateQueries({ queryKey }),
   });
+  const rate = useMutation({
+    mutationFn: async (useful: boolean) => {
+      const r = await invokeEdge<{ state: string }>(
+        "coaching-practice",
+        { call_id: call, run_id: run, action: "rate", useful },
+        { retries: 0, timeoutMs: 15000 },
+      );
+      if (r.state !== "rated") throw Error("Refresh this review");
+      return useful;
+    },
+    retry: false,
+    onSuccess: (useful) =>
+      cache.setQueryData<Result>(queryKey, (old) => (old ? { ...old, useful } : old)),
+  });
   const data = q.data;
   if (q.isError)
     return (
@@ -97,7 +112,30 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
       {busy ? (
         <p role="status">Writing and checking a practice question…</p>
       ) : data.state === "available" && practice ? (
-        <PracticeScript key={data.version} practice={practice} call={call} run={run} />
+        <>
+          <PracticeScript key={data.version} practice={practice} call={call} run={run} />
+          {data.shared && (
+            <div className="b2-script-rating" role="group" aria-label="Rate this practice script">
+              <span>Would you use this script?</span>
+              {[true, false].map((useful) => (
+                <button
+                  key={String(useful)}
+                  type="button"
+                  disabled={rate.isPending}
+                  aria-pressed={data.useful === useful}
+                  onClick={() => rate.mutate(useful)}
+                >
+                  {useful ? "Yes" : "No"}
+                </button>
+              ))}
+              {rate.isError ? (
+                <span role="alert">Couldn’t save. Try again.</span>
+              ) : (
+                rate.isSuccess && <span role="status">Saved</span>
+              )}
+            </div>
+          )}
+        </>
       ) : data.state === "withheld" && data.finding ? (
         <FindingOnly finding={data.finding} call={call} run={run} />
       ) : data.state === "withheld" ? (

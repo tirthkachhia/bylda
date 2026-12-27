@@ -128,3 +128,24 @@
 .b2-rehearsal .b2-handoff-evidence .b2-link {
   min-height: 2.5rem;
 }
+
+.b2-script-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  font-size: 0.875rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+.b2-script-rating button {
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.45rem;
+  min-height: 36px;
+  padding-inline: 0.8rem;
+}
+.b2-script-rating button[aria-pressed="true"] {
+  background: #242521;
+  color: #fff;
+}

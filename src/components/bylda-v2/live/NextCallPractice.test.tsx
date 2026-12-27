@@ -175,3 +175,30 @@ it("keeps a verified finding visible when rehearsal was withheld", async () => {
   act(() => host.querySelector<HTMLButtonElement>(".b2-link")!.click());
   expect(go).toHaveBeenCalledWith("call", "canonical:run:0", "call");
 });
+it("rates the authorized shared script without generating it again", async () => {
+  edge.mockResolvedValueOnce({
+    shared: true,
+    state: "available",
+    practice: {
+      question: "When works?",
+      when: "If they ask",
+      follow: "Would Friday work?",
+      check: "Check",
+      turn: 1,
+    },
+  });
+  await render(true);
+  edge.mockReset();
+  edge.mockResolvedValueOnce({ state: "rated", useful: false });
+  const no = [...host.querySelectorAll("button")].find((b) => b.textContent === "No")!;
+  await act(async () => no.click());
+  await settle();
+  expect(edge.mock.calls[0][1]).toEqual({
+    call_id: "call",
+    run_id: "run",
+    action: "rate",
+    useful: false,
+  });
+  expect(no.getAttribute("aria-pressed")).toBe("true");
+  expect(edge).toHaveBeenCalledTimes(1);
+});
