@@ -246,3 +246,36 @@ it("separates future check-ins from permission to reopen a decision", () => {
     ),
   ).toBe(true);
 });
+
+it("can add one attributed coaching move to the existing request on a specific buyer cue", async () => {
+  const buyer = turn(0, "customer", "Our legal team needs to review the contract.");
+  const seller = turn(1, "rep", "I can check the process.");
+  const ask = mock();
+  const localBrief = { final: [1], anchors: [0] };
+  await jointCoach([buyer, seller], "Payroll", localBrief, ask, true);
+  expect(ask).toHaveBeenCalledTimes(1);
+  const [input] = (ask.mock.calls[0][0].userPrompt ?? "").split("\n");
+  expect(JSON.parse(input).practiceGuide).toEqual({
+    turn: 0,
+    move: expect.stringContaining("Keep document review separate from approval or signature."),
+  });
+  expect(ask.mock.calls[0][0].systemPrompt).toContain("It is never evidence");
+});
+
+it.each([
+  ["old cue without a native anchor", [1], []],
+  ["later do-not-call", [0], [turn(2, "customer", "Please add us to your do-not-call list.")]],
+  ["masked ending", [0], [turn(2, "unknown", "[omitted]")]],
+])("keeps the baseline prompt for %s", async (_, anchors, ending) => {
+  const source = [
+    turn(0, "customer", "Our legal team needs to review the contract."),
+    turn(1, "rep", "I can check the process."),
+    ...ending,
+  ];
+  const baseline = mock();
+  const candidate = mock();
+  const localBrief = { final: [source.length - 1], anchors };
+  await jointCoach(source, "Payroll", localBrief, baseline);
+  await jointCoach(source, "Payroll", localBrief, candidate, true);
+  expect(candidate.mock.calls).toEqual(baseline.mock.calls);
+});

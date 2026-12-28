@@ -54,3 +54,21 @@ it("shows searchable original guidance, a safe source link, and the related exer
     vi.unstubAllGlobals();
   }
 });
+
+it.each([
+  ["Branding Playbook", "acq-brand-proof"],
+  ["Closing Playbook", "acq-close-review"],
+  ["Hooks Playbook", "acq-creative-hook"],
+  ["Ads Playbook", "acq-creative-audit"],
+  ["Marketing Machine", "acq-recurring-marketing"],
+  ["Lead Nurture Playbook", "acq-nurture"],
+  ["Proof Playbook", "acq-approve-proof"],
+  ["Pricing Playbook", "acq-price-value"],
+  ["Price Raise Playbook", "acq-price-change"],
+  ["Fast Cash Playbook", "acq-promo-cash"],
+  ["Lifetime Value Playbook", "acq-customer-economics"],
+  ["Retention Playbook", "acq-retention-signal"],
+])("finds the public teaching related to %s", (name, lesson) => {
+  const matches = catalogMatches(entries, name, "", "");
+  expect(matches.flatMap((m) => m.lessons.map((l) => l.id))).toContain(lesson);
+});

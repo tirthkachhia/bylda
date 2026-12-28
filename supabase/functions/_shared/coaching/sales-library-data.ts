@@ -21,6 +21,7 @@ export type LibraryEntry = {
   check: string;
   guardrail: string;
   methodIds: readonly SalesMethod["id"][];
+  searchTerms?: readonly string[];
   cue?: RegExp;
   promptHint?: string;
 };
@@ -293,11 +294,87 @@ export const librarySources: readonly LibrarySource[] = [
     description:
       "Deal review questions about what changes for the customer and how decisions will be made.",
   },
+  course(
+    "acq-roadmap-stages",
+    "Sales and customer service by growth stage",
+    "/training/context",
+    "Public examples of lead nurture, renewal work and marketing-to-sales alignment.",
+  ),
+  course(
+    "acq-money-design",
+    "Design a Money Model",
+    "/training/money/make-your-money-model",
+    "Public guidance on staged pricing and linking offer design with delivery capacity.",
+  ),
+  course(
+    "acq-core-four",
+    "Core Four and Lead Getters",
+    "/training/leads17",
+    "Public recap of outreach, content, ads, and the people who can help attract leads.",
+  ),
+  course(
+    "acq-lead-agencies",
+    "Agencies",
+    "/training/leads13",
+    "Learning how an external provider runs an acquisition channel.",
+  ),
+  course(
+    "acq-lead-affiliates",
+    "Affiliate Playbook",
+    "/training/leads14",
+    "Qualifying partners and monitoring the quality of their referrals.",
+  ),
+  course(
+    "acq-open-to-goal",
+    "Open to Goal",
+    "/training/leads15",
+    "Dedicated testing and repeatable acquisition work.",
+  ),
+  {
+    id: "acq-team-kit",
+    title: "Sales Team Scaling Kit",
+    creator: "Alex Hormozi · Acquisition.com",
+    url: "https://lp.acquisition.com/sales-team-scaling-kit",
+    type: "course",
+    description: "Public outline of sales hiring capacity, incentives and the manager's role.",
+  },
+  {
+    id: "miller-heiman-strategic",
+    title: "The New Strategic Selling",
+    creator: "Robert B. Miller, Stephen E. Heiman and Tad Tuleja · Hachette",
+    url: "https://www.hachettebookgroup.com/titles/robert-b-miller/the-new-strategic-selling/9780446548786/",
+    type: "book",
+    description: "Complex decision roles, the buying process and mutual fit.",
+  },
+  {
+    id: "rackham-major-account",
+    title: "Major Account Sales Strategy",
+    creator: "Neil Rackham · McGraw Hill",
+    url: "https://www.mheducation.com/highered/mhp/product/major-account-sales-strategy-pb.html",
+    type: "book",
+    description: "Adapting sales work to the customer's decision process, including negotiation.",
+  },
+  {
+    id: "jordan-vazzana-management",
+    title: "Cracking the Sales Management Code",
+    creator: "Jason Jordan and Michelle Vazzana · McGraw Hill",
+    url: "https://www.mheducation.com/highered/mhp/product/cracking-sales-management-code-secrets-measuring-managing-sales-performance.html",
+    type: "book",
+    description: "Separate coachable activities, sales objectives and business results.",
+  },
+  {
+    id: "bartlett-sales-coach",
+    title: "The Sales Coach's Playbook",
+    creator: "Bill Bartlett · Sandler",
+    url: "https://sandler.com/sandler-books/coaching/",
+    type: "book",
+    description: "Adapt sales coaching to the rep and the situation.",
+  },
 ];
 
 type Drill = Pick<
   LibraryEntry,
-  "id" | "title" | "objective" | "useWhen" | "drill" | "check" | "guardrail"
+  "id" | "title" | "objective" | "useWhen" | "drill" | "check" | "guardrail" | "searchTerms"
 >;
 type LiveCue = Pick<LibraryEntry, "methodIds" | "cue" | "promptHint"> & {
   cue: RegExp;
@@ -387,6 +464,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-price-value",
+        searchTerms: ["Pricing Playbook"],
         title: "Connect price to a known outcome",
         objective: "Show the customer how to evaluate a price without inventing a return.",
         useWhen:
@@ -1172,6 +1250,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "acq-close-review",
+        searchTerms: ["Closing Playbook"],
         title: "Audit the decision instead of counting pressure",
         objective: "Review how a rep responded to a real risk before a decision.",
         useWhen: "A manager notices many failed attempts to secure a next step.",
@@ -1189,6 +1268,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "acq-brand-proof",
+        searchTerms: ["Branding Playbook"],
         title: "Check that the brand promise can survive a sales call",
         objective: "Align the claims buyers encounter with the experience the team can deliver.",
         useWhen:
@@ -1201,6 +1281,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-creative-hook",
+        searchTerms: ["Hooks Playbook"],
         title: "Write an opening that names the right problem",
         objective: "Earn attention from the intended audience without distorting the offer.",
         useWhen: "Early-stage messages get responses from people seeking a different result.",
@@ -1212,6 +1293,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-creative-audit",
+        searchTerms: ["Ads Playbook"],
         title: "Review each ad from first promise to first conversation",
         objective: "Detect when marketing creates confusion the sales team has to undo.",
         useWhen: "Ad creative changes lead volume or the quality of first calls.",
@@ -1224,6 +1306,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-recurring-marketing",
+        searchTerms: ["Marketing Machine"],
         title: "Keep a record of repeatable acquisition experiments",
         objective: "Give the team a way to reproduce successful creative and timing choices.",
         useWhen:
@@ -1236,6 +1319,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-nurture",
+        searchTerms: ["Lead Nurture Playbook"],
         title: "Respond promptly through the buyer's chosen channel",
         objective: "Keep a requested conversation moving without sending unwanted follow-ups.",
         useWhen: "An inbound request has a documented purpose and contact preference.",
@@ -1246,6 +1330,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-approve-proof",
+        searchTerms: ["Proof Playbook"],
         title: "Verify the story behind each proof point",
         objective: "Make testimonials and examples specific enough to check.",
         useWhen:
@@ -1258,6 +1343,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-price-change",
+        searchTerms: ["Price Raise Playbook"],
         title: "Communicate a price change with the full terms",
         objective: "Give existing customers time to understand their choices.",
         useWhen: "A documented policy changes a current customer's rate, scope or renewal terms.",
@@ -1274,6 +1360,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "acq-promo-cash",
+        searchTerms: ["Fast Cash Playbook"],
         title: "Check fulfillment before offering a promotion",
         objective: "Understand the cash and work created by a short-term campaign.",
         useWhen: "The team wants to collect earlier or use a seasonal promotion.",
@@ -1285,6 +1372,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-customer-economics",
+        searchTerms: ["Lifetime Value Playbook"],
         title: "Evaluate customer value across the relationship",
         objective:
           "Understand profit contribution and retention at the level of comparable customer groups.",
@@ -1296,6 +1384,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
       },
       {
         id: "acq-retention-signal",
+        searchTerms: ["Retention Playbook"],
         title: "Find a reversible cause of disengagement",
         objective: "Offer help when the customer is still deciding how to use the service.",
         useWhen:
@@ -1476,6 +1565,193 @@ export const libraryEntries: readonly LibraryEntry[] = [
         check:
           "Can the manager distinguish favorable feedback from a commitment and a signed outcome?",
         guardrail: "Avoid forecast upgrades based on politeness, contact title or assumed budget.",
+      },
+    ],
+  ),
+  ...rep(
+    "Enterprise qualification",
+    ["miller-heiman-strategic", "rackham-major-account", "meddpicc"],
+    [
+      {
+        id: "pro-contract-review-step",
+        title: "Clarify what contract review still requires",
+        objective: "Record the buyer's actual review step separately from approval or signature.",
+        useWhen: "The buyer names a contract, agreement or order form that a team must review.",
+        drill:
+          "Acknowledge the stated review step. Ask about the missing owner, document version or review requirement, whichever would help the buyer proceed.",
+        check: "Did the rep use the stated review stage and ask about only one unresolved detail?",
+        guardrail:
+          "Do not infer an approval, signature or deadline from agreeing to review a document.",
+        methodIds: ["stakeholders"],
+        cue: /\b(?:legal|procurement|(?:our|my) (?:manager|director|team))\b[^.!?]{0,70}\breview\w*\b[^.!?]{0,55}\b(?:contract|agreement|order form)\b/i,
+        promptHint:
+          "Keep document review separate from approval or signature. Acknowledge the stated reviewer and ask about one missing requirement, owner or document version.",
+      },
+    ],
+  ),
+  ...manager(
+    "Enterprise qualification",
+    ["miller-heiman-strategic", "rackham-major-account"],
+    [
+      {
+        id: "pro-agreement-dependencies",
+        title: "Trace commitments to the person who made them",
+        objective:
+          "Separate requested, promised, completed and independently confirmed milestones.",
+        useWhen: "Multiple people discuss an agreement, a payment or a launch date.",
+        drill:
+          "Review five call excerpts. Record the actor, action, item and condition for each. Show which statements would justify changing the deal's stage.",
+        check: "Could a colleague identify which buyer-owned steps actually advanced the deal?",
+        guardrail: "Use the approved system of record to confirm completion and commercial terms.",
+      },
+    ],
+  ),
+  ...manager(
+    "Sales team coaching",
+    ["jordan-vazzana-management", "bartlett-sales-coach"],
+    [
+      {
+        id: "pro-behavior-to-result",
+        title: "Coach one behavior and measure the outcome separately",
+        objective: "Focus practice on a change the rep can make and measure consistently.",
+        useWhen: "A manager wants to diagnose conversion from a handful of calls.",
+        drill:
+          "Choose one observable action, such as clarifying what a contract review needs. Define eligible exchanges, review baseline practice, and track a separate verified outcome.",
+        check: "Do the behavior and the outcome each have a clear denominator and a data source?",
+        guardrail:
+          "Do not attribute a change in revenue to the drill without a suitable comparison.",
+      },
+      {
+        id: "pro-rep-readiness",
+        title: "Find the bottleneck in the rep's own role",
+        objective: "Tailor practice to the rep's observed challenge and responsibilities.",
+        useWhen: "Two reps miss the same outcome for different reasons.",
+        drill:
+          "Ask each rep to explain one decision in a recorded exchange. Choose a different practice goal only when their evidence differs.",
+        check: "Did both reps agree on a specific behavior and a way to check it later?",
+        guardrail: "Avoid drawing a skill conclusion from a single sparse example.",
+      },
+    ],
+  ),
+  ...manager(
+    "Sales team coaching",
+    ["acq-team-kit"],
+    [
+      {
+        id: "acq-incentive-quality",
+        title: "Check which behavior a sales incentive rewards",
+        objective: "Reward verified progress and protect the buyer experience.",
+        useWhen: "A new incentive could increase the number of meetings, quotes or accepted deals.",
+        drill:
+          "Review anonymized records before the change. Define verified acceptance, no-shows and cancellations before choosing a reward metric.",
+        check: "Would the incentive reward meetings or transactions that were later disputed?",
+        guardrail: "Keep the manager responsible for monitoring quality and misclassification.",
+      },
+    ],
+  ),
+  ...manager(
+    "Acquisition and retention",
+    ["acq-roadmap-stages", "acq-money-design"],
+    [
+      {
+        id: "acq-nurture-to-renewal",
+        title: "Align follow-up with the customer's stage",
+        objective: "Use different evidence for a new lead, an active customer and a renewal.",
+        useWhen: "The team applies the same follow-up sequence to leads and existing customers.",
+        drill:
+          "Create one example of each lifecycle stage. Note the customer's request, the allowed channel and one verified next action. Include a stop request.",
+        check: "Does each action respect both the lifecycle stage and the contact's preference?",
+        guardrail:
+          "A payment, contract or prior conversation alone does not grant permission to pitch.",
+      },
+      {
+        id: "acq-price-change-readiness",
+        title: "Test a price change against delivery and support",
+        objective: "Make a proposed price change measurable across the customer's experience.",
+        useWhen: "A team considers new prices or payment structure.",
+        drill:
+          "Describe how the change affects onboarding, renewals and service capacity. Compare early reactions and verified later outcomes for comparable groups.",
+        check: "Can the team distinguish an initial objection from a downgrade or cancellation?",
+        guardrail: "Use actual written terms and authorizations for any individual customer.",
+      },
+    ],
+  ),
+  ...manager(
+    "Lead generation",
+    ["acq-core-four"],
+    [
+      {
+        id: "acq-warm-consent",
+        title: "Ask for a warm introduction with permission",
+        searchTerms: ["Warm Outreach", "First 5 Clients Framework", "Core Four"],
+        objective: "Make a referral easy to understand and decline.",
+        useWhen: "A contact may know buyers who fit a defined use case.",
+        drill:
+          "Write a specific introduction request, describe what the referred person might gain, and give the contact an easy way to decline or ask first.",
+        check: "Did both the referrer and the person referred have a clear choice?",
+        guardrail: "A relationship with the referrer does not authorize outreach to the prospect.",
+      },
+      {
+        id: "acq-lead-owner",
+        title: "Give each acquisition channel an accountable owner",
+        searchTerms: ["Employees", "The Lead Generation Roadmap", "Lead Getters"],
+        objective: "Find which part of a lead source can be repeated reliably.",
+        useWhen: "A manager delegates a previously owner-operated lead channel.",
+        drill:
+          "Have the new owner document the source, eligibility, handoff and one review metric. Reconcile two sample leads with the sales team.",
+        check: "Can both teams explain which leads were qualified and which were duplicates?",
+        guardrail: "Count each lead and accepted handoff once.",
+      },
+    ],
+  ),
+  ...manager(
+    "Lead generation",
+    ["acq-lead-agencies"],
+    [
+      {
+        id: "acq-agency-transfer",
+        title: "Review an agency handoff alongside first sales calls",
+        objective: "Get a repeatable acquisition process and a verifiable account of lead quality.",
+        useWhen: "An agency brings leads the sales team has difficulty qualifying.",
+        drill:
+          "Review the campaign's promise, its qualification criteria and three authorized call openings with the agency. Agree who maintains each part after handoff.",
+        check:
+          "Can the team explain whether any gap comes from targeting, promises or qualification?",
+        guardrail:
+          "Share authorized material only. Keep customer identities out of training examples.",
+      },
+    ],
+  ),
+  ...manager(
+    "Lead generation",
+    ["acq-lead-affiliates"],
+    [
+      {
+        id: "acq-affiliate-introduction",
+        title: "Check what an affiliate told the buyer",
+        objective: "Preserve context and permission from the referral to the first conversation.",
+        useWhen: "A partner offers to introduce prospects to the sales team.",
+        drill:
+          "Write an approved introduction, then rehearse with a buyer who expects a different offer. Route the mismatch back to the partner for correction.",
+        check: "Does the buyer know why the team is calling and what they asked to receive?",
+        guardrail: "Disclose the partner relationship when required and honor any channel limits.",
+      },
+    ],
+  ),
+  ...manager(
+    "Lead generation",
+    ["acq-open-to-goal"],
+    [
+      {
+        id: "acq-lead-learning-block",
+        title: "Track one acquisition experiment through qualified interest",
+        searchTerms: ["More Better New", "Open to Goal"],
+        objective: "Identify whether more acquisition work produces usable opportunities.",
+        useWhen: "Outreach activity rises without a clear change in pipeline.",
+        drill:
+          "Freeze one audience and one definition of qualified interest. Compare the same exposure window before and after a single creative or channel change.",
+        check: "Can the team distinguish activity, eligible interest and accepted next steps?",
+        guardrail: "Never increase volume by ignoring consent or delivery capacity.",
       },
     ],
   ),

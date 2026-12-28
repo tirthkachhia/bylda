@@ -91,7 +91,7 @@ export const methods: SalesMethod[] = [
     stage: "qualification",
     skill: "discovery",
     title: "Understand the decision",
-    cue: /\b(?:partner|director|committee|owner|manager|board|decision|approv\w*|sign off|spouse|accountant)\b/i,
+    cue: /\b(?:partner|director|committee|owner|manager|board|decision|approv\w*|sign off|spouse|accountant|legal|procurement)\b/i,
     move: "Ask how the decision is made and what other people need to evaluate. Avoid bypassing the person you’re speaking with.",
     example: "What will your partner want to understand before you decide together?",
     check: "Did the buyer describe the decision process without being pressed for a commitment?",

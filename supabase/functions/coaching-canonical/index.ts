@@ -7,6 +7,7 @@ import { learningContext } from "../_shared/coaching/learning-context.ts";
 import {
   jointCoach,
   jointCoachRevision,
+  jointLibraryPromptRevision,
   jointPromptRevision,
 } from "../_shared/coaching/joint-coach.ts";
 import {
@@ -217,12 +218,19 @@ Deno.serve(async (req: Request) => {
       context = await terraOffer(sales, defaultOffer(call.organization_id), evidenceRevision);
     }
     const useMethods = !!context && full && sales?.context.enabled !== false;
+    const useJointLibrary = useMethods && Deno.env.get("BYLDA_JOINT_LIBRARY") === "on";
     const testWriter = useMethods && internal && localWriterTest(call.organization_id);
     const assigned = useMethods
       ? await assignedPlaybook(db, call.organization_id, call.rep_id, true).catch(() => null)
       : null;
     const snapshot = {
-      ...(joint && brief ? { joint_prompt_revision: jointPromptRevision } : {}),
+      ...(joint && brief
+        ? {
+            joint_prompt_revision: useJointLibrary
+              ? jointLibraryPromptRevision
+              : jointPromptRevision,
+          }
+        : {}),
       ...(useMethods
         ? {
             practice_writer: testWriter ? "local-test-v1" : "off",
@@ -304,7 +312,7 @@ Deno.serve(async (req: Request) => {
       };
       const result =
         joint && brief
-          ? await jointCoach(source, context.offer, brief, generate)
+          ? await jointCoach(source, context.offer, brief, generate, useJointLibrary)
           : brief
             ? await progressiveCoach(source, context.offer, generate, brief)
             : await terraFirst(source, context.offer, generate, full ? "evidence" : "legacy");

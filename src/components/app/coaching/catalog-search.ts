@@ -37,7 +37,13 @@ function terms(row: CatalogEntry) {
       row.kind,
       row.detail,
       ...row.topics,
-      ...row.lessons.flatMap((l) => [l.title, l.useWhen, l.objective, l.audience]),
+      ...row.lessons.flatMap((l) => [
+        l.title,
+        l.useWhen,
+        l.objective,
+        l.audience,
+        ...(l.searchTerms ?? []),
+      ]),
       ...row.related.flatMap((m) => [stageNames[m.stage], m.title, m.skill, m.move]),
     ].join(" "),
   );
