@@ -1,3 +1,4 @@
+import { rehearsalFocus } from "./rehearsal-focus.ts";
 import { attributePractice } from "./practice-attribution.ts";
 import { decisionSignals } from "./decision-signals.ts";
 import { scopeAssent } from "./assent-scope.ts";
@@ -17,8 +18,8 @@ import { screenedField } from "./sales-context.ts";
 import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
-export const jointPromptRevision = "joint-v14-outcome-1";
-export const jointLibraryPromptRevision = "joint-v14-library-outcome-1";
+export const jointPromptRevision = "joint-v14-focus-1";
+export const jointLibraryPromptRevision = "joint-v14-library-focus-1";
 const libraryRule =
   "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy.";
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
@@ -513,6 +514,11 @@ export async function jointCoach(
   const practiceGuide = useLibrary ? jointLibraryHint(source, brief.anchors, visible) : null;
   const scheduling = meetingReview(source, visible);
   const signals = decisionSignals(source, visible);
+  const focus = rehearsalFocus(source, visible, brief.anchors);
+  const dates = source.some(
+    (t) =>
+      visible.has(t.turn_id) && screenedField(t.text) && /\b\d{1,2}(?:st|nd|rd|th)\b/i.test(t.text),
+  );
   const first = await ask({
     model: pilotModel,
     reasoningEffort: "low",
@@ -524,6 +530,9 @@ export async function jointCoach(
       scheduling && meetingRule,
       signals.buyerQuestions && buyerRule,
       (signals.sellerPlans || signals.alternatives) && outcomeRule,
+      focus?.guidance,
+      dates &&
+        "Use only dates and weekdays actually spoken together. Never infer a weekday from a date. Keep the confirmed next action in action even if timing is unresolved. Put conflicting or alternative dates in detail with their own sources.",
       practiceGuide && libraryRule,
     ]
       .filter(Boolean)
@@ -539,6 +548,7 @@ export async function jointCoach(
         candidates: [...marks.keys()],
         ...(scheduling ? { scheduling } : {}),
         ...signals,
+        ...(focus ? { buyerCues: focus.turns } : {}),
         ...(practiceGuide ? { practiceGuide } : {}),
       }) +
       "\n" +
