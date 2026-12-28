@@ -1,5 +1,7 @@
 import { independentQuoteContext, supportedPractice, supportedTerms } from "./claim-support.ts";
 import { reviewCommercialCopy } from "./commercial-commitments.ts";
+import { calendarDayPattern, normalizeSpokenDates } from "./date-evidence.ts";
+import { acceptedHandoff } from "./accepted-handoff.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import type { Brief } from "./progressive-analysis.ts";
 import type { Practice } from "./next-call-practice.ts";
@@ -134,16 +136,20 @@ function ids(raw: unknown, visible: Set<number>) {
     ? [...new Set<number>(raw.filter((i) => Number.isSafeInteger(i) && visible.has(i)))]
     : [];
 }
+const factTokens = new RegExp(
+  "\\b(?:" +
+    calendarDayPattern +
+    "|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)\\b|\\d+(?:[.:]\\d+)?",
+  "g",
+);
 function facts(s: string) {
   return (
-    s
+    normalizeSpokenDates(s)
       .toLowerCase()
       .replace(/(\d),(?=\d{3})/g, "$1")
       .replace(/(\d+):00\b/g, "$1")
       .replace(/(\d+)\.00\b/g, "$1")
-      .match(
-        /\d+(?:[.:]\d+)?|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)\b/g,
-      ) ?? []
+      .match(factTokens) ?? []
   );
 }
 // A condition or price never controls whether a separate handoff survives.
@@ -417,8 +423,13 @@ export async function jointCoach(
   const used = !primary && a.length ? [...new Set([...a, ...supportingIds])] : a;
   const action = primary || checkedClause(raw.action, used, source),
     detail = checkedClause(raw.detail, d, source);
-  const next = [action, detail].filter(Boolean).join(" ") || "No next action could be verified.";
-  const actionEvidence = [...new Set([...(action ? used : []), ...(detail ? d : [])])];
+  const recovered = action ? null : acceptedHandoff(source, visible);
+  const next =
+    [action || recovered?.text, detail].filter(Boolean).join(" ") ||
+    "No next action could be verified.";
+  const actionEvidence = [
+    ...new Set([...(action ? used : (recovered?.evidence ?? [])), ...(detail ? d : [])]),
+  ];
   const evidence = [...new Set([...proof, ...actionEvidence])];
   const finding = { need, coaching, next, evidence, actionEvidence, proofEvidence: proof };
   let lines = raw;

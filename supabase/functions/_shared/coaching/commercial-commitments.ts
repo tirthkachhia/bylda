@@ -1,4 +1,5 @@
 import type { Evidence } from "./behavior-intelligence.ts";
+import { calendarDayPattern, normalizeSpokenDates } from "./date-evidence.ts";
 import { screenedField } from "./sales-context.ts";
 
 // These predicates protect concrete commercial actions. A question about
@@ -56,7 +57,7 @@ const tentative =
   /\b(?:may|might|could|possibly|probably|hopefully|perhaps|maybe|tentative|can|pending|would need|plan to|plans to|trying to|intend to|intends to|think|expect|hope|aim to|want to|asked to|offered to)\b/;
 const reported = /\b(?:said|stated|reported|told us|told me|says|reports|according to)\b/;
 const normal = (s: string) =>
-  s
+  normalizeSpokenDates(s)
     .toLowerCase()
     .replaceAll("’", "'")
     .replace(/\b(i|we|you|he|she|they)'ll\b/g, "$1 will")
@@ -93,6 +94,7 @@ const channelMap: Record<string, RegExp> = {
 };
 const timePattern =
   /\b(?:(?:next |this |by |before |after )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|yesterday|tonight|(?:next|this|last) (?:week|month|quarter|year)|morning|afternoon|evening|noon|midnight|(?:within|in) (?:\d+|one|two|three|four|five|six) (?:business )?(?:hours?|days?|weeks?|months?)|(?:by |at |before |after )?\d{1,2}(?::\d\d)?(?: ?[ap]\.?m\.?)?)\b/g;
+const namedDate = new RegExp("\\b" + calendarDayPattern + "\\b", "g");
 function actorOf(s: string, speaker?: Evidence["speaker"]) {
   const a = [...s.matchAll(actorPattern)].at(-1)?.[0];
   if (!a) return "";
@@ -106,7 +108,9 @@ function terms(body: string, pattern: RegExp) {
 }
 function details(s: string, verb: string) {
   const channels = Object.keys(channelMap).filter((k) => channelMap[k].test(s));
-  const times = terms(s, timePattern).map((t) => t.replace(/:00\b/, "").replace(/[. ]/g, ""));
+  const times = [...terms(s, namedDate), ...terms(s.replace(namedDate, ""), timePattern)].map((t) =>
+    t.replace(/:00\b/, "").replace(/[. ]/g, ""),
+  );
   const money = [
     ...s.matchAll(/(?:[$£€]\s?\d[\d,.]*|\d+(?:\.\d+)?\s?(?:%|dollars?|percent))/g),
   ].map((m) => m[0].replace(/[, ]/g, ""));

@@ -330,3 +330,72 @@ it.each([
   await jointCoach(source, "Payroll", localBrief, candidate, true);
   expect(candidate.mock.calls).toEqual(baseline.mock.calls);
 });
+
+it("matches a spoken calendar day without borrowing a date from another month", () => {
+  const source = [
+    turn(0, "rep", "I can send the setup checklist by Tuesday, May twelfth."),
+    turn(1, "customer", "Yes, please send that Tuesday."),
+  ];
+  expect(
+    checkedClause("The rep offered to send the checklist by Tuesday, May 12.", [0, 1], source),
+  ).toContain("May 12");
+  expect(
+    checkedClause("The rep offered to send the checklist by Tuesday, April 12.", [0, 1], source),
+  ).toBe("");
+});
+
+it.each([
+  [
+    "Okay. I can send the setup checklist by Tuesday, May twelfth.",
+    "Yes, please send that Tuesday. I might get a sample by Thursday, but only if it is cleared.",
+    "The rep agreed to send the setup checklist by Tuesday, May 12.",
+  ],
+  [
+    "I can get back to you by Wednesday with what billing confirms in writing.",
+    "Wednesday is fine. I'll review it with finance when it comes in.",
+    "The rep agreed to follow up with what billing confirms in writing by Wednesday.",
+  ],
+])(
+  "recovers an independently accepted material handoff with no second inference",
+  async (offer, reply, expected) => {
+    const source = [
+      turn(0, "customer", "We need more information before we can decide."),
+      turn(1, "rep", offer),
+      turn(2, "customer", reply),
+    ];
+    const ask = mock({
+      action: "The buyer signed the contract.",
+      detail: "A payment cleared.",
+      scenario: "",
+      question: "",
+      when: "",
+      follow: "",
+    });
+    const result = await jointCoach(source, "Software", { ...brief, final: [1, 2] }, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.finding).toMatchObject({ next: expected, actionEvidence: [1, 2] });
+  },
+);
+
+it.each([
+  ["Yes.", undefined],
+  ["Please send that Wednesday.", undefined],
+  ["Yes, please send that Tuesday. Only if legal clears it.", undefined],
+  ["Yes, please send that Tuesday. But we need legal to approve first.", undefined],
+  ["Yes, please send that Tuesday.", turn(3, "rep", "Actually, make that Wednesday.")],
+  ["Yes, please send that Tuesday.", turn(3, "customer", "Please send it on Thursday.")],
+  ["Yes, please send that Tuesday.", turn(3, "unknown", "[omitted]")],
+])("does not recover an ambiguous or superseded commitment from %s", async (reply, tail) => {
+  const source = [
+    turn(0, "customer", "We need more information before we can decide."),
+    turn(1, "rep", "I can send the setup checklist by Tuesday, May twelfth."),
+    turn(2, "customer", reply),
+    ...(tail ? [tail] : []),
+  ];
+  const ask = mock({ action: "", detail: "" });
+  const result = await jointCoach(source, "Software", { ...brief, final: [1, 2] }, ask);
+  expect(result.finding).toMatchObject({
+    next: "No next action could be verified.",
+    actionEvidence: [],
+  });
+});
