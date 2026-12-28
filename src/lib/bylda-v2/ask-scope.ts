@@ -35,7 +35,8 @@ export function contextScope(
   if (id && (area === "call" || area === "report"))
     return `${area}:${id} · ${role === "manager" ? "authorized workspace" : "own and shared evidence"}`;
   if (role === "representative") return `personal:${personalId} · own and shared evidence`;
-  if (area === "calls" && repId) return `calls:${repId} · Selected representative`;
+  if (repId && ["calls", "home", "intelligence", "prospects"].includes(area))
+    return `calls:${repId} · Selected representative`;
   return `${area === "calls" || area === "reports" ? area : "workspace"} · Authorized retained evidence`;
 }
 export function questionScope(scope: string, manager: boolean): QuestionScope & { repId?: string } {

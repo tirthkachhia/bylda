@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
-import { Session, User } from "@supabase/supabase-js";
+import { Session, User, type SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { guestStore } from "@/lib/guest";
 import { clearWorkspaceView } from "./workspace-view-session";
@@ -63,10 +63,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* Storage may be disabled. */
     }
-    const member =
+    let member =
       memberships.find((m) => m.organization_id === preferred) ??
-      memberships.find((m) => m.role === "manager" || m.role === "admin") ??
-      memberships[0];
+      memberships.find((m) => m.role === "manager" || m.role === "admin");
+    // A new tab has no sessionStorage. Invited reps also own a provisioned
+    // personal workspace. Match the verified active link before the oldest org.
+    if (!member && memberships.length > 1 && memberships.some((m) => m.role === "member")) {
+      // The generated schema predates the reps table.
+      const db: SupabaseClient = supabase;
+      const { data: links } = await db
+        .from("reps")
+        .select("organization_id")
+        .eq("user_id", userId)
+        .eq("status", "active");
+      member = memberships.find(
+        (m) =>
+          m.role === "member" && links?.some((link) => link.organization_id === m.organization_id),
+      );
+    }
+    member ??= memberships[0];
     if (identity.current !== userId || profileRequest.current !== request) return;
     setProfile(prof ?? null);
 

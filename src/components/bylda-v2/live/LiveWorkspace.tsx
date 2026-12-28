@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { loadObjectives } from "@/lib/bylda-v2/development-service";
+import { nextFocus, focusTask } from "@/lib/bylda-v2/focus-review";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "../context";
 import { Action, Empty, Go, Notice, Section, Tabs } from "../primitives";
@@ -225,9 +233,35 @@ function BillingStatus() {
     </Section>
   );
 }
+function PersonalUpdates({ org, rep }: { org: string; rep: string }) {
+  const q = useInfiniteQuery({
+    queryKey: ["v2-objectives", org],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => loadObjectives(org, pageParam, signal),
+    getNextPageParam: () => undefined,
+  });
+  const current = nextFocus(q.data?.pages.flat() ?? [], rep);
+  return (
+    <>
+      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        {current && (
+          <section className="grid gap-1">
+            <h3>{current.title}</h3>
+            <p>{focusTask(current, Date.now()).title}</p>
+            <Go area="development" view="focus" id={current.id}>
+              Open coaching
+            </Go>
+          </section>
+        )}
+      </QueryState>
+      <Go area="reports">View my reports</Go>
+    </>
+  );
+}
 export function LiveNotifications() {
   const { service } = useWorkspace(),
-    c = service.context;
+    c = service.context,
+    qc = useQueryClient();
   const q = useQuery({
     queryKey: ["v2-notifications", c?.userId, c?.organizationId],
     enabled: !!c,
@@ -248,8 +282,15 @@ export function LiveNotifications() {
   });
   return (
     <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+      {c && !c.manager && c.representativeId && (
+        <PersonalUpdates org={c.organizationId} rep={c.representativeId} />
+      )}
       {!q.data?.length ? (
-        <Empty title="No workspace notifications" />
+        c?.manager ? (
+          <Empty title="No workspace notifications" />
+        ) : (
+          <p className="b2-meta">No other workspace notifications.</p>
+        )
       ) : (
         q.data.map((x) => {
           const status = x.read ? "Read" : "Unread";
@@ -266,7 +307,15 @@ export function LiveNotifications() {
           );
         })
       )}
-      <Action onClick={() => void q.refetch()}>Refresh</Action>
+      <Action
+        onClick={() => {
+          void q.refetch();
+          if (c && !c.manager)
+            void qc.invalidateQueries({ queryKey: ["v2-objectives", c.organizationId] });
+        }}
+      >
+        Refresh
+      </Action>
     </QueryState>
   );
 }

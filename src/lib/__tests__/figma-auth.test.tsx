@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   session: null as null | { user: { id: string; email: string } },
   listener: null as null | ((event: string, session: unknown) => void),
   delay: null as null | Promise<void>,
+  repLinks: null as null | string[],
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -23,9 +24,19 @@ vi.mock("@/integrations/supabase/client", () => ({
           columns = fields.split(",").map((field) => field.trim());
           return q;
         },
-        eq: () => q,
+        eq: (field: string) =>
+          table === "reps" && field === "status"
+            ? { data: state.repLinks?.map((organization_id) => ({ organization_id })) ?? [] }
+            : q,
         order: async () => {
           if (state.delay) await state.delay;
+          if (state.repLinks)
+            return {
+              data: [
+                { organization_id: "personal", role: "owner" },
+                { organization_id: "invited", role: "member" },
+              ],
+            };
           return {
             data: [
               { organization_id: "personal", role: "member" },
@@ -81,6 +92,7 @@ function Identity() {
 }
 beforeEach(() => {
   state.session = null;
+  state.repLinks = null;
   state.delay = null;
   guestStore.enable();
 });
@@ -173,3 +185,34 @@ it("loads membership after signing in without reloading the page", async () => {
   });
   expect(host.textContent).toBe("real-user / real-org");
 });
+
+it.each([
+  [["invited"], null, "invited"],
+  [["invited"], "personal", "personal"],
+  [["invited"], "revoked", "invited"],
+  [["other"], null, "personal"],
+  [[], null, "personal"],
+] as [string[], string | null, string][])(
+  "restores only a verified rep workspace on a fresh tab (%j, %s)",
+  async (links, preferred, expected) => {
+    state.repLinks = links;
+    const key = "bylda-workspace:test-rep";
+    if (preferred) sessionStorage.setItem(key, preferred);
+    state.session = { user: { id: "test-rep", email: "rep@example.invalid" } };
+    try {
+      await act(async () =>
+        root.render(
+          <AuthProvider>
+            <Identity />
+          </AuthProvider>,
+        ),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+      expect(host.textContent).toBe("test-rep / " + expected);
+    } finally {
+      sessionStorage.removeItem(key);
+    }
+  },
+);

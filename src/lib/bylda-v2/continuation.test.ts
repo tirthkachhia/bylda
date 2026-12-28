@@ -26,6 +26,17 @@ describe("recovered canonical frontend contracts", () => {
     const unavailable = createDemoData().reports.filter((r) => !r.available);
     expect(unavailable.map((r) => r.id)).toContain("morgan-weekly-unavailable");
   });
+  it.each(["calls", "home", "intelligence", "prospects"])(
+    "keeps Ask in the visible rep filter on %s",
+    (area) => {
+      expect(questionScope(contextScope("manager", "", area, undefined, "selected"), true)).toEqual(
+        { kind: "calls", repId: "selected" },
+      );
+      expect(
+        questionScope(contextScope("representative", "own", area, undefined, "selected"), false),
+      ).toEqual({ kind: "personal" });
+    },
+  );
   it("retains contextual call and report scope while preventing representative team scope", () => {
     expect(questionScope(contextScope("manager", "", "call", "call-1"), true)).toEqual({
       kind: "call",
