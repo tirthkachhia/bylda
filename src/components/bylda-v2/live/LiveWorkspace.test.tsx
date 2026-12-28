@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   savedTeamReport: false,
   prefetch: vi.fn(),
   loadingSales: false,
+  needsSetup: false,
   emptyHome: false,
   hasSchedule: false,
   jobActive: false,
@@ -132,6 +133,17 @@ vi.mock("@tanstack/react-query", async () => {
           enabled: true,
         },
       ];
+    if (state.needsSetup && key === "sales-evidence") {
+      data = {
+        admin: true,
+        rows: [
+          { id: call.id, sale: "unlinked", meeting: "unlinked", assigned: true, timed: false },
+        ],
+      };
+    }
+    if (state.needsSetup && key === "sales-context" && opts.queryKey[3] === "call-correction") {
+      data = { state: "setup", canGenerate: true };
+    }
     if (key === "sales-evidence" && state.loadingSales)
       return {
         data: undefined,
@@ -414,6 +426,7 @@ beforeEach(() => {
   state.withTeam = false;
   state.savedTeamReport = false;
   state.loadingSales = false;
+  state.needsSetup = false;
   state.reportCalls = 1;
   state.emptyHome = false;
   state.hasSchedule = false;
@@ -692,6 +705,25 @@ describe("PR #11 layout with the live backend", () => {
       expect(state.scopes).toContainEqual(key);
     },
   );
+  it("keeps verification and coaching setup after the review and off the transcript", () => {
+    state.needsSetup = true;
+    render("call", true, undefined, call.id);
+    const order = host.querySelectorAll(
+      '.sale-line, [data-finding-id], input[name="time"], [aria-label="Offer for conversation preview"]',
+    );
+    expect(order).toHaveLength(4);
+    expect(order[0].classList.contains("sale-line")).toBe(true);
+    expect(order[1].getAttribute("data-finding-id")).toBe("canonical-event");
+    expect(order[2].closest("details")?.querySelector("summary")?.textContent).toBe(
+      "Complete call details",
+    );
+    expect(order[3].closest("section")?.querySelector("h3")?.textContent).toBe(
+      "Preview conversation coaching",
+    );
+    render("call", true, "transcript", call.id);
+    expect(host.textContent).not.toContain("Complete call details");
+    expect(host.textContent).not.toContain("Preview conversation coaching");
+  });
   it("shows one review with transcript evidence, a practice line and a check", () => {
     render("call", true, undefined, call.id);
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;

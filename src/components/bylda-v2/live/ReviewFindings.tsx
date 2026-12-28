@@ -1,3 +1,6 @@
+import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
+import { useSales } from "@/lib/bylda-v2/sales-service";
+import { CallSales } from "./SalesEvidence";
 import { CallCorrection } from "./CallCorrection";
 import { NextCallPractice } from "./NextCallPractice";
 import { TeamPracticeNote } from "./TeamPracticeNote";
@@ -75,69 +78,76 @@ export function ReviewFindings({
       setMessage("Analysis could not start. Try again.");
     }
   };
+  const sales = useSales(c, { call: call.id });
+  const run =
+    !active && !preparing && !q.isPending && !q.error && !profile.error
+      ? (profile.data?.[0]?.runId ?? null)
+      : null;
   return (
-    <QueryState
-      pending={q.isPending}
-      error={q.error || profile.error}
-      retry={() => {
-        void q.refetch();
-        void profile.refetch();
-      }}
-    >
-      {!active && !preparing && profile.data?.[0]?.runId && (
-        <CallCorrection
-          key={"correction:" + profile.data[0].runId}
-          call={call.id}
-          run={profile.data[0].runId}
-        />
-      )}
-      {!ordered.length && !active && !preparing && !profile.isPending && (
-        <Notice>
-          No graded finding is available for this call.{" "}
-          {c.manager && !profile.isFetching && call.transcript && (
-            <Action onClick={() => void retry()}>Check behaviors again</Action>
-          )}
-          {message}
-        </Notice>
-      )}
-      {markers.length > 1 && end > 0 && (
-        <section className="b2-exchange-strip" aria-label="Key moments">
-          <span className="b2-meta">
-            {call.duration && call.duration >= end ? "Key moments" : "Timed findings"}
-          </span>
-          <div className="b2-exchange-line">
-            {markers.map(({ item, at, turn }) => (
-              <button
-                key={item.id}
-                data-behavior={item.behavior_key}
-                style={{ left: (100 * at) / end + "%" }}
-                onClick={() => go("call", "canonical:" + item.run_id + ":" + turn, call.id)}
-              >
-                <span>{behaviorLabels[item.behavior_key]}</span>
-                <time>{time(at)}</time>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-      {ordered.slice(0, limit).map((item) => (
-        <Finding key={item.id} item={item} primary={item === primary} />
-      ))}
-      {(limit < ordered.length || q.hasNextPage) && (
-        <Action
-          onClick={() => {
-            if (limit >= ordered.length) void q.fetchNextPage();
-            setLimit((n) => n + 3);
+    <>
+      <CallSales call={call.id} query={sales} section="summary" />
+      <ScopedRecordedOutcomes
+        organizationId={c.organizationId}
+        repId={c.manager ? call.rep_id : c.representativeId}
+        callId={call.id}
+      />
+      <CallCorrection call={call.id} run={run}>
+        <QueryState
+          pending={q.isPending}
+          error={q.error || profile.error}
+          retry={() => {
+            void q.refetch();
+            void profile.refetch();
           }}
         >
-          More findings
-        </Action>
-      )}
-      {!active && !preparing && profile.data?.[0]?.runId && (
-        <NextCallPractice key={profile.data[0].runId} call={call.id} run={profile.data[0].runId} />
-      )}
-      <CanonicalReviews callId={call.id} />
-    </QueryState>
+          {!ordered.length && !active && !preparing && !profile.isPending && (
+            <Notice>
+              No graded finding is available for this call.{" "}
+              {c.manager && !profile.isFetching && call.transcript && (
+                <Action onClick={() => void retry()}>Check behaviors again</Action>
+              )}
+              {message}
+            </Notice>
+          )}
+          {markers.length > 1 && end > 0 && (
+            <section className="b2-exchange-strip" aria-label="Key moments">
+              <span className="b2-meta">
+                {call.duration && call.duration >= end ? "Key moments" : "Timed findings"}
+              </span>
+              <div className="b2-exchange-line">
+                {markers.map(({ item, at, turn }) => (
+                  <button
+                    key={item.id}
+                    data-behavior={item.behavior_key}
+                    style={{ left: (100 * at) / end + "%" }}
+                    onClick={() => go("call", "canonical:" + item.run_id + ":" + turn, call.id)}
+                  >
+                    <span>{behaviorLabels[item.behavior_key]}</span>
+                    <time>{time(at)}</time>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {ordered.slice(0, limit).map((item) => (
+            <Finding key={item.id} item={item} primary={item === primary} />
+          ))}
+          {(limit < ordered.length || q.hasNextPage) && (
+            <Action
+              onClick={() => {
+                if (limit >= ordered.length) void q.fetchNextPage();
+                setLimit((n) => n + 3);
+              }}
+            >
+              More findings
+            </Action>
+          )}
+          {run && <NextCallPractice key={run} call={call.id} run={run} />}
+          <CanonicalReviews callId={call.id} />
+        </QueryState>
+        <CallSales call={call.id} query={sales} section="details" />
+      </CallCorrection>
+    </>
   );
 }
 function Script({

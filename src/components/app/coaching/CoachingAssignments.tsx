@@ -570,8 +570,10 @@ export function CoachingAssignments({
         ))
       ) : (
         <p className="figma-empty">
-          No {filter.replaceAll("_", " ")} coaching assignments. Assign a focus from a call or the
-          button above.
+          No {filter.replaceAll("_", " ")} coaching assignments.{" "}
+          {access.manager
+            ? "Assign a focus from a call or the button above."
+            : "Your manager’s assignments will appear here."}
         </p>
       )}
     </section>

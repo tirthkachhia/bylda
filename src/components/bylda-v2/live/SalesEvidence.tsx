@@ -495,26 +495,7 @@ export function SalesPanel({
     </section>
   );
 }
-export function SalesEvidence({
-  rep,
-  days,
-  call,
-  focus,
-  report,
-  behavior,
-  quality = false,
-}: {
-  rep?: string | null;
-  days?: number;
-  call?: string;
-  focus?: string;
-  report?: string;
-  behavior?: BehaviorKey;
-  quality?: boolean;
-}) {
-  const { service, go } = useWorkspace(),
-    c = service.context!;
-  const q = useSales(c, { rep, days, call, focus, report });
+function SalesStatus({ query: q }: { query: ReturnType<typeof useSales> }) {
   if (q.error)
     return (
       <p role="alert">
@@ -524,26 +505,66 @@ export function SalesEvidence({
         </button>
       </p>
     );
-  if (!q.data?.rows) return q.isPending ? <p role="status">Checking sales records…</p> : null;
+  return q.isPending ? <p role="status">Checking sales records…</p> : null;
+}
+
+export function CallSales({
+  call,
+  query: q,
+  section,
+}: {
+  call: string;
+  query: ReturnType<typeof useSales>;
+  section: "summary" | "details";
+}) {
+  const c = useWorkspace().service.context!;
+  if (q.error || !q.data?.rows) return section === "summary" ? <SalesStatus query={q} /> : null;
   const r = q.data.rows[0];
-  if (call)
-    return r && r.id === call ? (
+  if (!r || r.id !== call) return null;
+  const incomplete = !r.assigned || !r.timed;
+  if (section === "details") {
+    return q.data.admin && incomplete ? (
       <section className="sales-panel">
-        <DealLine row={r} />
-        {r.updated && (
-          <p className="sale-note">
-            CRM updated {date(r.updated)}
-            {r.synced ? " · Synced " + date(r.synced) : ""}
-            {r.closeDay ? " · Close date " + r.closeDay : ""} · One linked event, 14-day window
-          </p>
-        )}
-        {q.data.admin && (!r.assigned || !r.timed) ? (
-          <SourceForm key={r.id} r={r} org={c.organizationId} />
-        ) : (
-          q.data.admin && <LinkForm key={r.id + ":" + r.link} r={r} org={c.organizationId} />
-        )}
+        <SourceForm key={r.id} r={r} org={c.organizationId} />
       </section>
     ) : null;
+  }
+  return (
+    <section className="sales-panel">
+      <DealLine row={r} />
+      {r.updated && (
+        <p className="sale-note">
+          CRM updated {date(r.updated)}
+          {r.synced ? " · Synced " + date(r.synced) : ""}
+          {r.closeDay ? " · Close date " + r.closeDay : ""} · One linked event, 14-day window
+        </p>
+      )}
+      {q.data.admin && !incomplete && (
+        <LinkForm key={r.id + ":" + r.link} r={r} org={c.organizationId} />
+      )}
+    </section>
+  );
+}
+
+export function SalesEvidence({
+  rep,
+  days,
+  focus,
+  report,
+  behavior,
+  quality = false,
+}: {
+  rep?: string | null;
+  days?: number;
+  focus?: string;
+  report?: string;
+  behavior?: BehaviorKey;
+  quality?: boolean;
+}) {
+  const { service, go } = useWorkspace(),
+    c = service.context!;
+  const q = useSales(c, { rep, days, focus, report });
+  if (q.error || !q.data?.rows) return <SalesStatus query={q} />;
   return (
     <SalesPanel
       data={q.data}

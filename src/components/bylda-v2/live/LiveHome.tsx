@@ -53,9 +53,12 @@ function BehaviorProfile({
   rows: CanonicalExplorerRow[];
   onOpen: (behavior: string) => void;
 }) {
-  const [choice, setChoice] = useState("clarification");
+  const [choice, setChoice] = useState<string>();
   const [measure, setMeasure] = useState<(typeof measures)[number]>("Rate");
-  const active = rows.find((row) => row.behavior === choice) ?? rows[0];
+  const active =
+    rows.find((row) => row.behavior === choice) ??
+    rows.find((row) => row.current.eligible > 0) ??
+    rows[0];
   return (
     <>
       <section className="studio-profile" aria-label="Behavioral profile">
@@ -97,7 +100,11 @@ function BehaviorProfile({
                     ? `${Math.round((100 * active.current.observed) / active.current.eligible)}%`
                     : "—"}
                 </strong>
-                <small>{counts(active.current)} eligible</small>
+                <small>
+                  {active.current.eligible
+                    ? counts(active.current) + " eligible"
+                    : "No opportunities"}
+                </small>
               </span>
             </button>
           </>

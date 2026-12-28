@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invokeEdge } from "@/lib/invokeEdge";
 import { time } from "@/lib/bylda-v2/format";
 import type { ConversationReview } from "../../../../supabase/functions/_shared/coaching/conversation-review";
@@ -27,45 +27,62 @@ function request(
   );
 }
 
-export function CallCorrection({ call, run }: CallRef) {
+export function CallCorrection({
+  call,
+  run,
+  children,
+}: {
+  call: string;
+  run: string | null;
+  children?: ReactNode;
+}) {
   const c = useWorkspace().service.context!;
-  const queryKey = ["sales-context", c.organizationId, c.userId, "call-correction", call, run];
+  const queryKey = [
+    "sales-context",
+    c.organizationId,
+    c.userId,
+    "call-correction",
+    call,
+    run ?? "",
+  ];
   const q = useQuery({
     queryKey,
-    queryFn: ({ signal }) => request({ call, run }, signal),
+    queryFn: run ? ({ signal }) => request({ call, run }, signal) : skipToken,
     gcTime: 0,
     retry: false,
     refetchInterval: (q) =>
       q.state.data?.stages?.some((stage) => stage.state === "generating") ? 4000 : false,
   });
-  if (q.isError)
-    return (
-      <p className="b2-meta">
-        Call coaching unavailable. <button onClick={() => void q.refetch()}>Retry</button>
-      </p>
-    );
   const data = q.data;
-  if (data?.state === "setup" && data.canGenerate === true)
-    return (
-      <StagePreview key={JSON.stringify(queryKey)} call={call} run={run} queryKey={queryKey} />
-    );
-  if (data?.state !== "available" || !data.stages?.length) return null;
-  const manager = data.canGenerate === true;
+  const manager = data?.canGenerate === true;
+  const stages = data?.state === "available" ? data.stages : undefined;
   const visible = manager
-    ? data.stages
-    : data.stages.filter((stage) => stage.state === "available" && stage.correction);
-  if (!visible.length) return null;
+    ? stages
+    : stages?.filter((stage) => stage.state === "available" && stage.correction);
   return (
-    <StageReview
-      key={JSON.stringify([queryKey, data.version, manager])}
-      call={call}
-      run={run}
-      queryKey={queryKey}
-      stages={visible}
-      version={data.version}
-      manager={manager}
-      refreshing={q.isFetching}
-    />
+    <>
+      {run && q.isError && (
+        <p className="b2-meta">
+          Call coaching unavailable. <button onClick={() => void q.refetch()}>Retry</button>
+        </p>
+      )}
+      {run && !q.isError && visible && visible.length > 0 && (
+        <StageReview
+          key={JSON.stringify([queryKey, data?.version, manager])}
+          call={call}
+          run={run}
+          queryKey={queryKey}
+          stages={visible}
+          version={data?.version}
+          manager={manager}
+          refreshing={q.isFetching}
+        />
+      )}
+      {children}
+      {run && !q.isError && data?.state === "setup" && manager && (
+        <StagePreview key={JSON.stringify(queryKey)} call={call} run={run} queryKey={queryKey} />
+      )}
+    </>
   );
 }
 

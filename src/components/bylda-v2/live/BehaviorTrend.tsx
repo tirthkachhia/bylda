@@ -30,7 +30,8 @@ export function BehaviorTrend({
 }) {
   // Each response already contains two adjacent, independent source windows.
   const pairs = Math.min(4, Math.floor(days / 14));
-  const end = new Date(until).setUTCHours(0, 0, 0, 0);
+  // Match the table’s exclusive cutoff. Rounding down to midnight lost today’s calls.
+  const end = new Date(until).getTime();
   const queries = useQueries({
     queries: Array.from({ length: pairs }, (_, i) =>
       canonicalExplorerQuery(org, {
@@ -83,13 +84,13 @@ export function BehaviorTrend({
                 </div>
                 <ol aria-label={`Weekly measurements for ${behaviorLabels[behavior]}`}>
                   {points.map(({ start, sample, value }) => {
-                    const range = date.formatRange(start, start + week - 1);
+                    const weekEnding = date.format(start + week - 1);
                     return (
                       <li key={start}>
                         <div className="b2-weekly-dot-track" aria-hidden="true">
                           {value !== null && <i style={{ bottom: `${value * 100}%` }} />}
                         </div>
-                        <small>{range}</small>
+                        <small>{weekEnding}</small>
                         <strong>{value !== null && sample ? counts(sample) : "No data"}</strong>
                         {value !== null && (
                           <span className="sr-only">{Math.round(value * 100)}%</span>
@@ -101,8 +102,8 @@ export function BehaviorTrend({
               </div>
             </div>
             <figcaption className="b2-meta">
-              Each dot shows the share of eligible opportunities completed that week. Sample sizes
-              can vary.
+              Each dot shows the rate for seven days ending on the date shown (UTC). The latest week
+              includes today’s calls.
             </figcaption>
           </figure>
         ) : (
