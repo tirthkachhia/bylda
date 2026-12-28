@@ -1030,6 +1030,33 @@ describe("PR #11 layout with the live backend", () => {
     expect(row?.textContent).toContain("4 of 10 chances");
     expect(row?.textContent).toContain("Sam Live");
   });
+  it("keeps attribution visible when a long call outcome is collapsed", () => {
+    const original = { ...call };
+    try {
+      const label =
+        "A follow-up was booked for the buyer’s entire procurement team on Tuesday afternoon.";
+      call.disposition = null;
+      call.insight = {
+        ...call.insight!,
+        vertical_insights: {
+          behavior_analysis: {
+            final_state: { label, verification: "rep_reported", evidence: [{}] },
+          },
+        },
+      };
+      render("calls");
+      const detail = host.querySelector<HTMLDetailsElement>(
+        ".b2-call-preview details.b2-call-outcome",
+      )!;
+      expect(detail.open).toBe(false);
+      expect(detail.querySelector("summary")?.textContent).toContain("Outcome · rep-reported");
+      act(() => detail.querySelector("summary")!.click());
+      expect(detail.open).toBe(true);
+      expect(detail.querySelector("p")?.textContent).toBe(label);
+    } finally {
+      Object.assign(call, original);
+    }
+  });
   it("shows rep-reported outcomes and never promotes the recording filename", () => {
     const original = { ...call };
     try {
