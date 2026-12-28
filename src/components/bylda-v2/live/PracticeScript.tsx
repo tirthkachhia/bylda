@@ -31,6 +31,24 @@ export function HandoffEvidence({
   );
 }
 
+export function CallOutcome({
+  finding,
+  call,
+  run,
+}: {
+  finding: NonNullable<Practice["finding"]>;
+  call: string;
+  run: string;
+}) {
+  return (
+    <section className="b2-practice-outcome" aria-label="Call outcome">
+      <h4>How the call ended</h4>
+      <p>{finding.next}</p>
+      <HandoffEvidence finding={finding} call={call} run={run} />
+    </section>
+  );
+}
+
 export function PracticeScript({
   practice,
   call,
@@ -65,6 +83,7 @@ export function PracticeScript({
           <strong>{practice.finding.coaching}</strong>
         </p>
       )}
+      {practice.finding && <CallOutcome finding={practice.finding} call={call} run={run} />}
       {method && (
         <details className="b2-handoff-evidence">
           <summary>Practice focus · {method.title}</summary>
@@ -142,15 +161,7 @@ export function PracticeScript({
       )}
       <details>
         <summary>Why this script?</summary>
-        {practice.finding && (
-          <>
-            <p>{practice.finding.need}</p>
-            <p>
-              <strong>Next step</strong> {practice.finding.next}
-            </p>
-            <HandoffEvidence finding={practice.finding} call={call} run={run} />
-          </>
-        )}
+        {practice.finding && <p>{practice.finding.need}</p>}
         <p>
           {buyer ? (
             <>Practice responding to {practice.topic}.</>

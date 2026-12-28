@@ -1,3 +1,4 @@
+import { requestMissingSections, recoverSections } from "./complete-review.ts";
 import { longCallBudget } from "./decision-window.ts";
 import {
   acceptedCommitments,
@@ -175,7 +176,14 @@ export async function advanceDetails(
         { ...compactNativeReview(base), model: reviewModel },
         proposals,
       );
-      const result = await ask(o.joint ? includeCandidates(review) : review);
+      const result = await ask(
+        o.joint ? requestMissingSections(includeCandidates(review), shared.insights) : review,
+      );
+      if (o.joint)
+        shared = {
+          ...shared,
+          insights: recoverSections(shared.insights, result.toolResult, source),
+        };
       if (o.joint)
         candidates =
           typeof result.toolResult?.candidates === "string"
