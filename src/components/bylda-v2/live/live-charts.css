@@ -226,10 +226,33 @@
 }
 
 .b2-report-measures .ph-rate > span {
+  order: -1;
   max-width: 80px;
 }
 
-@media print {
+.b2-report-measures .ph-rate strong {
+  text-align: right;
+}
+
+.b2-report-measures thead th {
+  white-space: nowrap;
+}
+
+.b2-report-measures td {
+  overflow-wrap: normal;
+}
+
+@media screen and (max-width: 540px) {
+  .b2-report-measures .ph-rate strong {
+    min-width: 0;
+  }
+  .b2-report-measures thead th {
+    font-family: inherit;
+    font-size: 11px;
+  }
+}
+
+@media print, screen and (max-width: 540px) {
   .b2-report-measures .ph-rate > span {
     display: none;
   }

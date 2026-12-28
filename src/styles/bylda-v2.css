@@ -4245,6 +4245,10 @@
     grid-area: coverage;
     overflow-wrap: anywhere;
   }
+  .b2-report-reader .b2-inspector > h2 + p {
+    font-size: 13px;
+    text-wrap: balance;
+  }
   .b2-report-reader .b2-format-recipient,
   .b2-report-reader > .b2-meta,
   .b2-live .b2-surface > .b2-team-reader {
