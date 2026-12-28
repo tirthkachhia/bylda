@@ -1,13 +1,6 @@
 import type { ReactNode } from "react";
-function periodDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
+import { periodDate } from "@/lib/bylda-v2/format";
+
 /** The publication archive row from PR #11, shared by demo and live archives. */
 export function ReportArchiveRow({
   title,

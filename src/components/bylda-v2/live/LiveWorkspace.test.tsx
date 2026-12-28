@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   go: vi.fn(),
   refetch: vi.fn(),
   reportCalls: 1,
+  withTeam: false,
+  savedTeamReport: false,
   prefetch: vi.fn(),
   loadingSales: false,
   emptyHome: false,
@@ -138,6 +140,7 @@ vi.mock("@tanstack/react-query", async () => {
         isError: false,
         refetch: state.refetch,
       };
+    if (key === "coaching-teams" && state.withTeam) data = [{ id: "t", name: "Field team" }];
     if (key === "v2-report")
       data = {
         ...report,
@@ -284,6 +287,24 @@ vi.mock("@tanstack/react-query", async () => {
       const key = opts.queryKey[0];
       const scope = opts.queryKey[2] as { repId?: string; behavior?: string } | undefined;
       state.scopes.push(opts.queryKey);
+      if (key === "v2-team-publications" && state.savedTeamReport)
+        return {
+          data: {
+            pages: [
+              [
+                {
+                  id: "team-1",
+                  title: "Field team · saved team publication",
+                  periodStart: "2026-12-01",
+                  periodEnd: "2026-12-08",
+                  version: 2,
+                },
+              ],
+            ],
+          },
+          isPending: false,
+          error: null,
+        };
       const pages =
         key === "v2-calls"
           ? [
@@ -390,6 +411,10 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   call.coaching_stage = "analyzed";
   state.scopes = [];
+  state.withTeam = false;
+  state.savedTeamReport = false;
+  state.loadingSales = false;
+  state.reportCalls = 1;
   state.emptyHome = false;
   state.hasSchedule = false;
   state.jobActive = false;
@@ -986,6 +1011,47 @@ describe("PR #11 layout with the live backend", () => {
     render("calls");
     expect(host.textContent).toContain("Analysis is in progress");
     expect(host.textContent).not.toContain("A saved call finding");
+  });
+  it("shows the team controls only on demand and clears approval when cancelled", () => {
+    state.withTeam = true;
+    render("reports");
+    const section = host.querySelector(".b2-team-archive")!;
+    const button = section.querySelector<HTMLButtonElement>("header button")!;
+    const editor = document.getElementById(button.getAttribute("aria-controls")!)!;
+    expect(section.querySelector(".b2-team-total")?.textContent).toBe("(0)");
+    expect(editor.hidden).toBe(true);
+    expect(section.textContent).not.toContain("No team reports saved");
+    act(() => button.click());
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(editor.hidden).toBe(false);
+    expect(editor.querySelectorAll('input[type="date"]')).toHaveLength(2);
+    const review = editor.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    act(() => review.click());
+    expect(review.checked).toBe(true);
+    expect(editor.querySelector("button")?.disabled).toBe(true);
+    act(() => button.click());
+    expect(editor.hidden).toBe(true);
+    expect(review.checked).toBe(false);
+  });
+  it("lists the saved team once and keeps the team reader accessible", () => {
+    state.savedTeamReport = true;
+    render("reports");
+    const section = host.querySelector(".b2-team-archive")!;
+    expect(section.querySelector(".b2-team-total")?.textContent).toBe("(1)");
+    const item = section.querySelector("article")!;
+    expect(item.textContent?.match(/Field team/g)).toHaveLength(1);
+    expect(item.textContent).toContain("v2");
+    act(() => item.querySelector("button")!.click());
+    expect(state.go).toHaveBeenCalledWith("report", "team", "team-1");
+  });
+  it("routes managers without teams to setup and hides the section from reps", () => {
+    render("reports");
+    const open = host.querySelector<HTMLButtonElement>(".b2-team-archive header button")!;
+    expect(open.textContent).toContain("Team settings");
+    act(() => open.click());
+    expect(state.go).toHaveBeenCalledWith("admin", "team", undefined);
+    render("reports", false);
+    expect(host.querySelector(".b2-team-archive")).toBeNull();
   });
   it("uses the shared PR #11 archive row for authoritative saved publications", () => {
     render("reports");

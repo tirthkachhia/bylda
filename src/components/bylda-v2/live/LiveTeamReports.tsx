@@ -1,14 +1,15 @@
 import { SalesEvidence } from "./SalesEvidence";
-import { useRef, useState } from "react";
+import { Plus, Minus } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { teamsQuery } from "@/lib/coaching/workspace";
 import { coachingWrite, type SourceMeasurement } from "@/lib/bylda-v2/development-service";
 import type { RepReportRow } from "@/lib/coaching/types";
 import { useWorkspace } from "../context";
-import { Action, Empty, Field, Go, Notice, Section } from "../primitives";
+import { Action, Empty, Field, Go, Notice } from "../primitives";
 import { QueryState } from "./QueryState";
-import { ReportArchiveRow } from "../ReportArchiveRow";
+import { periodDate } from "@/lib/bylda-v2/format";
 import { guideFor } from "../../../../supabase/functions/_shared/coaching/report-guidance";
 import { StoredPublication } from "./StoredPublication";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +51,9 @@ export function LiveTeamReports() {
     },
     getNextPageParam: (p, pages) => (p.length === 50 ? pages.length * 50 : undefined),
   });
+  const editorId = useId();
+  const [open, setOpen] = useState(false);
+  const reports = q.data?.pages.flat() ?? [];
   const [team, setTeam] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
@@ -85,89 +89,125 @@ export function LiveTeamReports() {
     }
   }
   return (
-    <Section title="Team reports">
-      <Notice>
-        Combine saved reports for the same dates. Check for missing reps before sharing.
-      </Notice>
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {!q.data?.pages.flat().length ? (
-          <p className="b2-meta">No team reports saved.</p>
+    <section className="b2-team-archive" aria-label="Team reports">
+      <header>
+        <h2>Team reports</h2>
+        {q.data && !q.error && (
+          <span className="b2-team-total">
+            ({reports.length}
+            {q.hasNextPage ? "+" : ""})
+          </span>
+        )}
+        {teams.error ? (
+          <button className="b2-link" onClick={() => void teams.refetch()}>
+            Retry teams
+          </button>
+        ) : !teams.isPending && !teams.data?.length ? (
+          <Go area="admin" view="team">
+            Team settings
+          </Go>
         ) : (
-          q.data.pages.flat().map((r) => (
-            <ReportArchiveRow
-              key={r.id}
-              title={r.title}
-              start={r.periodStart}
-              end={r.periodEnd}
-              audience={`Team report`}
-              calls={null}
-              headline={r.title}
-            >
-              <Go area="report" view="team" id={r.id}>
-                Read report
-              </Go>
-            </ReportArchiveRow>
-          ))
-        )}
-        {q.hasNextPage && (
-          <Action onClick={() => void q.fetchNextPage()}>Load more team publications</Action>
-        )}
-      </QueryState>
-      <details>
-        <summary>Combine rep reports</summary>
-        <Field label="Authorized team">
-          <select
-            value={team}
-            onChange={(e) => {
-              setTeam(e.target.value);
+          <button
+            type="button"
+            className="b2-link"
+            aria-expanded={open}
+            aria-controls={editorId}
+            disabled={teams.isPending || busy}
+            onClick={() => {
+              setOpen(!open);
+              setError("");
               setReviewed(false);
             }}
           >
-            <option value="">Choose a team</option>
-            {teams.data?.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Saved rep-report period start">
-          <input
-            type="date"
-            value={start}
-            onChange={(e) => {
-              setStart(e.target.value);
-              setReviewed(false);
-            }}
-          />
-        </Field>
-        <Field label="Saved rep-report period end">
-          <input
-            type="date"
-            value={end}
-            onChange={(e) => {
-              setEnd(e.target.value);
-              setReviewed(false);
-            }}
-          />
-        </Field>
-        <label className="b2-checkbox">
-          <input
-            type="checkbox"
-            checked={reviewed}
-            onChange={(e) => setReviewed(e.target.checked)}
-          />
-          I reviewed the team, source period and missing-coverage limitations.
-        </label>
-        <Action
-          disabled={busy || !reviewed || !team || !start || !end || end <= start}
-          onClick={() => void publish()}
-        >
-          {busy ? "Compiling…" : "Save team report"}
-        </Action>
+            {open ? <Minus size={16} aria-hidden /> : <Plus size={16} aria-hidden />}
+            {open ? "Cancel" : "Combine reports"}
+          </button>
+        )}
+      </header>
+      <div
+        className="b2-team-editor"
+        id={editorId}
+        hidden={!open || !teams.data?.length || !!teams.error}
+      >
+        <p>Match the dates on the saved rep reports.</p>
+        <div className="b2-team-fields">
+          <Field label="Team">
+            <select
+              value={team}
+              onChange={(e) => {
+                setTeam(e.target.value);
+                setReviewed(false);
+              }}
+            >
+              <option value="">Choose a team</option>
+              {teams.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Start date">
+            <input
+              type="date"
+              value={start}
+              onChange={(e) => {
+                setStart(e.target.value);
+                setReviewed(false);
+              }}
+            />
+          </Field>
+          <Field label="End date">
+            <input
+              type="date"
+              value={end}
+              onChange={(e) => {
+                setEnd(e.target.value);
+                setReviewed(false);
+              }}
+            />
+          </Field>
+        </div>
+        <div className="b2-team-save">
+          <label className="b2-checkbox">
+            <input
+              type="checkbox"
+              checked={reviewed}
+              onChange={(e) => setReviewed(e.target.checked)}
+            />
+            I checked the team, dates and any missing reps.
+          </label>
+          <Action
+            primary
+            disabled={busy || !reviewed || !team || !start || !end || end <= start}
+            onClick={() => void publish()}
+          >
+            {busy ? "Compiling…" : "Save team report"}
+          </Action>
+        </div>
         {error && <p role="alert">{error}</p>}
-      </details>
-    </Section>
+      </div>
+      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        {reports.map((r) => (
+          <article className="b2-team-item" key={r.id}>
+            <div>
+              <h3>{r.title.replace(/ · saved team publication$/, "")}</h3>
+              <p>
+                {periodDate(r.periodStart)} – {periodDate(r.periodEnd)} · v{r.version}
+              </p>
+            </div>
+            <Go area="report" view="team" id={r.id}>
+              Read report
+            </Go>
+          </article>
+        ))}
+        {q.hasNextPage && (
+          <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            Load more
+          </Action>
+        )}
+      </QueryState>
+    </section>
   );
 }
 export function LiveTeamReportReader() {

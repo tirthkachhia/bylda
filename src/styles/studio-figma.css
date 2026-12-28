@@ -256,10 +256,9 @@
   .b2-root.b2-figma .ed-room .ed-input form input {
     font-size: 15px;
   }
-  /* Ask moves focus here on open and on chat changes. Indicate editing
-     inside the field without putting a frame around the entire composer. */
-  .b2-root.b2-figma .ed-room .ed-input form input:focus-visible {
-    box-shadow: inset 0 -1px #aaa99e;
+  /* Keep the typing surface continuous, including when Ask autofocuses. */
+  .b2-figma .ed-room .ed-input form:has(input:focus-visible) {
+    background: #30312c;
   }
   .b2-figma .ed-room .ed-input form button:focus-visible {
     outline-color: var(--paper);
