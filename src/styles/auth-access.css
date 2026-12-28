@@ -1,0 +1,271 @@
+@import "./edition-brand.css";
+
+.access {
+  --edge: clamp(24px, 5.6vw, 105px);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    400 15px/1.5 Geist,
+    sans-serif;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow-wrap: anywhere;
+}
+.access-header,
+.access-footer,
+.access-action,
+.access-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.access-header {
+  padding: 0 var(--edge);
+  min-height: 76px;
+  border-bottom: 1px solid var(--line);
+}
+.access-brand .ed-sign {
+  width: 107px;
+  height: auto;
+  color: var(--ink);
+  display: block;
+}
+.access-action {
+  font-size: 14px;
+  color: var(--dim);
+  gap: 14px;
+}
+.access-action a,
+.access-form a:not(.figma-button),
+.access-form .figma-auth-text-action {
+  color: var(--accent);
+  font-weight: 500;
+}
+.access-action a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+}
+.access a:not(.access-brand, .figma-button):hover,
+.access-form .figma-auth-text-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.access-layout {
+  display: grid;
+  grid-template-columns: minmax(345px, 410px) minmax(0, 610px);
+  align-items: center;
+  justify-content: space-between;
+  width: min(82%, 1190px);
+  gap: 7vw;
+  margin: auto;
+  padding: 48px 0;
+}
+.access-art {
+  text-align: center;
+  align-self: center;
+}
+.access-art p,
+.access-form h1 {
+  font:
+    600 clamp(32px, 3.2vw, 48px)/1.07 Sora,
+    Geist,
+    sans-serif;
+  letter-spacing: -0.058em;
+  text-wrap: balance;
+}
+.access-art p {
+  margin: 0 0 16px;
+}
+.access-art span {
+  color: var(--accent);
+}
+.access-form {
+  min-width: 0;
+}
+.access-form h1 {
+  margin: 0 0 30px;
+  font-size: clamp(34px, 3vw, 42px);
+}
+.access-form .access-subtitle {
+  margin: -16px 0 26px;
+  color: var(--dim);
+}
+.access-form form {
+  display: grid;
+  gap: 20px;
+}
+.access-form .figma-field,
+.access-password {
+  display: grid;
+  margin: 0;
+  gap: 7px;
+}
+.access-form label,
+.access-form .figma-field > span {
+  font-size: 14px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.access-label a {
+  font-size: 13px;
+}
+.access-control {
+  position: relative;
+}
+.access-form input:not(.figma-verification-code input),
+.access-form .access-oauth,
+.access-form .figma-button,
+.access-form button:is([type="submit"], .bg-primary) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  background: white;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 6px;
+  box-shadow: none;
+  font:
+    500 15px/1.25 Geist,
+    sans-serif;
+  transition:
+    border-color 0.18s,
+    background-color 0.18s,
+    box-shadow 0.18s;
+}
+.access-form input:not(.figma-verification-code input) {
+  font-weight: 400;
+}
+.access-form input::placeholder {
+  color: var(--dim);
+}
+.access-form .access-control input {
+  padding-right: 52px;
+}
+.access-control button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  border-radius: 6px;
+}
+.access-control button:hover {
+  color: var(--ink);
+}
+.access button:not(:disabled) {
+  cursor: pointer;
+}
+.access button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.access-form .access-oauth:hover,
+.access-form input:not(.figma-verification-code input):hover {
+  border-color: var(--dim);
+}
+.access-form input:not(.figma-verification-code input):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.access :is(a, button):focus-visible,
+.access .figma-verification-code:focus-within .is-current {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.access-form button:is([type="submit"], .bg-primary),
+.access-form .figma-button.page30-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: white;
+  margin-top: 4px;
+}
+.access-form button:is([type="submit"], .bg-primary):hover,
+.access-form .figma-button.page30-primary:hover {
+  background: var(--accent-deep);
+}
+.access-divider {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--dim);
+  font-size: 13px;
+  margin: 24px 0;
+}
+.access-divider::before,
+.access-divider::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.access-footer {
+  justify-content: flex-start;
+  gap: 24px;
+  font-size: 13px;
+  color: var(--dim);
+  padding: 20px var(--edge);
+  border-top: 1px solid var(--line);
+}
+.access-terms {
+  color: var(--dim);
+  font-size: 13px;
+  margin-top: 16px;
+}
+@media (max-width: 1100px) {
+  .access-layout {
+    width: 89%;
+    grid-template-columns: 41% 1fr;
+    gap: 5vw;
+  }
+}
+@media (max-width: 840px) {
+  .access-layout {
+    width: min(410px, 100% - 2 * var(--edge));
+    grid-template-columns: 1fr;
+    padding: 40px 0;
+  }
+  .access-art {
+    display: none;
+  }
+  .access-header {
+    min-height: 68px;
+  }
+  .access-brand .ed-sign {
+    width: 95px;
+  }
+  .access-form input:not(.figma-verification-code input) {
+    font-size: 16px;
+  }
+  .access-footer {
+    justify-content: center;
+  }
+}
+@media (max-width: 560px) {
+  .access-action span {
+    display: none;
+  }
+  .access-action a {
+    font-size: 13px;
+  }
+  .access-form h1 {
+    margin-bottom: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .access .ed-slice {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

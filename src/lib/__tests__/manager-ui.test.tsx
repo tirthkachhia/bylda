@@ -200,3 +200,17 @@ it("checks the authenticated account's manager membership before redirecting", a
   expect(state.configure).toHaveBeenCalledWith("agent");
   expect(state.toast).toHaveBeenCalledWith("This account has no manager access");
 });
+
+it("can reveal and mask the password without submitting the login", () => {
+  act(() => root.render(<SignIn />));
+  const input = host.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')!;
+  fill(input, "test-only");
+  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!;
+  act(() => toggle.click());
+  expect(input.type).toBe("text");
+  expect(toggle.getAttribute("aria-label")).toBe("Hide password");
+  act(() => toggle.click());
+  expect(input.type).toBe("password");
+  expect(input.value).toBe("test-only");
+  expect(state.signIn).not.toHaveBeenCalled();
+});

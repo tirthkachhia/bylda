@@ -1,37 +1,8 @@
-/* Sora is distributed under the SIL Open Font License. See /fonts/sora-OFL.txt. */
-@font-face {
-  font-family: Sora;
-  src: url("../assets/fonts/sora-latin-ext-variable.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 800;
-  font-display: swap;
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
-    U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: Sora;
-  src: url("../assets/fonts/sora-latin-variable.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 800;
-  font-display: swap;
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
+@import "./edition-brand.css";
 
 @media screen {
   .b2-root.b2-live,
   .b2-modal {
-    --paper: #f5f5f4;
-    --ink: #20211c;
-    --accent: #8d2436;
-    --accent-deep: #691a2b;
-    --accent-on-dark: #ee98a7;
-    --dim: #676860;
-    --line: #d6d3d1;
-    --mist: #e7e5e4;
     --b2-shell: var(--paper);
     --b2-line: var(--line);
     --b2-border: var(--line);
@@ -329,27 +300,6 @@
   .ed-feature figure {
     margin: 0;
     min-width: 0;
-  }
-  .ed-imprint {
-    width: 100%;
-    overflow: visible;
-    display: block;
-  }
-  .ed-slice {
-    transform: translateY(var(--a));
-    transition: transform 0.32s cubic-bezier(0.2, 0.82, 0.22, 1.4);
-    animation: press 0.65s cubic-bezier(0.15, 0.82, 0.25, 1.08) backwards;
-    animation-delay: calc(0.44s * var(--i) / var(--n));
-  }
-  @keyframes press {
-    from {
-      transform: translateX(-24px) scale(0.2, 0.05);
-      opacity: 0;
-    }
-    to {
-      transform: translateY(var(--a));
-      opacity: 1;
-    }
   }
   @keyframes ed-rise {
     from {

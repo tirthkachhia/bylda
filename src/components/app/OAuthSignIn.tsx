@@ -13,7 +13,7 @@ export function OAuthSignIn({
   return (
     <>
       <button
-        className="figma-button"
+        className="access-oauth"
         type="button"
         disabled={busy}
         onClick={() => {
@@ -45,6 +45,7 @@ export function OAuthSignIn({
             });
         }}
       >
+        {provider === "google" && <img src="/google-icon.svg" alt="" width={18} height={18} />}
         {busy ? "Connecting…" : `Continue with ${provider === "azure" ? "Microsoft" : "Google"}`}
       </button>
       {error && (
