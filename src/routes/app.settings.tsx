@@ -2,6 +2,7 @@ import { type SearchSchemaInput, createFileRoute, Link, redirect } from "@tansta
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useCoachingWorkspaceAccess } from "@/lib/coaching/workspace-access";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -91,6 +92,28 @@ const groups = [
 ] as const;
 function Settings() {
   const { tab: raw } = Route.useSearch();
+  const access = useCoachingWorkspaceAccess();
+  if (access.pending) return <p role="status">Checking settings access…</p>;
+  if (access.error)
+    return (
+      <p role="alert">
+        Settings could not load. <button onClick={() => void access.retry()}>Retry</button>
+      </p>
+    );
+  if (!access.manager) {
+    const active = raw === "notifications" ? "notifications" : "profile";
+    return (
+      <div className="space-y-4" data-design-screen="settings">
+        <WorkspaceToolsNav active={active} />
+        <div className="figma-panel">
+          {raw !== "general" && raw !== active && (
+            <p role="status">Only managers can open workspace settings.</p>
+          )}
+          {active === "profile" ? <Profile /> : <FeatureSettings tab="notifications" />}
+        </div>
+      </div>
+    );
+  }
   const tab = ({ organization: "general", team: "users" } as Record<string, string>)[raw] ?? raw;
   const label =
     groups.map((g) => g[1].find(([key]) => key === tab)?.[1]).find(Boolean) ?? "Settings";

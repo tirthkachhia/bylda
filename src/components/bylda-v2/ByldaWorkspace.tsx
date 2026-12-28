@@ -556,7 +556,7 @@ export function ByldaWorkspace({
                   <Go area="admin">Organization settings</Go>
                 ))}
               <Go area="development">Coaching</Go>
-              <a href="/app/settings" className="b2-link">
+              <a href="/app/settings?tab=profile" className="b2-link">
                 Account and security ›
               </a>
               {service.mode === "demo" && (
