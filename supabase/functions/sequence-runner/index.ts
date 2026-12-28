@@ -8,6 +8,7 @@
 // org; an authenticated user processes only their own org. Personalization is
 // deterministic {{first_name}}-style variable substitution from the contact;
 // AI drafting can layer on top later.
+import { consumeCronTicket } from "../_shared/cron-ticket.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -184,7 +185,10 @@ Deno.serve(async (req: Request) => {
     body = {};
   }
 
-  const internal = body.internal === true && token === serviceKey;
+  const internal =
+    body.internal === true &&
+    (token === serviceKey ||
+      (!authHeader && !body.org_id && (await consumeCronTicket(req, admin, "sequence-runner"))));
   let orgId: string | null = body.org_id ?? null;
 
   if (!internal) {

@@ -2,6 +2,7 @@
 // engagement recency, updates customer_accounts.health_score/stage, and raises
 // at-risk signals (renewal proximity + low health) under Mo Latif (retention).
 // On-demand from Customer Success, or nightly via cron (internal, all orgs).
+import { consumeCronTicket } from "../_shared/cron-ticket.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -178,7 +179,10 @@ Deno.serve(async (req: Request) => {
     body = {};
   }
 
-  const internal = body.internal === true && token === serviceKey;
+  const internal =
+    body.internal === true &&
+    (token === serviceKey ||
+      (!authHeader && !body.org_id && (await consumeCronTicket(req, admin, "cs-health"))));
 
   if (internal && !body.org_id) {
     const { data: orgs } = await admin.from("organizations").select("id").limit(5000);

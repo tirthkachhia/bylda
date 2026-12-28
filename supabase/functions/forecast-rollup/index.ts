@@ -3,6 +3,7 @@
 // forecast verdict under Dhruv Patel (the numbers/forecast mentor). On-demand
 // from RevOps, or nightly via cron (internal). Idempotent per day: it replaces
 // the day's snapshot + verdict for the org so re-runs never double-count.
+import { consumeCronTicket } from "../_shared/cron-ticket.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -141,7 +142,10 @@ Deno.serve(async (req: Request) => {
     body = {};
   }
 
-  const internal = body.internal === true && token === serviceKey;
+  const internal =
+    body.internal === true &&
+    (token === serviceKey ||
+      (!authHeader && !body.org_id && (await consumeCronTicket(req, admin, "forecast-rollup"))));
 
   // Internal cron: roll up every org.
   if (internal && !body.org_id) {
