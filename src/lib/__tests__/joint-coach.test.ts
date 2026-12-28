@@ -656,67 +656,55 @@ it("keeps the accepted meeting time without selecting a masked format for the bu
   ).toBe(claim);
 });
 
-const risky = {
-  practiceMode: "decision",
-  when: "If they mention payroll fees",
-  follow: "Where do payroll fees cause trouble?",
-};
-const groundedEdit = {
-  edit: true,
-  buyerTurn: 0,
-  quote: "compare payroll costs",
-  advance: "scope",
-  when: "If they mention monthly fees",
-  follow: "What does the monthly fee cover today?",
-};
-
-it("reviews only the conditional lines and preserves the verified action, evidence and grades", async () => {
-  const original = await jointCoach(call, "Payroll", brief, mock({ ...risky, edit: false }));
-  const edit = mock({ ...risky, ...groundedEdit, when: risky.when, follow: risky.follow });
-  edit.mockImplementationOnce(mock(risky)).mockImplementationOnce(mock(groundedEdit));
-  const r = await jointCoach(call, "Payroll", brief, edit);
-  expect(edit).toHaveBeenCalledTimes(2);
-  expect(edit.mock.calls[1][0].tool?.name).toBe("refine_rehearsal");
-  expect(r.finding).toEqual(original.finding);
-  expect(r.observations).toEqual(original.observations);
-  expect(r.card).toEqual({
-    ...original.card,
-    when: groundedEdit.when,
-    follow: groundedEdit.follow,
-  });
-  expect(r.practice?.follow).toBe(groundedEdit.follow);
-});
 it.each([
-  { buyerTurn: 1 },
-  { quote: "another explanation" },
-  { follow: "Can we guarantee a discount?" },
-  { follow: response.question },
-  { when: "The buyer agreed." },
-  { edit: false },
-])("keeps the verified branch when review is invalid %o", async (change) => {
-  const edit = mock(risky)
-    .mockImplementationOnce(mock(risky))
-    .mockImplementationOnce(mock({ ...groundedEdit, ...change }));
-  const r = await jointCoach(call, "Payroll", brief, edit);
-  expect(r.card.follow).toEqual(risky.follow);
-  expect(edit).toHaveBeenCalledTimes(2);
-});
-it("does not repeat analysis when an optional edit times out", async () => {
-  const edit = mock(risky)
-    .mockImplementationOnce(mock(risky))
-    .mockRejectedValueOnce(Error("timeout"));
-  const r = await jointCoach(call, "Payroll", brief, edit);
-  expect(r.card.follow).toEqual(risky.follow);
-  expect(edit).toHaveBeenCalledTimes(2);
-});
-it("avoids reviews on an ordinary branch, a withheld exercise and a later opt-out", async () => {
-  for (const [src, extra] of [
-    [call, { practiceMode: "decision" }],
-    [call, { ...risky, practiceMode: "stop" }],
-    [[...call, turn(4, "customer", "Do not call me again.")], risky],
-  ] as const) {
-    const ask = mock(extra);
-    await jointCoach([...src], "Payroll", brief, ask);
+  ["workflow", "handles this step today"],
+  ["handoff", "between people or systems"],
+  ["evidence", "check the result"],
+  ["contingency", "respects the buyer’s limits"],
+])(
+  "accepts %s coaching in a single request without another script pass",
+  async (advance, label) => {
+    const ask = mock({
+      practiceMode: "decision",
+      advance,
+      when: "If they need to compare service fees",
+      follow: "What does your current provider review to verify those fees?",
+    });
+    const result = await jointCoach(call, "Payroll", brief, ask);
     expect(ask).toHaveBeenCalledTimes(1);
-  }
+    expect(result.practice?.check).toContain(label);
+    expect(result.practice?.follow).toEqual(result.card.follow);
+    expect(result.models).toHaveLength(1);
+    expect(result.finding.actionEvidence).toEqual([1, 2]);
+    const schema = ask.mock.calls[0][0].tool?.parameters.properties as {
+      advance: { enum: string[] };
+    };
+    expect(schema.advance.enum).toContain(advance);
+  },
+);
+it.each(["permission", "decision", "delivery", "stop"])(
+  "preserves verified evidence and makes no post-edit request for %s",
+  async (practiceMode) => {
+    const ask = mock({
+      practiceMode,
+      advance: "constraint",
+      follow: "What would you need a specialist to check before a comparison?",
+    });
+    const result = await jointCoach(call, "Payroll", brief, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(result.finding.next).toBe(response.action);
+    expect(result.card.next).toBe(result.finding.next);
+    if (practiceMode === "stop") expect(result.practice).toBeNull();
+  },
+);
+it("preserves the opt-out barrier without a second pass", async () => {
+  const ask = mock({ practiceMode: "decision", advance: "workflow" });
+  const result = await jointCoach(
+    [...call, turn(4, "customer", "Please put me on your do not call list.")],
+    "Payroll",
+    brief,
+    ask,
+  );
+  expect(result.practice).toBeNull();
+  expect(ask).toHaveBeenCalledTimes(1);
 });

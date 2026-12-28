@@ -44,6 +44,20 @@ export function scopeAssent(text: string, anchors: number[], source: Evidence[])
         ),
     );
     if (!chosen && !proposal) {
+      // An arrangement and its format can appear in separate clauses.
+      // Preserve an accepted time without assigning an unchosen channel.
+      result = result
+        .replace(
+          /\b((?:seller|rep|representative) (?:will|would) (?:set up|arrange|schedule) )an? (?:online|virtual|remote|video) (meeting|appointment|discussion|demo|call); (the (?:buyer|customer|caller)) accepted that format for (?=(?:next |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)\b)/gi,
+          (_, start, kind, actor) =>
+            start +
+            (/^appointment$/i.test(kind) ? "an " : "a ") +
+            kind +
+            "; " +
+            actor +
+            " agreed to meet on ",
+        )
+        .replace(/agreed to meet on (tomorrow|today)\b/gi, "agreed to meet $1");
       result = result.replace(
         /\b((?:agreed to|accepted|confirmed|booked|scheduled) )an? (?:online|virtual|remote|video) (meeting|appointment|discussion|demo|call)\b/gi,
         (_, start, kind) => start + (/^appointment$/i.test(kind) ? "an " : "a ") + kind,

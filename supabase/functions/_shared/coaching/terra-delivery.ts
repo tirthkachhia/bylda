@@ -11,8 +11,6 @@ export async function deliverEvidence(
 ) {
   const standard = { ...options, singleAttempt: true };
   if (!queuedFlex) return send(standard);
-  // An optional refinement can use spare capacity, never a second attempt.
-  if (options.tool?.name === "refine_rehearsal") return send({ ...standard, serviceTier: "flex" });
   try {
     return await send({ ...standard, serviceTier: "flex", timeoutMs: 100000 });
   } catch (error) {

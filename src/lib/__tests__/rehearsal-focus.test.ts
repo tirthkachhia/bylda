@@ -34,3 +34,15 @@ it("keeps the most recent decision in a repeated topic", () => {
   const x = focus(Array(7).fill("Buyer: Do we qualify?").join("\n"), [0, 1, 2, 3]);
   expect(x?.turns.process).toEqual([2, 3, 6]);
 });
+it("uses buyer constraints and the cost question without treating a seller suggestion as buyer evidence", () => {
+  const x = focus(
+    "Rep: Are you shopping for a new platform?\nBuyer: Do I need to change how we do the year-end audit?\nBuyer: How much would a quote cover?",
+    [1, 2],
+  );
+  expect(x?.turns.continuity).toEqual([1]);
+  expect(x?.turns.comparisonScope).toEqual([2]);
+  expect(x?.guidance).not.toContain("shopping for a new platform");
+});
+it("keeps workflow labels out of the writer when their source is unavailable", () => {
+  expect(focus("Buyer: We're training on it currently.\nRep: What else?", [], [1])).toBeUndefined();
+});

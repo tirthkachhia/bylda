@@ -15,7 +15,7 @@ const routes = [
     key: "serviceRecovery",
     cue: /\b(?:charg(?:ed|ing) (?:me|us)|another charge|overcharg\w*|unexplained|billing (?:error|issue)|fee (?:had |has )?(?:increased|gone up)|nobody (?:called|responded)|missed payroll)\b/i,
     guide:
-      "A current customer seeking help needs resolution, not sales discovery. Acknowledge the specific failure, preserve their contact constraint, ask about one unresolved operational consequence and what needs to happen first. No account data, guessed cause or promises.",
+      "In service recovery name the actual error and route it to the right person. If they cannot talk, prioritize the requested callback and what to do if it fails. Otherwise establish what would verify resolution. Never assume damage or promise resolution.",
   },
   {
     key: "comparison",
@@ -27,7 +27,7 @@ const routes = [
     key: "process",
     cue: /\b(?:appl(?:y|ies|ication)|eligib\w*|qualif\w*|notif\w*|tax credits?|mandat\w*|required to)\b/i,
     guide:
-      "For a process question (how to apply, how to know, who notifies), help identify the unanswered step and who can verify it. For applicability, first use the facts they gave. Don't ask a buyer to interpret the rule, repeat plan details, or supply private figures.",
+      "Distinguish applicability from process. For eligibility build on known coverage and ask about one missing condition. For an application or notification question state what you must check yourself, then ask about any steps already taken or guidance received. No policy conclusions.",
   },
   {
     key: "workflow",
@@ -39,7 +39,19 @@ const routes = [
     key: "defer",
     cue: /\b(?:can't afford|not ready|cannot afford|give (?:me |us )?a call back|(?:next|this|in the) (?:spring|summer|winter|fall|quarter|year)|better time|hold off|call (?:back|me) later)\b/i,
     guide:
-      "Separate permission for a later conversation from a refusal. Keep any channel, timing and purpose already settled. If the customer wants a reminder, tailor its content and the fallback if timing changes. No discovery to restart a sale after a deferral.",
+      "Separate permission for a later conversation from a refusal. Keep any channel, timing and purpose already settled. For reminders, reference their own reason for waiting. Learn a specific trigger for the agreed contact and how to handle it if the trigger is missing. No discovery to restart a sale after a deferral.",
+  },
+  {
+    key: "comparisonScope",
+    cue: /\b(?:savings?|save (?:me |us )?money|how (?:much|do you charge)|ballpark|invoices?|costs?|fees?|quot(?:e|es)|pricing|price|cheaper|competitive)\b/i,
+    guide:
+      "Compare the same service scope and billing period. Preserve the buyer’s non-price requirement. Learn what must be included or how they can verify a comparison without asking for confidential amounts or repeating known fees.",
+  },
+  {
+    key: "continuity",
+    cue: /\b(?:keep (?:our |my |using )|current(?:ly)?|shopping|training|setting up|easy to|important to|have to be able|need to be able|same (?:way|service)|year.end|audit)\b/i,
+    guide:
+      "Find what has to keep working through a change. Use the actual task, tool or dependency they mention. Ask for one step or example, then test a specific requirement exposed by that example. Never assume a problem, a new system or a switch.",
   },
   {
     key: "identity",
@@ -90,7 +102,7 @@ export function rehearsalFocus(
     guidance: [
       "buyerCues are possible coaching moments, never established needs. Resolve against the actual replies and later turns. Rehearse the biggest unresolved request or missed opportunity, not automatically the booking. Stop rules override every hint.",
       ...matches.map((m) => m.guide),
-      "Write the practice buyer as their live problem or direct question, not a summary. Leave contract, signed paperwork, payments and historical promises in the evidence analysis; phrase their issue in ordinary words. Answer what is known from the cited reply. Make the hypothetical response concrete enough to change the next question. Ask for a DIFFERENT missing fact the rep can act on. If the answer could be copied from the transcript or if the same follow-up works after the opposite reply, revise it. No assumptions inside a question.",
+      "Keep the same task, constraint and buyer role through both questions. Treat historical terms as evidence only.",
     ].join("\n"),
   };
 }
