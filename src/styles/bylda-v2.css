@@ -3115,6 +3115,7 @@
   .b2-speech {
     display: grid;
     grid-template-columns: 62px 48px 1fr;
+    align-items: baseline;
     gap: 8px;
     padding: 9px;
     margin: 6px 0;
@@ -3125,7 +3126,6 @@
     background: #dcebee;
   }
   .b2-speech > .b2-link {
-    align-self: start;
     font-family: "Geist Mono", monospace;
   }
   .b2-library {
