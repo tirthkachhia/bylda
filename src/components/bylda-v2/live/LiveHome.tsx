@@ -12,8 +12,8 @@ import { SalesPanel } from "./SalesEvidence";
 import { Imprint } from "../Edition";
 import { Initials } from "../insights";
 import { callName } from "@/lib/bylda-v2/call-display";
-import { useState } from "react";
-import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Go, Section, Notice } from "../primitives";
 
@@ -39,6 +39,7 @@ import {
 import { loadCoachingCallsPage, formatCallTime } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { TeamLandscape } from "./TeamLandscape";
 import { InviteRep } from "./InviteRep";
 import "./behavior-profile-colors.css";
@@ -180,11 +181,22 @@ function BehaviorProfile({
 export function LiveHome() {
   const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!;
-  const [until] = useState(() => new Date().toISOString());
+  const [initialUntil] = useState(() => new Date().toISOString());
+  const windowEnd = useRef(initialUntil);
+  const qc = useQueryClient();
   const days = sourceFilter?.days ?? 60,
     repId = c.manager ? (sourceFilter?.repId ?? null) : c.representativeId;
-  const since = new Date(Date.parse(until) - days * 86400000).toISOString();
-  const q = useQuery(canonicalExplorerQuery(c.organizationId, { repId, days, until }));
+  const explorer = canonicalExplorerQuery(c.organizationId, { repId, days });
+  const q = useQuery({
+    ...explorer,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    queryKey: [...explorer.queryKey, "home", c.userId, c.manager ? "manager" : "rep"],
+    queryFn: (context) =>
+      canonicalExplorerQuery(c.organizationId, { repId, days, until: windowEnd.current }).queryFn!(
+        context,
+      ),
+  });
   const roster = useQuery({ ...repsQuery(c.organizationId), enabled: !c.manager && !!repId });
   const rows = ranked(q.data?.rows);
   const sales = useSales(c, { rep: repId, days });
@@ -206,14 +218,17 @@ export function LiveHome() {
     choose(choices[(choices.indexOf(focus) + choices.length + d) % choices.length].behavior);
   const behavior = focus?.behavior;
   const calls = useQuery({
-    queryKey: ["v2-home-calls", c.organizationId, repId, days, behavior, until],
+    queryKey: ["v2-home-calls", c.organizationId, repId, days, behavior, c.userId, c.manager],
     enabled: !!q.data,
-    queryFn: ({ signal }) =>
-      loadCoachingCallsPage(
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => {
+      const until = windowEnd.current;
+      return loadCoachingCallsPage(
         {
           organizationId: c.organizationId,
           repId,
-          since,
+          since: new Date(Date.parse(until) - days * 86400000).toISOString(),
           review: {
             until,
             behavior: c.manager ? behavior : undefined,
@@ -223,7 +238,31 @@ export function LiveHome() {
         },
         0,
         signal,
-      ),
+      );
+    },
+  });
+  function refreshHome() {
+    windowEnd.current = new Date().toISOString();
+    void q.refetch({ cancelRefetch: false });
+    void qc.refetchQueries({ queryKey: ["v2-objectives", c.organizationId], type: "active" });
+    void qc.refetchQueries({
+      queryKey: ["canonical-observations", c.organizationId],
+      type: "active",
+    });
+    if (q.data) void calls.refetch({ cancelRefetch: false });
+    // Refresh the already visible team matrix and contextual sales aggregates without remounting.
+    if (c.manager) {
+      void qc.refetchQueries({
+        queryKey: ["canonical-explorer", c.organizationId],
+        type: "active",
+        predicate: (query) => query.queryKey[3] !== "home",
+      });
+      void qc.refetchQueries({ queryKey: ["v2-landscape", c.organizationId], type: "active" });
+    }
+    void sales.refetch({ cancelRefetch: false });
+  }
+  useVisibleRefresh(true, () => {
+    if (!q.isFetching && !calls.isFetching) refreshHome();
   });
   const review = calls.data?.calls.slice(0, c.manager ? 3 : 4) ?? [];
   const sources = useInfiniteQuery(
@@ -275,7 +314,7 @@ export function LiveHome() {
   const name = roster.data?.find((person) => person.id === repId)?.name;
   const progression = rows.find((row) => row.behavior === personalBehavior && comparable(row));
   return (
-    <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+    <QueryState pending={q.isPending} error={q.error} retry={refreshHome}>
       <div className="b2-coach-home studio-home" data-manager={c.manager}>
         <header className="studio-page-title">
           <div>
@@ -288,15 +327,25 @@ export function LiveHome() {
                 : ""}
             </p>
           </div>
-          {c.manager && (
-            <div className="studio-title-actions">
-              <InviteRep organizationId={c.organizationId} managerId={c.userId} />
-              <Go area="development">Coaching agenda</Go>
-              <Go area="reports" view="team">
-                Team report
-              </Go>
-            </div>
-          )}
+          <div className="studio-title-actions">
+            <button
+              className="b2-button"
+              type="button"
+              onClick={refreshHome}
+              disabled={q.isFetching || calls.isFetching}
+            >
+              Refresh home
+            </button>
+            {c.manager && (
+              <>
+                <InviteRep organizationId={c.organizationId} managerId={c.userId} />
+                <Go area="development">Coaching agenda</Go>
+                <Go area="reports" view="team">
+                  Team report
+                </Go>
+              </>
+            )}
+          </div>
         </header>
         {sales.error ? (
           <button className="b2-link" onClick={() => void sales.refetch()}>
@@ -693,7 +742,7 @@ export function LiveHome() {
               <section className="studio-recent">
                 <h2>Recent conversations</h2>
                 <small>Newest first</small>
-                <QueryState pending={calls.isPending} error={calls.error} retry={calls.refetch}>
+                <QueryState pending={calls.isPending} error={calls.error} retry={refreshHome}>
                   {clips.map(({ call, item }) => (
                     <button
                       className="studio-recent-row"

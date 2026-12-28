@@ -9,6 +9,9 @@ import { WorkspaceContext, type Destination } from "../context";
 
 const state = vi.hoisted(() => ({
   scopes: [] as unknown[],
+  queryOptions: new Map<unknown, unknown>(),
+  readPage: vi.fn(async () => ({ calls: [], nextOffset: 20 })),
+  refetchQueries: vi.fn(),
   go: vi.fn(),
   refetch: vi.fn(),
   reportCalls: 1,
@@ -103,11 +106,16 @@ const knowledge = {
   canEdit: false,
   canReview: false,
 };
+vi.mock("@/lib/coaching/calls", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/coaching/calls")>()),
+  loadCoachingCallsPage: state.readPage,
+}));
 vi.mock("@tanstack/react-query", async () => {
   const actual =
     await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
   const query = (opts: { queryKey: readonly unknown[] }) => {
     state.scopes.push(opts.queryKey);
+    state.queryOptions.set(opts.queryKey[0], opts);
     const key = opts.queryKey[0];
     let data: unknown = [];
     if (key === "v2-review-outcomes") data = ["follow_up", "placed"];
@@ -294,11 +302,16 @@ vi.mock("@tanstack/react-query", async () => {
     useQuery: query,
     useQueries: ({ queries }: { queries: Array<{ queryKey: readonly unknown[] }> }) =>
       queries.map(query),
-    useQueryClient: () => ({ invalidateQueries: vi.fn(), prefetchQuery: state.prefetch }),
+    useQueryClient: () => ({
+      refetchQueries: state.refetchQueries,
+      invalidateQueries: vi.fn(),
+      prefetchQuery: state.prefetch,
+    }),
     useInfiniteQuery: (opts: { queryKey: readonly unknown[] }) => {
       const key = opts.queryKey[0];
       const scope = opts.queryKey[2] as { repId?: string; behavior?: string } | undefined;
       state.scopes.push(opts.queryKey);
+      state.queryOptions.set(opts.queryKey[0], opts);
       if (key === "v2-team-publications" && state.savedTeamReport)
         return {
           data: {
@@ -423,6 +436,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   call.coaching_stage = "analyzed";
   state.scopes = [];
+  state.queryOptions.clear();
   state.withTeam = false;
   state.savedTeamReport = false;
   state.loadingSales = false;
@@ -482,6 +496,62 @@ function render(
   );
 }
 describe("PR #11 layout with the live backend", () => {
+  it.each([true, false])(
+    "advances mounted Home and Calls windows for manager=%s and pins paged calls",
+    async (manager) => {
+      vi.useFakeTimers();
+      try {
+        for (const area of ["home", "calls"] as const) {
+          const start = Date.parse("2026-12-28T15:00:00Z");
+          vi.setSystemTime(start);
+          render(area, manager);
+          const home = area === "home";
+          const options = state.queryOptions.get(home ? "v2-home-calls" : "v2-calls") as {
+            queryFn: (args: { signal: AbortSignal; pageParam?: unknown }) => Promise<unknown>;
+            getNextPageParam: (page: unknown) => unknown;
+          };
+          const signal = new AbortController().signal;
+          const page = await options.queryFn({ signal });
+          const checkCutoff = (seconds: number, offset: number) =>
+            expect(state.readPage).toHaveBeenLastCalledWith(
+              expect.objectContaining({
+                repId: manager ? null : "rep",
+                review: expect.objectContaining({
+                  until: new Date(start + seconds * 1000).toISOString(),
+                }),
+              }),
+              offset,
+              signal,
+            );
+          checkCutoff(0, 0);
+          state.refetch.mockClear();
+          act(() => vi.advanceTimersByTime(60_000));
+          expect(state.refetch).toHaveBeenCalled();
+          await options.queryFn({ signal });
+          checkCutoff(60, 0);
+          if (!home) {
+            await options.queryFn({ signal, pageParam: options.getNextPageParam(page) });
+            checkCutoff(0, 20);
+          }
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+  it("discovers new reports while keeping paged archives stable and following active jobs", () => {
+    render("reports");
+    const options = state.queryOptions.get("v2-reports") as {
+      refetchInterval: (q: unknown) => number | false;
+    };
+    const interval = (...states: string[]) =>
+      options.refetchInterval({
+        state: { data: { pages: states.map((status) => ({ reports: [{ status }] })) } },
+      });
+    expect(interval("completed")).toBe(60_000);
+    expect(interval("completed", "completed")).toBe(false);
+    expect(interval("completed", "running")).toBe(10_000);
+  });
   it.each([true, false])(
     "separates a live job from retained findings for manager=%s",
     (manager) => {

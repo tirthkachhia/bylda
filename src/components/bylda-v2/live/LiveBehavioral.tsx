@@ -53,7 +53,11 @@ export function BehaviorTable({
   const { service, go, sourceFilter } = useWorkspace(),
     c = service.context!;
   const days = requestedDays ?? sourceFilter?.days ?? 60;
-  const q = useQuery(canonicalExplorerQuery(c.organizationId, { days, repId }));
+  const q = useQuery({
+    ...canonicalExplorerQuery(c.organizationId, { days, repId }),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
   const rows = ranked(q.data?.rows);
   const [choice, setChoice] = useState<BehaviorKey>();
   const [trends, setTrends] = useState(initialTrends);

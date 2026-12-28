@@ -18,6 +18,7 @@ import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstac
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice, Section, Tabs } from "../primitives";
 import { QueryState } from "./QueryState";
+import { useVisibleRefresh } from "./use-visible-refresh";
 import { core, counts, prioritize, clean } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels } from "@/lib/bylda-v2/types";
 import {
@@ -154,7 +155,9 @@ export function LiveCalls() {
   const outcomeTrigger = useRef<HTMLButtonElement>(null);
   const [transferring, setTransferring] = useState(false);
   const [importOutcomes, setImportOutcomes] = useState(c.manager && location.view === "outcomes");
-  const [until, setUntil] = useState(() => new Date().toISOString());
+  const [initialUntil] = useState(() => new Date().toISOString());
+  const windowEnd = useRef(initialUntil);
+  const qc = useQueryClient();
   const behavior = core.find((k) => k === location.behavior);
   const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
   const remembered =
@@ -192,22 +195,34 @@ export function LiveCalls() {
   const scope = {
     organizationId: c.organizationId,
     repId: rep || null,
-    since: new Date(Date.parse(until) - (sourceFilter?.days ?? 60) * 86400000).toISOString(),
+    days: sourceFilter?.days ?? 60,
+    userId: c.userId,
+    manager: c.manager,
     search: query,
     outcome: outcome || null,
-    review: { until, behavior, result: queue, order },
+    review: { behavior, result: queue, order },
   };
   const unavailable = !c.manager && !!location.repId && location.repId !== rep;
-  const choices = useQuery({
-    ...reviewOutcomesQuery(scope),
-    enabled: filters && !unavailable,
-  });
+  function requestScope(until: string) {
+    return {
+      ...scope,
+      since: new Date(Date.parse(until) - scope.days * 86400000).toISOString(),
+      review: { ...scope.review, until },
+    };
+  }
   const q = useInfiniteQuery({
     queryKey: ["v2-calls", c.organizationId, scope],
     enabled: !unavailable,
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => loadCoachingCallsPage(scope, pageParam, signal),
-    getNextPageParam: (p) => p.nextOffset ?? undefined,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    initialPageParam: null as { offset: number; until: string } | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const until = pageParam?.until ?? windowEnd.current;
+      const page = await loadCoachingCallsPage(requestScope(until), pageParam?.offset ?? 0, signal);
+      return { ...page, until };
+    },
+    getNextPageParam: (p) =>
+      p.nextOffset == null ? undefined : { offset: p.nextOffset, until: p.until },
     refetchInterval: (state) =>
       state.state.data?.pages.some((p) =>
         p.calls.some((x) => {
@@ -218,6 +233,38 @@ export function LiveCalls() {
         ? 10000
         : false,
   });
+  const choices = useQuery({
+    ...reviewOutcomesQuery(requestScope(q.data?.pages[0]?.until ?? windowEnd.current)),
+    enabled: filters && !unavailable,
+  });
+  function refreshCalls() {
+    windowEnd.current = new Date().toISOString();
+    void q.refetch();
+    void qc.refetchQueries({
+      queryKey: ["canonical-call-profiles", c.organizationId],
+      type: "active",
+    });
+    void qc.refetchQueries({
+      queryKey: ["sales-evidence", c.organizationId, c.userId],
+      type: "active",
+    });
+  }
+  // Keep an active review or draft and a paged snapshot stable until the user refreshes it.
+  useVisibleRefresh(
+    !unavailable &&
+      !selected &&
+      !checked.length &&
+      !compare &&
+      !inspecting &&
+      !importing &&
+      !importOutcomes &&
+      !transferring &&
+      search.trim() === query &&
+      (q.data?.pages.length ?? 0) <= 1,
+    () => {
+      if (!q.isFetching) refreshCalls();
+    },
+  );
   const reps = useQuery(repsQuery(c.organizationId));
   const rows = (q.data?.pages.flatMap((p) => p.calls) ?? []).map((call) =>
     call.duration || !lengths.data?.[call.id] ? call : { ...call, duration: lengths.data[call.id] },
@@ -245,6 +292,10 @@ export function LiveCalls() {
   const tableProfiles = useQuery({
     ...canonicalProfilesQuery(c.organizationId, fingerprints ? [] : rows.map((x) => x.id)),
     enabled: !fingerprints && !unavailable && rows.length > 0,
+    // A call arriving at the head changes this batch key. Keep measures for IDs
+    // still present in the authorized list while the expanded batch loads.
+    placeholderData: (previous) =>
+      previous?.filter((profile) => rows.some((row) => row.id === profile.callId)),
   });
   const profileQuery = (id: string) =>
     fingerprints
@@ -321,7 +372,7 @@ export function LiveCalls() {
           </Action>
         </div>
       </header>
-      <SalesEvidence quality rep={rep || null} days={sourceFilter?.days ?? 60} key={until} />
+      <SalesEvidence quality rep={rep || null} days={sourceFilter?.days ?? 60} />
       <div className="b2-toolbar ph-tools">
         <Tabs
           label="Call display"
@@ -358,7 +409,8 @@ export function LiveCalls() {
         <button
           className="b2-button"
           aria-label="Refresh calls"
-          onClick={() => setUntil(new Date().toISOString())}
+          onClick={refreshCalls}
+          disabled={q.isFetching}
         >
           <RefreshCw size={16} />
         </button>
@@ -435,7 +487,7 @@ export function LiveCalls() {
           onChange={setQueue}
         />
       </div>
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+      <QueryState pending={q.isPending} error={q.error} retry={refreshCalls}>
         <p className="b2-meta ph-result-count">
           {total ?? rows.length} {total === 1 ? "call" : "calls"}
           {" · Last " + (sourceFilter?.days ?? 60) + " days"}
@@ -659,7 +711,9 @@ export function LiveCalls() {
                 </div>
               )}
               {q.hasNextPage && (
-                <Action onClick={() => void q.fetchNextPage()}>Load more calls</Action>
+                <Action disabled={q.isFetching} onClick={() => void q.fetchNextPage()}>
+                  Load more calls
+                </Action>
               )}
               {!!checked.length && <Action onClick={() => setChecked([])}>Clear selection</Action>}
             </div>
@@ -776,11 +830,7 @@ export function LiveCalls() {
           if (!transferring) setImporting(false);
         }}
       >
-        <LiveImport
-          onImported={() => setUntil(new Date().toISOString())}
-          busy={transferring}
-          onBusyChange={setTransferring}
-        />
+        <LiveImport onImported={refreshCalls} busy={transferring} onBusyChange={setTransferring} />
       </Modal>
       {c.manager && (
         <Modal
@@ -907,9 +957,12 @@ function LiveImport({
             onBusyChange={onBusyChange}
             onImported={() => {
               onImported();
-              void qc.invalidateQueries({ queryKey: ["v2-calls"] });
+              void qc.invalidateQueries({
+                queryKey: ["v2-calls", c.organizationId],
+                refetchType: "none",
+              });
               void qc.invalidateQueries({ queryKey: ["v2-home-calls", c.organizationId] });
-              void qc.invalidateQueries({ queryKey: ["canonical-explorer"] });
+              void qc.invalidateQueries({ queryKey: ["canonical-explorer", c.organizationId] });
             }}
           />
         ) : (

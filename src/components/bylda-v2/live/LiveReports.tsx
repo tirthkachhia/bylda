@@ -34,6 +34,7 @@ export function LiveReports() {
   const flagged = useQuery({
     queryKey: ["reports-to-review", c.organizationId, c.userId, rep],
     enabled: c.manager,
+    refetchInterval: 60_000,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -52,10 +53,13 @@ export function LiveReports() {
     queryFn: ({ pageParam, signal }) =>
       loadReportPage(c.organizationId, rep || null, pageParam, signal),
     getNextPageParam: (p) => p.nextOffset ?? undefined,
-    refetchInterval: (s) =>
-      s.state.data?.pages.some((p) => p.reports.some((r) => r.status === "running"))
-        ? 10000
-        : false,
+    refetchInterval: (s) => {
+      const pages = s.state.data?.pages;
+      if (pages?.some((p) => p.reports.some((r) => r.status === "running"))) return 10_000;
+      // Don't shift the archive under a reader browsing older pages.
+      return kind !== "team" && pages?.length === 1 ? 60_000 : false;
+    },
+    refetchIntervalInBackground: false,
   });
   const rows = [
     ...new Map((q.data?.pages.flatMap((p) => p.reports) ?? []).map((r) => [r.id, r])).values(),
@@ -238,7 +242,7 @@ export function LiveReports() {
             </div>
           )}
           {q.hasNextPage && (
-            <Action disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            <Action disabled={q.isFetching} onClick={() => void q.fetchNextPage()}>
               Load more reports
             </Action>
           )}

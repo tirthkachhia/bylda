@@ -50,6 +50,8 @@ export function LiveTeamReports() {
       return data;
     },
     getNextPageParam: (p, pages) => (p.length === 50 ? pages.length * 50 : undefined),
+    refetchInterval: (q) => (q.state.data?.pages.length === 1 ? 60_000 : false),
+    refetchIntervalInBackground: false,
   });
   const editorId = useId();
   const [open, setOpen] = useState(false);

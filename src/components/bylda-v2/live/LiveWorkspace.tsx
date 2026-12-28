@@ -235,10 +235,12 @@ function BillingStatus() {
 }
 function PersonalUpdates({ org, rep }: { org: string; rep: string }) {
   const q = useInfiniteQuery({
-    queryKey: ["v2-objectives", org],
+    queryKey: ["v2-objectives", org, "personal", rep],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => loadObjectives(org, pageParam, signal),
     getNextPageParam: () => undefined,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
   });
   const current = nextFocus(q.data?.pages.flat() ?? [], rep);
   return (
@@ -265,6 +267,8 @@ export function LiveNotifications() {
   const q = useQuery({
     queryKey: ["v2-notifications", c?.userId, c?.organizationId],
     enabled: !!c,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     queryFn: async ({ signal }) => {
       if (!c) throw new Error("Sign in to read notifications.");
       const { data, error } = await supabase
