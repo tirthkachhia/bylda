@@ -38,6 +38,10 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const bump = (x: number, center: number, radius: number) =>
   Math.exp(-(((x - center) / radius) ** 2));
 
+// V8 and WebKit can differ in the last digits of trigonometric results.
+// Keep server and browser SVG attributes identical at subpixel precision.
+const coordinate = (value: number) => Number(value.toFixed(4));
+
 // An opportunity is one cross section for small samples. Larger samples use a proportional silhouette.
 export function Imprint({
   missed,
@@ -115,7 +119,7 @@ export function Imprint({
         return (
           <g
             key={i}
-            transform={`translate(${x} ${y}) rotate(${tilt})`}
+            transform={`translate(${coordinate(x)} ${coordinate(y)}) rotate(${coordinate(tilt)})`}
             onPointerEnter={() => !orb && hover(i)}
           >
             <g
@@ -128,15 +132,24 @@ export function Imprint({
                 } as CSSProperties
               }
             >
-              <ellipse rx={rx} ry={height} cx={-2.4} fill={ink ? "#0b0c0b" : "#591321"} />
               <ellipse
-                rx={rx}
-                ry={height}
+                rx={coordinate(rx)}
+                ry={coordinate(height)}
+                cx={-2.4}
+                fill={ink ? "#0b0c0b" : "#591321"}
+              />
+              <ellipse
+                rx={coordinate(rx)}
+                ry={coordinate(height)}
                 fill={`url(#${id}${ink ? 1 : 0})`}
                 stroke={ink ? "#807e72" : "#bf6375"}
                 strokeWidth=".85"
               />
-              <ellipse rx={rx - 0.8} ry={height - 0.8} fill={`url(#${id}face)`} />
+              <ellipse
+                rx={coordinate(rx - 0.8)}
+                ry={coordinate(height - 0.8)}
+                fill={`url(#${id}face)`}
+              />
             </g>
           </g>
         );
