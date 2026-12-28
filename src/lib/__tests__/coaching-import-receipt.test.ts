@@ -246,3 +246,18 @@ it("does not restart a completed call when the transcript is no longer visible",
   expect(enqueue).not.toHaveBeenCalled();
   expect(db.writes).toBe(0);
 });
+
+it("never sends audio to another service if the OpenAI queue is offline", async () => {
+  const { send, enqueue, db } = setup();
+  vi.stubGlobal("Deno", {
+    env: { get: (name: string) => (name.startsWith("COACHING_WORKER_") ? undefined : "legacy") },
+  });
+  const result = await send();
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({
+    transcript_available: false,
+    transcription_status: "not_configured",
+  });
+  expect(db.inserts).toBe(1);
+  expect(enqueue).not.toHaveBeenCalled();
+});

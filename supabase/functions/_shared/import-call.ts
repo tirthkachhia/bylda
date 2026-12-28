@@ -123,8 +123,7 @@ export async function importCall(
   )
     return json({ error: "Invalid audio path" }, 400);
 
-  // OpenAI route: the transcriber worker takes over when it is configured and no
-  // transcript was supplied. Otherwise the original Whisper path runs unchanged.
+  // Keep an unconfigured import recoverable without dispatching audio elsewhere.
   const extension = audioPath.split(".").pop()?.toLowerCase() ?? "";
   const contentType =
     typeof body.content_type === "string" && Object.values(AUDIO_TYPES).includes(body.content_type)
@@ -137,38 +136,14 @@ export async function importCall(
     !!Deno.env.get("COACHING_WORKER_SECRET");
 
   // Use the authenticated client for all storage/database operations: RLS remains enforced.
-  let transcript = transcriptInput;
-  let transcriptionStatus = transcript ? "supplied" : useQueue ? "queued" : "not_configured";
+  const transcript = transcriptInput;
+  const transcriptionStatus = transcript ? "supplied" : useQueue ? "queued" : "not_configured";
   if (audioPath) {
     const { data: signed, error } = await client.storage
       .from("call-audio")
       .createSignedUrl(audioPath, 180);
     if (error || !signed)
       return json({ error: "Audio upload was not found or is inaccessible" }, 400);
-    const worker = Deno.env.get("TRANSCRIPTION_WORKER_URL");
-    const secret = Deno.env.get("CALL_TRANSCRIPTION_SECRET");
-    if (!useQueue && !transcript && worker && secret) {
-      try {
-        const response = await fetch(worker, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            recording_url: signed.signedUrl,
-            provider: source?.provider ?? "manual_upload",
-            language: "en",
-          }),
-          signal: AbortSignal.timeout(90000),
-        });
-        transcriptionStatus = `worker_http_${response.status}`;
-        const result = await response.json();
-        if (!response.ok || typeof result.transcript !== "string" || !result.transcript.trim())
-          throw new Error("Transcription failed");
-        transcript = result.transcript.trim().slice(0, 100000);
-        transcriptionStatus = "completed";
-      } catch {
-        if (!transcriptionStatus.startsWith("worker_http_")) transcriptionStatus = "failed";
-      }
-    }
   }
   const callId = body.import_id;
   const queueItem = {

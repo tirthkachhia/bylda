@@ -20,7 +20,9 @@ async function storedAudio(admin: SupabaseClient, audioPath: string) {
     .from("call-audio")
     .list(audioPath.slice(0, slash), { search: filename, limit: 100 });
   return {
-    data: result.data?.find((item) => item.name === filename && !!item.id),
+    data: result.data?.find(
+      (item: { name: string; id?: string | null }) => item.name === filename && !!item.id,
+    ),
     error: result.error,
   };
 }

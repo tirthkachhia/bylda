@@ -1,6 +1,16 @@
 # Manual call import
 
-## Latest production verification — 2026-09-28
+## Production recording path — 2026-12-28
+
+The manual uploader accepts recordings up to 100 MiB. Files over 25 MB are decoded locally and encoded to a mono MP3 before upload. The compressed version is the stored recording. If the browser cannot decode the source or fit the full call into 25 MB, the user can supply a smaller recording or a labeled TXT transcript. Other clients should send files up to 25 MB. No path should truncate audio.
+
+The authenticated importer checks membership and permission, saves the call and queues its stable ID. The Cloudflare worker claims the recording and sends only the ID and lease identifier to the internal Supabase function `coaching-transcribe`. That endpoint checks the worker credential, lease, uploader membership, consent and storage path. It sends the recording to OpenAI for speaker separation. A second OpenAI request maps speaker labels to sales roles. If the roles are ambiguous, Bylda asks for a labeled transcript. Saved transcripts go through the existing scoring and coaching queues. TXT imports bypass audio transcription.
+
+Deploy the lease migration, `coaching-transcribe`, `coaching-canonical`, the worker, and the import endpoints before releasing the uploader. The worker and functions share `COACHING_WORKER_SECRET`. Supabase holds `BYLDA_COACHING_API_KEY` or `OPENAI_API_KEY` and `COACHING_WORKER_URL`. Keep all credentials server-side. A missing queue configuration must never dispatch to another audio provider.
+
+Verify a fictional, unassigned call excluded from team metrics. Check for one saved transcript, correct speaker roles at the start and end, OpenAI usage receipts, completed analysis and a completed review. Keep rejection of unauthenticated requests covered.
+
+## Historical verification — 2026-09-28
 
 Upload form, global Storage setting, private bucket and worker now allow 100 MiB.
 Worker passes a byte-limited stream to Whisper instead of buffering/base64-encoding
@@ -13,7 +23,7 @@ changed. This supersedes the historical audio-testing blockers below.
 
 The Calls page accepts private recording uploads (MP3, MP4, M4A, WAV, WebM, OGG, FLAC; up to 104,857,600 bytes, labelled 100 MB), transcript text, and optional call context. MP4 requires an audio track. The importer requires workspace membership and an explicit permission acknowledgment. Storage is private and organization-scoped; audio URLs sent to the transcription worker expire after three minutes.
 
-## Release prerequisites
+## Historical release prerequisites — September 2026
 
 1. Apply `20260918000001_call_uploads.sql`, `20260928000001_call_video_uploads.sql`, and `20260928000002_call_upload_100mb.sql` to the intended Supabase project. The global Storage file-size setting must also allow at least 100 MiB (configured in `supabase/config.toml`).
 2. Deploy `import-call` and `analyze-call` to that same project.
