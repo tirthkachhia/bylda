@@ -1,3 +1,4 @@
+import { refineBranch } from "./rehearsal-editor.ts";
 import { rehearsalFocus } from "./rehearsal-focus.ts";
 import { attributePractice } from "./practice-attribution.ts";
 import { decisionSignals } from "./decision-signals.ts";
@@ -18,8 +19,8 @@ import { screenedField } from "./sales-context.ts";
 import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
-export const jointPromptRevision = "joint-v14-focus-1";
-export const jointLibraryPromptRevision = "joint-v14-library-focus-1";
+export const jointPromptRevision = "joint-v14-focus-2";
+export const jointLibraryPromptRevision = "joint-v14-library-focus-2";
 const libraryRule =
   "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy.";
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
@@ -675,6 +676,39 @@ export async function jointCoach(
           finding,
         }
       : null;
+  if (
+    practice &&
+    lines === raw &&
+    evidence.every((i) => visible.has(i)) &&
+    typeof mode === "string"
+  ) {
+    try {
+      const revision = await refineBranch(
+        source,
+        proof,
+        evidence,
+        mode,
+        { scenario, question, when, follow },
+        checks,
+        ask,
+      );
+      if (revision) models.push(revision.model);
+      if (revision && "branch" in revision) {
+        const { when, follow } = revision.branch;
+        const spoken = [scenario, question, when, follow];
+        if (
+          supportedPractice(source, proof, spoken) &&
+          groundedRehearsal(source, spoken.join(" ")) &&
+          respectsDeferral(source, question, follow)
+        ) {
+          Object.assign(practice, revision.branch);
+        }
+      }
+    } catch {
+      // The existing verified rehearsal is still usable. No whole-call retry.
+      console.warn(JSON.stringify({ event: "joint_branch_unavailable" }));
+    }
+  }
   const card = {
     need,
     coaching,
@@ -682,8 +716,8 @@ export async function jointCoach(
     evidence,
     scenario: practice ? scenario : "",
     question: practice ? question : "",
-    when: practice ? when : "",
-    follow: practice ? follow : "",
+    when: practice?.when ?? "",
+    follow: practice?.follow ?? "",
   };
   const observations = approved(marks, raw.verified, source);
   return {
