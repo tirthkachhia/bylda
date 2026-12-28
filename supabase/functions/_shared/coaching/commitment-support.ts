@@ -168,6 +168,70 @@ export function exchangeSupport(
     )
       additional.add(channel.turn_id);
   }
+  // A buyer can approve the destination and finish the availability detail
+  // in their next turn. The corroborating review must identify this exact
+  // three-turn exchange, the same day, and permission to call. Never use an
+  // availability fragment to create a booking, a clock time or third-party assent.
+  const continuation = source[acceptance + 1];
+  const reviewed = context?.final;
+  const day = days(action);
+  const route =
+    /^call (?:the |our )?([a-z -]{2,35}?) (?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day to (?:speak (?:with|to)|reach|talk to) (?:the )?([a-z -]{2,35}?)(?:[.;]|$)/i.exec(
+      action,
+    );
+  const phrase = (text: string, part: string) =>
+    (" " + text.toLowerCase().replace(/[^a-z-]+/g, " ") + " ").includes(
+      " " + part.toLowerCase() + " ",
+    );
+  if (
+    reviewed?.verification === "transcript_observed" &&
+    a.speaker === "rep" &&
+    b.speaker === "customer" &&
+    proposal + 1 === acceptance &&
+    continuation?.speaker === "customer" &&
+    !slot.length &&
+    day.length === 1 &&
+    day[0].endsWith("day") &&
+    route &&
+    phrase(a.text, route[1]) &&
+    phrase(reviewed.label, route[1]) &&
+    phrase(reviewed.label, route[2]) &&
+    !/\b(?:won't|don't|cannot|can't|shouldn't|not|never)\b/i.test(a.text) &&
+    !/\b(?:meet\w*|agreed|confirmed|book\w*|appointment|morning|afternoon|evening|noon|will (?:take|accept)|email|send|text)\b/i.test(
+      action,
+    ) &&
+    /\bcall\b/i.test(a.text) &&
+    /\b(?:you can|please|you may) call (?:here|us|this \w+)\b/i.test(b.text) &&
+    /\bbe here (?:on )?\w+day\b/i.test(continuation.text) &&
+    !/\b(?:maybe|if|unless|not|might|can't|cannot|only|probably|instead|possibly|should|don't)\b|\?/i.test(
+      b.text + " " + continuation.text,
+    ) &&
+    days(continuation.text).join() === day[0] &&
+    days(reviewed.label).join() === day[0] &&
+    /\b(?:accepted|agreed)\b/i.test(reviewed.label) &&
+    /\bcall\b/i.test(reviewed.label) &&
+    !/\b(?:not (?:agreed|accepted)|unconfirmed|tentative|unclear|rejected|declined)\b/i.test(
+      reviewed.label,
+    ) &&
+    [a, b, continuation].every(
+      (t, k) =>
+        t.turn_id === proposal + k &&
+        context?.finalTurns.includes(t.turn_id) &&
+        reviewed.evidence.some(
+          (e) => e.turn_id === t.turn_id && e.text === t.text && e.speaker === t.speaker,
+        ),
+    ) &&
+    !source
+      .slice(acceptance + 1)
+      .some(
+        (t) =>
+          days(t.text).some((d) => d !== day[0]) ||
+          /\b(?:cancel|reschedule|instead|actually|don't call|do not call|not (?:going to|here))\b/i.test(
+            t.text,
+          ),
+      )
+  )
+    additional.add(continuation.turn_id);
   additional.delete(start);
   additional.delete(acceptance);
   const ids = [start, acceptance, ...additional];

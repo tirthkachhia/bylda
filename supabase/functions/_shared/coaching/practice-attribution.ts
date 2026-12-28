@@ -68,6 +68,42 @@ export function attributePractice(
     .map((id) => source[id])
     .filter((t) => t?.speaker === "customer" && screenedField(t.text))
     .map((t) => normalize(t.text));
+  // A conditional suggested by the seller isn't background supplied by
+  // the buyer. Drop only a separable situational preface before an already
+  // supported callback preference. Never turn a condition into permission.
+  const conjecture =
+    /^(?:i(?:['’]m| am)|we(?:['’]re| are)) (?:in|handling|working on|dealing with) (?:an? |the )?([\p{L} -]{3,52}), (?:and|but|so) (?=(?:a later call|calling later|another time) (?:is|would be|works)\b)/iu.exec(
+      scenario,
+    );
+  if (conjecture) {
+    const topic = normalize(conjecture[1]);
+    const mentioned = source.some(
+      (t) => t.speaker === "customer" && normalize(t.text).includes(topic),
+    );
+    const guessed = source.some(
+      (t) =>
+        t.speaker === "rep" &&
+        screenedField(t.text) &&
+        /\b(?:if you|assuming|suppose|maybe|probably|guessing|wondering if)\b/.test(
+          normalize(t.text),
+        ) &&
+        normalize(t.text).includes(topic),
+    );
+    if (
+      !mentioned &&
+      guessed &&
+      !/\b(?:only|until|after|unless|before|not|never|if|why)\b/.test(topic) &&
+      buyer.some(
+        (t) =>
+          /\b(?:give (?:us |me )?a call back|call (?:us |me )?back|later (?:time|call)|better time)\b/.test(
+            t,
+          ) && !/\b(?:if|unless|only|not|never|don't|can't|won't|do not)\b/.test(t),
+      )
+    ) {
+      const remainder = scenario.slice(conjecture[0].length);
+      scenario = remainder.charAt(0).toUpperCase() + remainder.slice(1);
+    }
+  }
   const preface =
     /^(?:i(?:['’]m| am)|we(?:['’]re| are)) (?:busy|tied up|swamped) (?:with|due to|because of) ([\p{L} -]{3,55}), but (?=you (?:can|may) (?:call|reach out)\b)/iu.exec(
       scenario,

@@ -115,3 +115,11 @@ it("normalizes unambiguous signs without inventing credit for unsigned pairs", (
   expect(routingOnly("Should I just call the office?")).toBe(true);
   expect(routingOnly("Who runs the payroll process today?")).toBe(false);
 });
+
+it("doesn't treat a string of courtesy phrases as acceptance", () => {
+  const thanks = "Okay. All right, I appreciate that, [name]. Thank you.";
+  expect(acceptedCommitments(turns(source[0].text, thanks), actions, [receipt])).toEqual([]);
+  expect(
+    acceptedCommitments(turns(source[0].text, "Friday works. " + thanks), actions, [receipt]),
+  ).toHaveLength(1);
+});

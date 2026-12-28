@@ -95,8 +95,17 @@ export function acceptedCommitments(
       a.speaker === b.speaker
     )
       continue;
-    const action = candidates[index];
     const plain = (s: string) => s.replace(/\[[^\]]*\]/g, "").trim();
+    // Courtesy phrases in combination are no stronger than one "okay".
+    // A genuine explicit confirmation elsewhere in the reply still counts.
+    const substance = plain(b.text)
+      .replace(
+        /\b(?:all right|alright|ok(?:ay)?|thanks?(?: you)?|i appreciate (?:it|that)|very much|so much|bye|goodbye)\b/gi,
+        "",
+      )
+      .replace(/[^\p{L}\p{N}]/gu, "");
+    if (!substance) continue;
+    const action = candidates[index];
     if (
       !/[a-z0-9]/i.test(plain(a.text)) ||
       !/[a-z0-9]/i.test(plain(b.text)) ||

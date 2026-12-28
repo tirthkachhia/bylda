@@ -50,3 +50,19 @@ it("doesn't detach a permission from its prerequisites or remove a refusal", () 
   const refusal = "I'm busy with the migration, but don't call tomorrow.";
   expect(callback("You can call later.", refusal)).toBe(refusal);
 });
+
+it("doesn't turn a seller's conditional into the buyer's reason for a later call", () => {
+  const scenario = "I'm in a migration, and a later call would be better. We have a vendor.";
+  const apply = (reply: string) =>
+    attributePractice(
+      sourceTurns(null, "Rep: If you're in a migration, maybe you're busy.\nBuyer: " + reply),
+      [1],
+      scenario,
+      "What time works?",
+    ).scenario;
+  expect(apply("Go ahead and give a call back.")).toBe(
+    "A later call would be better. We have a vendor.",
+  );
+  expect(apply("We're in a migration. You can call back.")).toBe(scenario);
+  expect(apply("Only call back if I request it.")).toBe(scenario);
+});

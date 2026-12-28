@@ -634,3 +634,24 @@ it.each([
     ),
   ).toBeUndefined();
 });
+
+it("keeps the accepted meeting time without selecting a masked format for the buyer", () => {
+  const claim = "The customer agreed to an online meeting at noon.";
+  const source = [
+    turn(0, "rep", "By phone or in person? How about [name]?"),
+    turn(1, "customer", "That is fine."),
+  ];
+  const reviewed = scopeAssent(claim, [0, 1], source);
+  expect(reviewed).toBe("The customer agreed to a meeting at noon.");
+  expect(scopeAssent(reviewed, [0, 1], source)).toBe(reviewed);
+  expect(scopeAssent(claim, [0, 1], [source[0], turn(1, "customer", "Online works for me.")])).toBe(
+    claim,
+  );
+  expect(
+    scopeAssent(
+      claim,
+      [0, 1, 2, 3],
+      [...source, turn(2, "rep", "Online at noon?"), turn(3, "customer", "Yes.")],
+    ),
+  ).toBe(claim);
+});

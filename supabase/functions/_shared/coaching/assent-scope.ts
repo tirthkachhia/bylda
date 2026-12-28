@@ -16,6 +16,40 @@ export function scopeAssent(text: string, anchors: number[], source: Evidence[])
     "$1 agreed to $3 with the $2",
   );
 
+  // A confirmation after a choice of channels can settle a meeting without
+  // resolving its format. A masked service name cannot supply the modality.
+  if (
+    seller.some(
+      (t) =>
+        /\b(?:or|either|alternatively)\b/i.test(t.text) &&
+        /\b(?:phone|call|in person|stop (?:by|in)|come (?:by|in)|laptop|video)\b/i.test(t.text),
+    )
+  ) {
+    const remote = /\b(?:online|virtual|remote|video|zoom|teams|meet link|web conference)\b/i;
+    const chosen = buyer.some(
+      (t) =>
+        remote.test(t.text) &&
+        !/\b(?:no|not|either|or|instead|maybe|possibly|if|rather than|can['’]t|don['’]t)\b|\?/i.test(
+          t.text,
+        ),
+    );
+    const proposal = seller.some(
+      (t) =>
+        remote.test(t.text) &&
+        !/\b(?:or|either|alternatively|instead)\b/i.test(t.text) &&
+        buyer.some(
+          (b) =>
+            b.turn_id === t.turn_id + 1 &&
+            /^(?:yes|yeah|that works|sounds good|that['’]s fine)[.! ]*$/i.test(b.text.trim()),
+        ),
+    );
+    if (!chosen && !proposal) {
+      result = result.replace(
+        /\b((?:agreed to|accepted|confirmed|booked|scheduled) )an? (?:online|virtual|remote|video) (meeting|appointment|discussion|demo|call)\b/gi,
+        (_, start, kind) => start + (/^appointment$/i.test(kind) ? "an " : "a ") + kind,
+      );
+    }
+  }
   const words = buyer.map((t) => t.text.toLowerCase().replaceAll("’", "'"));
   const canRelay =
     /\b(?:i|we) (?:can|could|might be able to) (?:send|forward|pass|share|relay) (?:this|that|it|the \w+) (?:on |along )?(?:to|with)\b/;
