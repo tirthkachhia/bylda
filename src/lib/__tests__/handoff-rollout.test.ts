@@ -20,6 +20,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         },
         order: () => q,
         limit: () => q,
+        abortSignal: () => q,
         then: (resolve: (value: unknown) => unknown) =>
           Promise.resolve(mocks.responses.shift()).then(resolve),
       };
@@ -50,7 +51,9 @@ describe("additive migration rollout compatibility", () => {
       }),
     });
     const query = pendingInvitationsQuery("user");
-    await expect(query.queryFn!({} as never)).resolves.toEqual([
+    await expect(
+      query.queryFn!({ signal: new AbortController().signal } as never),
+    ).resolves.toEqual([
       { ...rows[0], workspaceName: "Oak" },
       { ...rows[1], workspaceName: "Elm" },
       { ...rows[2], workspaceName: undefined },
