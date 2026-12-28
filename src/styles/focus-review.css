@@ -170,7 +170,7 @@
   background: #691a2b;
 }
 .focus-review :is(button, summary, textarea):focus-visible {
-  outline: 2px solid var(--fr-wine);
+  outline: 2px solid var(--b2-focus, #20211c);
   outline-offset: 3px;
 }
 .focus-review .fr-timeline {

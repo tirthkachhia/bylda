@@ -41,7 +41,7 @@
     --b2-blue: var(--accent-deep);
     --b2-selected: var(--mist);
     --b2-glass: var(--paper);
-    --b2-focus: var(--accent);
+    --b2-focus: var(--ink);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
     --display: Sora, Geist, sans-serif;
@@ -595,7 +595,7 @@
     --b2-secondary: var(--dim);
     --accent: #b64a60;
     --b2-blue: var(--accent-on-dark);
-    --b2-focus: var(--accent-on-dark);
+    --b2-focus: var(--paper);
     animation: ed-in 0.4s both;
   }
   .ed-room::backdrop {
@@ -730,7 +730,7 @@
     border: none;
     color: var(--paper);
     outline: none;
-    caret-color: var(--accent-on-dark);
+    caret-color: currentColor;
     padding: 0;
     box-shadow: none;
   }

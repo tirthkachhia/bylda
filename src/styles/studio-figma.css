@@ -115,7 +115,7 @@
     display: none;
   }
   .b2-figma .studio-dock button:focus-visible {
-    outline: 2px solid var(--accent-on-dark);
+    outline: 2px solid var(--paper);
     outline-offset: 0;
   }
   .b2-figma dialog.ed-room {
@@ -177,7 +177,7 @@
   }
   /* The compact Ask dialog uses paper even when the system theme is dark. */
   .b2-figma .ed-room {
-    --b2-focus: var(--accent);
+    --b2-focus: var(--ink);
   }
   .b2-figma .ed-room .ed-answer > section > [aria-live] > p,
   .b2-figma .ed-room .ed-prompts button,
@@ -207,11 +207,6 @@
     opacity: 1;
     color: var(--dim);
     -webkit-text-fill-color: var(--dim);
-  }
-  .b2-figma .ed-room .ed-answer select:focus-visible,
-  .b2-figma .ed-room .ed-input form:focus-within {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   .b2-figma .ed-room .ed-scope .b2-ask-scope button:hover,
   .b2-figma .ed-room .ed-step button:hover {
@@ -264,6 +259,19 @@
   }
   .b2-root.b2-figma .ed-room .ed-input form input {
     font-size: 15px;
+  }
+  /* Ask moves focus here on open and on chat changes. Indicate editing
+     inside the field without putting a frame around the entire composer. */
+  .b2-root.b2-figma .ed-room .ed-input form input:focus-visible {
+    box-shadow: inset 0 -1px #aaa99e;
+  }
+  .b2-figma .ed-room .ed-input form button:focus-visible {
+    outline-color: var(--paper);
+  }
+  @media (forced-colors: active) {
+    .b2-root.b2-figma .ed-room .ed-input form input:focus-visible {
+      outline: 2px solid Highlight;
+    }
   }
   .b2-figma .ed-room .ed-prompts {
     flex-wrap: wrap;
@@ -464,8 +472,10 @@
   .studio-matrix td .b2-cell-button[data-tone="neutral"] {
     background: var(--mist);
   }
-  .studio-matrix td .b2-cell-button:hover {
-    outline: 1px solid var(--accent);
+  @media (hover: hover) {
+    .studio-matrix td .b2-cell-button:hover {
+      filter: brightness(0.96);
+    }
   }
   .studio-brief small,
   .studio-recent > small,
