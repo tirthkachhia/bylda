@@ -15,13 +15,15 @@ it("retains previous votes and restricts feedback to private, predefined reasons
       create role authenticated;
       create schema coaching_ops;
       revoke all on schema coaching_ops from public, anon, authenticated;
-      create table public.coaching_canonical_runs(id integer primary key, organization_id integer, call_id integer);
+      create table public.coaching_canonical_runs(
+        id integer primary key, organization_id integer, call_id integer, completed_at timestamptz
+      );
       create table public.coaching_script_ratings(
         run_id integer references public.coaching_canonical_runs(id),
         user_id integer, useful boolean not null, updated_at timestamptz not null default now(),
         primary key (run_id, user_id)
       );
-      insert into public.coaching_canonical_runs values (1, 10, 100);
+      insert into public.coaching_canonical_runs values (1, 10, 100, now() - interval '1 hours');
       insert into public.coaching_script_ratings (run_id, user_id, useful) values (1, 2, false);
     `);
     await db.exec(
@@ -52,9 +54,26 @@ it("retains previous votes and restricts feedback to private, predefined reasons
         )
       ).rows,
     ).toEqual([{ organization_id: 10, run_id: 1, call_id: 100, reason: "other" }]);
+    expect(
+      (await db.query("select positive::integer, negative::integer from coaching_ops.feedback"))
+        .rows,
+    ).toEqual([{ positive: 0, negative: 1 }]);
+    await db.exec(`
+      insert into public.coaching_canonical_runs values (2, 10, 100, now());
+      insert into public.coaching_script_ratings (run_id, user_id, useful) values (2, 2, true);
+    `);
+    expect(
+      (await db.query("select positive::integer, negative::integer from coaching_ops.feedback"))
+        .rows,
+    ).toEqual([{ positive: 1, negative: 0 }]);
+    expect((await db.query("select reason from coaching_ops.feedback_reasons")).rows).toEqual([
+      { reason: "other" },
+    ]);
     await db.exec("set role authenticated");
     await expect(db.exec("select * from coaching_ops.feedback_reasons")).rejects.toThrow();
-    await db.exec("reset role; update coaching_script_ratings set useful = true, reason = null");
+    await db.exec(
+      "reset role; update coaching_script_ratings set useful = true, reason = null where run_id = 1",
+    );
     expect((await db.query("select * from coaching_ops.feedback_reasons")).rows).toEqual([]);
   } finally {
     await db.close();

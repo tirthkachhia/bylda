@@ -30,8 +30,9 @@ The call review asks “Would you use this script?” on shared rehearsals. Each
 
 Negative ratings can include an optional predefined reason. An administrator can group
 first-use feedback in `coaching_ops.feedback_reasons` by workspace and run. The view contains
-reason counts rather than free-text comments or user IDs. Apply the feedback-reason migration
-before releasing the updated practice endpoint and frontend.
+reason counts rather than free-text comments or user IDs. The alert view counts votes
+on the current run so a superseded script cannot keep its alert open. Apply the
+feedback-reason migration before releasing the updated practice endpoint and frontend.
 
 The recorded spend view combines native and canonical receipts with worker audio and scoring usage by call. It counts optional Ask and practice requests separately. Costs on a recording accumulate over a rolling 24 hours, including retries or repeated tests. Null categories mean no recorded charge in that category. Check for missing receipts before drawing conclusions. Repeated questions can take the optional total over one cent without exceeding the core analysis target. Workspace-wide requests with no single call are only in the stage breakdown.
 
