@@ -78,7 +78,7 @@ export function ScopedRecordedOutcomes({
                 {r.outcome.replaceAll("_", " ")}
               </a>
             )}{" "}
-            · {new Date(r.occurred_at).toLocaleDateString()} ·{" "}
+            · {new Date(r.occurred_at).toLocaleDateString(undefined, { timeZone: "UTC" })} UTC ·{" "}
             {r.source_reference || "No source reference"}
           </p>
         ))
