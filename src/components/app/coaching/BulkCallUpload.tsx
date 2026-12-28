@@ -139,8 +139,8 @@ export function BulkCallUpload({
         </p>
         {import.meta.env.VITE_AUDIO_TRANSCRIPTION_VERIFIED !== "true" && (
           <p className="mt-3 rounded-lg border border-by-border-control p-3 text-sm" role="note">
-            <strong>Use TXT to skip transcription.</strong> Audio transcription is having issues.
-            If you already uploaded a recording, check its status before adding another file.
+            <strong>Use TXT to skip transcription.</strong> Audio transcription is having issues. If
+            you already uploaded a recording, check its status before adding another file.
           </p>
         )}
       </div>
