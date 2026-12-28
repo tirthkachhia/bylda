@@ -8,6 +8,8 @@ export type { AskSource };
 export type QuestionScope = {
   kind: "workspace" | "calls" | "reports" | "call" | "report" | "personal";
   id?: string;
+  threadId?: string;
+  parentId?: string;
 };
 
 export const askHistoryQuery = (
@@ -16,7 +18,15 @@ export const askHistoryQuery = (
   scope: QuestionScope,
   repId?: string,
 ) => ({
-  queryKey: ["coaching-ask-history", org, user, scope.kind, scope.id ?? "", repId ?? ""],
+  queryKey: [
+    "coaching-ask-history",
+    org,
+    user,
+    scope.kind,
+    scope.id ?? "",
+    repId ?? "",
+    scope.threadId ?? "",
+  ],
   enabled: !!org && !!user,
   queryFn: async (): Promise<
     Array<{
@@ -37,7 +47,7 @@ export const askHistoryQuery = (
         .select(fields)
         .eq("organization_id", org)
         .eq("user_id", user)
-        .eq("scope_key", askScopeKey(scope, repId))
+        .eq("scope_key", askScopeKey(scope, repId, scope.threadId))
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(20);
@@ -117,6 +127,28 @@ export async function readWorkspaceAnswer(response: Response, onText?: (answer: 
   }
 }
 
+export async function branchWorkspaceAnswer(
+  orgId: string,
+  scope: QuestionScope,
+  repId: string | undefined,
+  threadId: string | undefined,
+  answerId: string,
+  signal: AbortSignal,
+) {
+  const result = await invokeEdge<{ thread_id: string }>(
+    "coaching-ask",
+    {
+      organization_id: orgId,
+      scope,
+      rep_id: repId,
+      thread_id: threadId,
+      branch_from: answerId,
+    },
+    { timeoutMs: 15000, retries: 0, signal },
+  );
+  return result.thread_id;
+}
+
 export async function askWorkspace(
   orgId: string,
   question: string,
@@ -125,7 +157,9 @@ export async function askWorkspace(
   signal?: AbortSignal,
   onText?: (answer: string) => void,
 ) {
+  const { threadId, parentId, ...selection } = scope;
   const result = await invokeEdge<{
+    history_id?: string;
     answer: string;
     citations: AskSource[];
     sources_searched: number;
@@ -133,7 +167,14 @@ export async function askWorkspace(
     snapshot?: IntelligenceSnapshot;
   }>(
     "coaching-ask",
-    { organization_id: orgId, question, scope, rep_id: repId },
+    {
+      organization_id: orgId,
+      question,
+      scope: selection,
+      rep_id: repId,
+      thread_id: threadId,
+      parent_id: parentId,
+    },
     { timeoutMs: 90000, retries: 0, signal },
   );
   onText?.(result.answer);

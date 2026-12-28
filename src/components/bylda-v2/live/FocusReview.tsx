@@ -1,3 +1,4 @@
+import { RepProgress } from "./RepProgress";
 import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { salesDb, useSales } from "@/lib/bylda-v2/sales-service";
 import { DealLine, SalesPanel } from "./SalesEvidence";
@@ -184,6 +185,7 @@ export function ReviewPanel({
       )}
       {sample && window?.state === "current" ? (
         <>
+          {phase === "followUp" && <RepProgress objective={o} data={data} open={open} />}
           <details className="fr-strip">
             <summary>
               Timeline · {sample.calls} {sample.calls === 1 ? "call" : "calls"}

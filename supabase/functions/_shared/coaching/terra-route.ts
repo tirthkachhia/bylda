@@ -1,8 +1,29 @@
+import { attributePractice } from "./practice-attribution.ts";
+import { scopeAssent } from "./assent-scope.ts";
+import {
+  groundedRehearsal,
+  jointCoachRevision,
+  respectsDeferral,
+  reviewCoachingFinding,
+} from "./joint-coach.ts";
+import { supportedPractice } from "./claim-support.ts";
+import { reviewCommercialCopy } from "./commercial-commitments.ts";
 import { pilotEnabled, pilotModel } from "../pal/coaching-responses.ts";
 import { screenedField, type SalesVersion } from "./sales-context.ts";
 import { terraRevision, type terraFirst } from "./terra-first.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 
+// Test writers require a local backend and an exact workspace. The
+// canonical handler independently requires an authenticated worker.
+export function localWriterTest(org: string) {
+  return (
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(org) &&
+    Deno.env.get("BYLDA_PRACTICE_WRITER_TEST_ORG") === org &&
+    /^(?:https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?|https:\/\/mock\.invalid)\/?$/.test(
+      Deno.env.get("SUPABASE_URL") ?? "",
+    )
+  );
+}
 // Never take rollout scope, keys or offer defaults from request parameters.
 // Global release has an explicit off switch. Never accept a mode from a client.
 export function mainRoute(org: string) {
@@ -69,14 +90,22 @@ export async function terraOffer(
 }
 type TerraResult = Awaited<ReturnType<typeof terraFirst>>;
 type Packet = Pick<TerraResult, "revision" | "practice"> & {
-  finding: TerraResult["finding"] & { actionEvidence?: number[] };
+  finding: TerraResult["finding"] & { actionEvidence?: number[]; proofEvidence?: number[] };
 };
-export function currentPacket(results: unknown, source: Evidence[], revision = terraRevision) {
+export function currentPacket(
+  results: unknown,
+  source: Evidence[],
+  revision = terraRevision,
+  allowLocalWriter = false,
+) {
   if (!Array.isArray(results) || results.length !== 1 || results[0]?.complete !== true) return null;
   const packet: Packet = results[0].terra;
   if (packet?.revision !== revision || !packet.finding) return null;
-  const { finding, practice } = packet;
+  const { finding, practice: original } = packet;
+  const joint = revision === jointCoachRevision;
   if (
+    typeof finding.next !== "string" ||
+    (joint && (typeof finding.need !== "string" || typeof finding.coaching !== "string")) ||
     !Array.isArray(finding.evidence) ||
     !finding.evidence.length ||
     finding.evidence.some((id) => !Number.isSafeInteger(id) || !source[id])
@@ -93,22 +122,70 @@ export function currentPacket(results: unknown, source: Evidence[], revision = t
     )
       return null;
     if (
-      practice &&
-      (practice.finding?.next !== finding.next ||
-        JSON.stringify(practice.finding.actionEvidence) !== JSON.stringify(action))
+      original &&
+      (original.finding?.next !== finding.next ||
+        JSON.stringify(original.finding.actionEvidence) !== JSON.stringify(action))
     )
       return null;
-  } else if (practice?.finding?.actionEvidence !== undefined) return null;
+  } else if (original?.finding?.actionEvidence !== undefined) return null;
   if (
-    practice &&
-    (source[practice.turn]?.speaker !== "customer" || !finding.evidence.includes(practice.turn))
+    original &&
+    (source[original.turn]?.speaker !== "customer" || !finding.evidence.includes(original.turn))
   )
     return null;
+  const proof = finding.proofEvidence ?? finding.evidence;
+  if (!Array.isArray(proof) || proof.some((id) => !finding.evidence.includes(id))) return null;
+  const practice =
+    joint &&
+    original &&
+    typeof original.scenario === "string" &&
+    typeof original.question === "string"
+      ? { ...original, ...attributePractice(source, proof, original.scenario, original.question) }
+      : original;
+  const action = finding.actionEvidence ?? [];
+  const next = joint
+    ? scopeAssent(reviewCommercialCopy(finding.next, action, source), action, source) ||
+      "No next action could be verified."
+    : finding.next;
+  const reviewed = joint
+    ? { ...finding, ...reviewCoachingFinding(finding, proof, source), next }
+    : finding;
+  const alternate = practice?.alternate;
+  const validAlternate =
+    alternate && (!joint || supportedPractice(source, proof, [alternate.when, alternate.follow]))
+      ? alternate
+      : undefined;
+  const lines = practice
+    ? [
+        practice.scenario,
+        practice.question,
+        practice.when,
+        practice.follow,
+        validAlternate?.when,
+        validAlternate?.follow,
+      ].filter((line): line is string => typeof line === "string" && !!line)
+    : [];
+  // Preserve reviewed evidence without starting inference or changing
+  // stored records when an older script fails the current verifier.
+  const usable =
+    practice &&
+    (!practice.method?.tailored || allowLocalWriter) &&
+    (!joint || supportedPractice(source, proof, lines)) &&
+    groundedRehearsal(source, lines.join(" ")) &&
+    respectsDeferral(
+      source,
+      practice.question,
+      [practice.follow, validAlternate?.follow].filter(Boolean).join(" "),
+    );
   return {
     shared: true,
     canGenerate: false,
-    state: practice ? "available" : "withheld",
-    practice: practice ?? undefined,
-    finding: practice ? undefined : finding,
+    state: usable ? "available" : "withheld",
+    practice: usable
+      ? joint
+        ? { ...practice, ...(alternate ? { alternate: validAlternate } : {}), finding: reviewed }
+        : practice
+      : undefined,
+    finding: usable ? undefined : reviewed,
   };
 }

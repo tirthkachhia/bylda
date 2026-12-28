@@ -88,6 +88,18 @@ export async function importCall(
       .maybeSingle();
     if (!rep) return json({ error: "Rep not found in this workspace" }, 400);
   }
+  // The manual uploader emits UTC via toISOString(). Never infer an
+  // occurrence time from upload time or override a connector timestamp.
+  const manualTime = source ? null : body.started_at;
+  if (
+    manualTime != null &&
+    (typeof manualTime !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(manualTime) ||
+      !Number.isFinite(Date.parse(manualTime)) ||
+      new Date(manualTime).toISOString() !== manualTime ||
+      Date.parse(manualTime) > Date.now())
+  )
+    return json({ error: "Choose a valid call time in the past." }, 400);
   const transcriptInput = typeof body.transcript === "string" ? body.transcript.trim() : "";
   const details = typeof body.details === "string" ? body.details.trim() : "";
   const audioPath = typeof body.audio_path === "string" ? body.audio_path : "";
@@ -324,6 +336,7 @@ export async function importCall(
     rep_id: repId ?? null,
     status: "completed",
     direction: source?.direction ?? "outbound",
+    ...(manualTime ? { started_at: manualTime } : {}),
     ...(source
       ? {
           duration: source.duration,

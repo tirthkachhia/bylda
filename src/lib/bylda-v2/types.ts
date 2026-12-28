@@ -159,6 +159,7 @@ export type ReportSnapshot = {
   available: boolean;
 };
 export type IntelligenceSnapshot = {
+  salesSources?: { call: string; label: string }[];
   id: string;
   title: string;
   kind: "fingerprint" | "comparison" | "timeline" | "report";
@@ -174,6 +175,7 @@ export type ActionConfirmation = {
   version: number;
 };
 export type AskMessage = {
+  historyId?: string;
   salesSources?: { call: string; label: string }[];
   id: string;
   role: "user" | "assistant";
@@ -255,6 +257,12 @@ export type InvestigationData = {
     example: string;
   }[];
 };
+export type AskThread = {
+  id?: string;
+  scope: string;
+  title: string;
+  updatedAt: string;
+};
 export interface FrontendService {
   readonly mode: "demo" | "live";
   readonly context?: {
@@ -264,13 +272,29 @@ export interface FrontendService {
     manager: boolean;
   };
   load(signal?: AbortSignal): Promise<WorkspaceData>;
-  ask(messages: AskMessage[], scope: string, signal?: AbortSignal): Promise<AskMessage>;
+  ask(
+    messages: AskMessage[],
+    scope: string,
+    signal?: AbortSignal,
+    threadId?: string,
+  ): Promise<AskMessage>;
   saveObjective(
     objective: DevelopmentObjective,
     expectedVersion: number,
   ): Promise<WriteReceipt<DevelopmentObjective>>;
   execute(action: ActionConfirmation): Promise<WriteReceipt<ActionConfirmation>>;
-  restoreConversation?(scope: string, signal?: AbortSignal): Promise<AskMessage[]>;
+  listThreads?(signal: AbortSignal): Promise<AskThread[]>;
+  branchChat?(
+    scope: string,
+    threadId: string | undefined,
+    answerId: string,
+    signal: AbortSignal,
+  ): Promise<string>;
+  restoreConversation?(
+    scope: string,
+    signal?: AbortSignal,
+    threadId?: string,
+  ): Promise<AskMessage[]>;
   checkAction?(action: ActionConfirmation): Promise<ActionConfirmation>;
   loadMoreCalls?(
     offset: number,

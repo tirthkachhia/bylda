@@ -84,7 +84,11 @@ it("keeps the interpretation prominent and out of copied role-play dialogue", as
     ),
   );
   expect(host.querySelector("strong")?.textContent).toBe(finding.coaching);
-  expect(host.querySelector("details")?.textContent).toContain(finding.next);
+  const actual = host.querySelector('[aria-label="Call outcome"]');
+  expect(actual?.textContent).toContain(finding.next);
+  expect(actual?.closest("details")).toBeNull();
+  expect(host.querySelector("details")?.textContent).not.toContain(finding.next);
+  expect(host.textContent!.indexOf(finding.next)).toBeLessThan(host.textContent!.indexOf(scenario));
   await click("Copy script");
   expect(writeText).toHaveBeenCalledWith(
     ["Practice buyer · " + scenario, practice.question, practice.when, practice.follow].join("\n"),

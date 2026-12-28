@@ -1,3 +1,5 @@
+import { assignedPlaybook } from "../_shared/coaching/assigned-playbook.ts";
+import { methodsRevision } from "../_shared/coaching/sales-methods.ts";
 import { progressiveRevision } from "../_shared/coaching/progressive-coach.ts";
 import { buildSalesOntology } from "../_shared/coaching/sales-ontology.ts";
 import type { StageReview } from "../_shared/coaching/conversation-review.ts";
@@ -10,6 +12,7 @@ import {
   terraEnabled,
   terraOffer,
   currentPacket,
+  localWriterTest,
 } from "../_shared/coaching/terra-route.ts";
 import { jointCoachRevision } from "../_shared/coaching/joint-coach.ts";
 import { evidenceRevision } from "../_shared/coaching/terra-evidence.ts";
@@ -156,7 +159,28 @@ Deno.serve(async (req: Request) => {
         })
       )
         return null;
-      const sales = await loadSalesContext(db, org);
+      const saved = await loadSalesContext(db, org);
+      const assigned =
+        saved?.context.enabled !== false && (src.methods_revision || (saved && correction))
+          ? await assignedPlaybook(db, org, run.rep_id, correction)
+          : null;
+      if (
+        !correction &&
+        src.methods_revision &&
+        (src.methods_revision !== methodsRevision ||
+          src.assigned_version !== (assigned?.id ?? null))
+      )
+        return null;
+      const sales =
+        assigned?.text && saved
+          ? {
+              ...saved,
+              context: {
+                ...saved.context,
+                playbook: [assigned.text, saved.context.playbook].join("\n\n"),
+              },
+            }
+          : saved;
       const sharedRead =
         ["read", "rate"].includes(input.action) &&
         !correction &&
@@ -219,6 +243,7 @@ Deno.serve(async (req: Request) => {
         fast,
         org,
         sales,
+        assignedId: assigned?.id,
         canGenerate: manager.data === true,
         source: live,
         hints,
@@ -295,7 +320,12 @@ Deno.serve(async (req: Request) => {
         .eq("status", "completed")
         .maybeSingle();
       if (job.error || !job.data) return unavailable();
-      const packet = currentPacket(job.data.results, info.source, src.review_protocol);
+      const packet = currentPacket(
+        job.data.results,
+        info.source,
+        src.review_protocol,
+        src.practice_writer === "local-test-v1" && localWriterTest(info.org),
+      );
       if (!packet) return unavailable();
       if (packet.practice && input.action === "rate") {
         const { data: saved, error } = await db
@@ -464,8 +494,9 @@ Deno.serve(async (req: Request) => {
     }
     if (input.action === "preview")
       return json({ error: "Refresh to use your saved team profile." }, 409);
+    const revisionFor = (key: string) => (info.assignedId ? key + "@" + info.assignedId : key);
     const snapshot = async () => {
-      const revisions = [...info.moments.values()].map(momentRevision);
+      const revisions = [...info.moments.values()].map(momentRevision).map(revisionFor);
       const meta = { state: "available", version: sales.version, canGenerate };
       if (!revisions.length)
         return json({
@@ -493,7 +524,10 @@ Deno.serve(async (req: Request) => {
       if (prior?.error) throw prior.error;
       const stages = renderStages(
         info.moments,
-        [...active.data, ...(prior?.data ?? [])],
+        [...active.data, ...(prior?.data ?? [])].map((row) => ({
+          ...row,
+          revision: row.revision.split("@")[0],
+        })),
         sales.version,
         canGenerate,
         Date.now(),
@@ -518,9 +552,9 @@ Deno.serve(async (req: Request) => {
       organization_id: org,
       version: sales.version,
       revision: moment
-        ? momentRevision(moment)
+        ? revisionFor(momentRevision(moment))
         : correction
-          ? correctionRevision
+          ? revisionFor(correctionRevision)
           : info.hints
             ? groundedRevision
             : pilot
@@ -540,7 +574,11 @@ Deno.serve(async (req: Request) => {
       if (canGenerate) {
         const { data } = await cache()
           .select("version,result")
-          .match({ organization_id: org, run_id: run.id, revision: correctionRevision })
+          .match({
+            organization_id: org,
+            run_id: run.id,
+            revision: revisionFor(correctionRevision),
+          })
           .lt("version", sales.version)
           .eq("result->>state", "available")
           .order("version", { ascending: false })
@@ -621,6 +659,7 @@ Deno.serve(async (req: Request) => {
     if (
       !after?.canGenerate ||
       after.sales?.version !== sales.version ||
+      after.assignedId !== info.assignedId ||
       JSON.stringify(after.hints) !== JSON.stringify(info.hints) ||
       after.candidate?.rep.turn_id !== info.candidate?.rep.turn_id ||
       (conversation && JSON.stringify([...after.moments]) !== JSON.stringify([...info.moments]))

@@ -1421,3 +1421,72 @@
   color: var(--dim);
   margin-bottom: 6px;
 }
+
+/* Saved conversations use the same light and dark palettes as Ask. */
+.ed-room .ed-chats {
+  padding: 12px var(--ask-inset) 18px;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.ed-room .ed-chats input {
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.ed-room .ed-chats button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.ed-room .ed-chats button:is(:hover, [aria-current="true"]) {
+  color: var(--b2-blue);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.ed-room .ed-chats small {
+  color: var(--dim);
+  text-transform: capitalize;
+}
+.ed-room .ed-chats div:not(:empty) + p {
+  display: none;
+}
+.ed-room header .ed-scope {
+  min-width: 0;
+}
+.ed-room header .ed-scope > button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.ed-room header .ed-scope > button svg {
+  display: inline;
+}
+.ed-room header > button {
+  flex-shrink: 0;
+  min-height: 36px;
+}
+@media (max-width: 500px) {
+  .ed-room header:has([aria-label="Saved chats"]) {
+    gap: 7px;
+  }
+  .ed-room header:has([aria-label="Saved chats"]) .ed-revisit,
+  .ed-room header:has([aria-label="Saved chats"]) kbd {
+    display: none;
+  }
+  .ed-room header:has([aria-label="Saved chats"]) > button {
+    min-width: 30px;
+    justify-content: center;
+  }
+}

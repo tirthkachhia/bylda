@@ -9,7 +9,7 @@ import {
 } from "../../../../supabase/functions/_shared/coaching/script-feedback";
 import { Action, Go } from "../primitives";
 import { useWorkspace } from "../context";
-import { HandoffEvidence, PracticeScript } from "./PracticeScript";
+import { CallOutcome, PracticeScript } from "./PracticeScript";
 import "./next-call-practice.css";
 
 function practiceError(error: unknown, fallback: string) {
@@ -42,8 +42,7 @@ function FindingOnly({
         <strong>{finding.coaching}</strong>
       </p>
       <p>{finding.need}</p>
-      <p>{finding.next}</p>
-      <HandoffEvidence finding={finding} call={call} run={run} />
+      <CallOutcome finding={finding} call={call} run={run} />
       <small className="b2-meta">No verified rehearsal for this exchange.</small>
       {finding.evidence.length > 0 && (
         <Go area="call" id={call} view={"canonical:" + run + ":" + finding.evidence[0]}>

@@ -103,3 +103,34 @@ it("allows the same update's delivery channel before assent, with both selected 
   ])
     expect(test([s[0], { ...s[1], text }, s[2], { ...s[1], turn_id: 3 }])).toEqual([]);
 });
+
+it("keeps a reviewed callback day supplied immediately after the buyer authorizes the channel", () => {
+  const action = "Call the office on Friday to speak with the director.";
+  const agreed = turns(
+    ["rep", "Should I call the office?"],
+    ["customer", "You can call here."],
+    ["customer", "She'll be here on Friday."],
+  );
+  const label = "Follow-up accepted: call the office Friday to reach the director.";
+  const valid = context(agreed, label);
+  const read = (s = agreed, ctx: SupportContext | undefined = valid, proposal = action) =>
+    acceptedCommitments(s, [proposal], [{ index: 0, proposal: 0, acceptance: 1 }], ctx);
+  expect(read()).toEqual([{ action, proposal: 0, acceptance: 1, supporting: [2] }]);
+  expect(read(agreed, context(agreed, "No call agreed."))).toEqual([]);
+  expect(read(agreed, context(agreed.slice(0, 2), label))).toEqual([]);
+  expect(read(agreed, valid, action.replace("office", "store"))).toEqual([]);
+  expect(read(agreed, valid, action.replace("director", "owner"))).toEqual([]);
+  expect(read(agreed, valid, "Call the office on Friday at 9:00.")).toEqual([]);
+  expect(read(agreed, valid, "Call the office on Friday for a confirmed appointment.")).toEqual([]);
+  for (const change of [
+    "Maybe she'll be here on Friday.",
+    "She'll be here on Friday if she can.",
+    "She'll be here on Monday.",
+  ]) {
+    const s = [...agreed.slice(0, 2), { ...agreed[2], text: change }];
+    expect(read(s, context(s, label))).toEqual([]);
+  }
+  expect(read([...agreed, { ...agreed[0], turn_id: 3, text: "Actually, let's wait." }])).toEqual(
+    [],
+  );
+});

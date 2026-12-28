@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import {
   callOutcome,
   formatDuration,
-  formatWhen,
+  formatCallTime,
   segmentLines,
   type CoachingCall,
 } from "@/lib/coaching/calls";
@@ -304,7 +304,7 @@ export function CallDetail({
               {[
                 call.repName ?? "Unassigned rep",
 
-                formatWhen(call.started_at ?? call.created_at),
+                formatCallTime(call),
                 call.duration != null && formatDuration(call.duration),
                 call.direction,
               ]

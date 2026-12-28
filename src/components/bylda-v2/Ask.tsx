@@ -6,11 +6,13 @@ import {
   ChevronDown,
   ArrowLeft,
   ArrowRight,
+  History,
+  SquarePen,
   X,
 } from "lucide-react";
 import { askSpecimen } from "@/lib/bylda-v2/ask-specimens";
 import { useEffect, useRef, useState } from "react";
-import type { AskMessage, ActionConfirmation } from "@/lib/bylda-v2/types";
+import type { AskMessage, AskThread, ActionConfirmation } from "@/lib/bylda-v2/types";
 import { useWorkspace } from "./context";
 import { Action, Field, Go, Notice } from "./primitives";
 import { contextScope } from "@/lib/bylda-v2/ask-scope";
@@ -21,16 +23,22 @@ import { measure } from "@/lib/bylda-v2/fixtures";
 export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: string }) {
   const { service, role, location, notify, personalId, data, go } = useWorkspace();
   const currentScope = contextScope(role, personalId, location.area, location.id, location.repId);
+  const [threads, setThreads] = useState<AskThread[]>([]);
+  const [threadId, setThreadId] = useState<string>();
+  const [showThreads, setShowThreads] = useState(false);
+  const [search, setSearch] = useState("");
+  const restoring = useRef<AbortController | null>(null);
   const [scope, setScope] = useState(currentScope);
   const subject = scope.split(" · ")[0].split(":")[0];
+  const currentView = scope.split(" · ")[0] === currentScope.split(" · ")[0];
   const scopeLabel =
     (
       {
         personal: "My conversations",
-        call: "This call",
-        report: "This report",
+        call: currentView ? "This call" : "Saved call",
+        report: currentView ? "This report" : "Saved report",
         reports: "Reports",
-        calls: "Calls",
+        calls: scope.startsWith("calls:") ? "Selected rep" : "Calls",
         workspace: "Team workspace",
       } as Record<string, string>
     )[subject] ?? "Workspace";
@@ -85,6 +93,62 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   const composer = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     request = useRef<AbortController | null>(null);
+  function switchScope(next: string) {
+    setScopeOpen(false);
+    if (!service.listThreads) return setScope(next);
+    void openChat(next);
+  }
+  async function openChat(next: string, selected?: AskThread, fresh = false) {
+    restoring.current?.abort();
+    const controller = new AbortController();
+    restoring.current = controller;
+    const signal = controller.signal;
+    setShowThreads(false);
+    setScopeOpen(false);
+    setSearch("");
+    setPage(null);
+    setClip(0);
+    setDraft("");
+    setError("");
+    setScope(next);
+    setMessages([]);
+    setRestored(false);
+    setThreadId(undefined);
+    try {
+      let active = selected;
+      if (service.listThreads && !selected && !fresh) {
+        const list = await service.listThreads(signal);
+        if (signal.aborted) return;
+        setThreads(list);
+        active = list.find(
+          (t) =>
+            t.scope === next.split(" · ")[0] ||
+            (next.startsWith("personal:") && t.scope.startsWith("personal:")),
+        );
+        if (active) setScope(active.scope);
+      }
+      if (fresh || (service.listThreads && !active)) {
+        setThreadId(crypto.randomUUID());
+        return;
+      }
+      const history = active?.id
+        ? await service.restoreConversation!(active.scope, signal, active.id)
+        : await service.restoreConversation!(active?.scope ?? next, signal);
+      if (signal.aborted) return;
+      setMessages(history);
+      setThreadId(active?.id);
+    } catch (error) {
+      if (signal.aborted) return;
+      // A failed restore must never inherit the last server conversation.
+      setThreadId(crypto.randomUUID());
+      setError(error instanceof Error ? error.message : "Conversation history could not load.");
+    } finally {
+      if (!signal.aborted) {
+        setRestored(true);
+        composer.current?.focus();
+      }
+    }
+  }
   useEffect(() => {
     const initialScope = currentScope;
     setScope(initialScope);
@@ -94,6 +158,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     setError("");
     setMessages([]);
     setRestored(false);
+    setThreads([]);
+    setShowThreads(false);
     composer.current?.focus();
     if (service.mode === "demo") {
       try {
@@ -118,29 +184,14 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       }
     }
     if (service.mode === "live" && service.restoreConversation) {
-      const controller = new AbortController();
-      void service
-        .restoreConversation(initialScope, controller.signal)
-        .then((history) => {
-          if (!controller.signal.aborted) setMessages(history);
-        })
-        .catch((error) => {
-          if (!controller.signal.aborted)
-            setError(
-              error instanceof Error ? error.message : "Conversation history could not load.",
-            );
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setRestored(true);
-        });
+      void openChat(initialScope);
       return () => {
-        controller.abort();
+        restoring.current?.abort();
         request.current?.abort();
       };
     }
     setRestored(true);
     return () => request.current?.abort();
-    // Explicit menu changes keep the conversation. A different view restores its own history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [service, storageKey, currentScope]);
   useEffect(() => {
@@ -178,14 +229,59 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     const controller = new AbortController();
     request.current = controller;
     try {
-      const response = await service.ask(thread, scope, controller.signal);
-      if (!controller.signal.aborted) setMessages((v) => [...v, response]);
+      const viewed =
+        page !== null && page >= 0
+          ? messages.filter((m) => m.role === "assistant")[page]
+          : undefined;
+      const context = viewed
+        ? [...messages.slice(0, messages.indexOf(viewed) + 1), message]
+        : thread;
+      const response = await service.ask(context, scope, controller.signal, threadId);
+      if (!controller.signal.aborted) {
+        setMessages((v) => [...v, response]);
+        if (service.listThreads) {
+          const key = scope.split(" · ")[0];
+          setThreads((list) => {
+            const same = (t: AskThread) => t.id === threadId && t.scope === key;
+            const title = list.find(same)?.title ?? message.content.slice(0, 100);
+            return [
+              { id: threadId, scope: key, title, updatedAt: new Date().toISOString() },
+              ...list.filter((t) => !same(t)),
+            ];
+          });
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setMessages((current) => current.filter((entry) => entry.id !== message.id));
         setDraft(prompt);
         setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
       }
+    } finally {
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  async function branch(answerId: string, question: string) {
+    if (!service.branchChat || busy || request.current || !restored) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await service.branchChat(scope, threadId, answerId, controller.signal);
+      if (controller.signal.aborted) return;
+      const next = {
+        id,
+        scope: scope.split(" · ")[0],
+        title: "Branch · " + question.slice(0, 100),
+        updatedAt: new Date().toISOString(),
+      };
+      setThreads((list) => [next, ...list]);
+      await openChat(next.scope, next);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setError(error instanceof Error ? error.message : "Check Saved chats before trying again.");
     } finally {
       if (request.current === controller) request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -276,16 +372,14 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     <div className="b2-ask-scope">
       <Action
         onClick={() => {
-          setScope(currentScope);
-          setScopeOpen(false);
+          switchScope(currentScope);
         }}
       >
         Current view
       </Action>
       <Action
         onClick={() => {
-          setScope(`personal:${personalId} · own and shared evidence`);
-          setScopeOpen(false);
+          switchScope(`personal:${personalId} · own and shared evidence`);
         }}
       >
         My conversations
@@ -293,8 +387,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       {role === "manager" && (
         <Action
           onClick={() => {
-            setScope("workspace · Last 30 days");
-            setScopeOpen(false);
+            switchScope("workspace · Authorized retained evidence");
           }}
         >
           Team workspace
@@ -322,7 +415,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         ref={room}
         className="ed-room"
         aria-label="Ask Bylda conversation"
-        data-reading={reading}
+        data-reading={reading && !showThreads}
         onCancel={onClose}
         onClick={(event) => {
           if (event.target === event.currentTarget) onClose();
@@ -333,12 +426,41 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
             <Signature />
           </button>
           <div className="ed-scope">
-            <button aria-expanded={scopeOpen} onClick={() => setScopeOpen((v) => !v)}>
+            <button
+              disabled={busy || !restored}
+              aria-expanded={scopeOpen}
+              onClick={() => setScopeOpen((v) => !v)}
+            >
               {scopeLabel} <ChevronDown size={15} />
             </button>
             {scopeMenu}
           </div>
-          {pages.length > 0 && (
+          {service.listThreads && (
+            <>
+              <button
+                aria-label="Saved chats"
+                title="Saved chats"
+                aria-expanded={showThreads}
+                disabled={busy || !restored}
+                onClick={() => {
+                  setScopeOpen(false);
+                  setSearch("");
+                  setShowThreads((v) => !v);
+                }}
+              >
+                <History size={18} />
+              </button>
+              <button
+                aria-label="New chat"
+                title="New chat"
+                disabled={busy || !restored}
+                onClick={() => void openChat(scope, undefined, true)}
+              >
+                <SquarePen size={18} />
+              </button>
+            </>
+          )}
+          {pages.length > 0 && !showThreads && (
             <button
               disabled={busy}
               className="ed-revisit"
@@ -357,196 +479,263 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
             <X size={21} />
           </button>
         </header>
-        <div className="ed-room-body">
-          {reading ? (
-            <div key={index} className="ed-answer">
-              <section>
-                <div className="ed-caption">
-                  <Voice /> Ask Bylda
-                  {pages.length > 1 && (
-                    <select
-                      aria-label="Question history"
-                      disabled={busy}
-                      value={index}
-                      onChange={(e) => {
-                        setPage(Number(e.target.value));
-                        setClip(0);
-                      }}
-                    >
-                      {pages.map((p, i) => (
-                        <option key={i} value={i}>
-                          {String(i + 1).padStart(2, "0")} / {String(pages.length).padStart(2, "0")}{" "}
-                          · {p.question || "Answer"}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                {current.question && <h2>{current.question}</h2>}
-                <div aria-live="polite">
-                  {answer ? (
-                    <>
-                      <p>
-                        {answer.content.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, position) => {
-                          if (position % 2 === 0) return part;
-                          const ids = part.slice(1, -1).split(/,\s*/);
-                          const indices = ids.map((id) => sources.findIndex((s) => s.id === id));
-                          if (indices.some((i) => i < 0)) return part;
-                          return indices.map((i) => (
-                            <button
-                              type="button"
-                              key={position + "-" + i}
-                              className="ed-citation"
-                              aria-label={"Show excerpt " + sources[i].id}
-                              aria-pressed={clip === i}
-                              onClick={() => {
-                                setClip(i);
-                                evidence.current?.focus({ preventScroll: true });
-                                evidence.current?.scrollIntoView?.({ block: "nearest" });
-                              }}
-                            >
-                              [{sources[i].id}]
-                            </button>
-                          ));
-                        })}
-                      </p>
-                      {!sources.length &&
-                        current.question &&
-                        !answer.action &&
-                        !answer.salesSources &&
-                        /^(?:I couldn’t find a supported answer|I couldn’t verify the answer|The saved evidence is insufficient)/.test(
-                          answer.content,
-                        ) && (
-                          <Action
-                            disabled={
-                              busy ||
-                              !restored ||
-                              !!draft.trim() ||
-                              (!!answer.scope && answer.scope !== scope)
-                            }
-                            onClick={() => void send(undefined, current.question)}
-                          >
-                            Check again
-                          </Action>
-                        )}
-                      {reviewAction(answer)}
-                    </>
-                  ) : busy ? (
-                    <p role="status">Reading available evidence…</p>
-                  ) : (
-                    <p>No answer available.</p>
-                  )}
-                </div>
-              </section>
-              {source || answer?.salesSources?.length ? (
-                <aside ref={evidence} tabIndex={-1} aria-label="Answer evidence">
-                  {answer?.salesSources?.length ? (
-                    <>
-                      <div className="ed-caption">
-                        Linked calls · Latest {answer.salesSources.length}
-                      </div>
-                      {answer.salesSources.map((r) => (
-                        <button
-                          key={r.call}
-                          className="b2-evidence-reference"
-                          onClick={() => {
-                            onClose();
-                            go("call", undefined, r.call);
-                          }}
-                        >
-                          {r.label} <ArrowUpRight size={17} />
-                        </button>
-                      ))}
-                    </>
-                  ) : source ? (
-                    <>
-                      <div className="ed-caption">
-                        Call evidence [{source.id}]{" "}
-                        <span>
-                          {clip + 1} / {sources.length}
-                        </span>
-                        {sources.length > 1 && (
-                          <div className="ed-step">
-                            <button
-                              aria-label="Previous excerpt"
-                              onClick={() => setClip((clip + sources.length - 1) % sources.length)}
-                            >
-                              <ArrowLeft size={16} />
-                            </button>
-                            <button
-                              aria-label="Next excerpt"
-                              onClick={() => setClip((clip + 1) % sources.length)}
-                            >
-                              <ArrowRight size={16} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        className="b2-evidence-reference"
-                        key={source.id}
-                        onClick={() =>
-                          go(
-                            "call",
-                            (source.runKind === "canonical" ? "canonical" : "source") +
-                              ":" +
-                              source.runId +
-                              ":" +
-                              source.turnId,
-                            source.conversationId,
-                          )
-                        }
-                      >
-                        <span>
-                          <AudioLines size={17} />{" "}
-                          {source.seconds != null && time(source.seconds) + " · "}
-                          {source.speaker === "rep" ? "Rep" : source.speaker}
-                        </span>
-                        <q>{source.text}</q>
-                        <span>
-                          Open in call <ArrowUpRight size={17} />
-                        </span>
-                      </button>
-                    </>
-                  ) : null}
-                </aside>
-              ) : null}
-            </div>
-          ) : (
-            <div className="ed-intro">
-              <div className="ed-aura" data-active={!!draft}>
-                <Contours />
-                <Imprint orb total={0} missed={0} busy={!!draft} />
-              </div>
-              <h2>Ask Bylda</h2>
-            </div>
-          )}
-          <div className="ed-input">
-            {error && <Notice tone="error">{error}</Notice>}
-            <form onSubmit={send}>
-              <input
-                ref={composer}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder={reading ? "Ask a follow-up…" : "Ask about your calls…"}
-                aria-label="Message to Ask Bylda"
-                maxLength={2000}
-              />
-              <button aria-label="Send" type="submit" disabled={busy || !restored || !draft.trim()}>
-                <ArrowUp size={22} />
-              </button>
-            </form>
-            {!reading && (
-              <div className="ed-prompts">
-                {prompts.map((t) => (
-                  <button key={t} disabled={!restored} onClick={() => void send(undefined, t)}>
-                    {t} <ArrowUpRight size={14} />
+        {showThreads ? (
+          <section className="ed-chats" aria-label="Saved conversations">
+            <input
+              type="search"
+              aria-label="Search saved chats"
+              placeholder="Search saved chats"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <div>
+              {threads
+                .filter((t) => t.title.toLowerCase().includes(search.trim().toLowerCase()))
+                .map((t) => (
+                  <button
+                    key={t.scope + ":" + t.id}
+                    aria-current={
+                      t.id === threadId && t.scope === scope.split(" · ")[0] ? "true" : undefined
+                    }
+                    onClick={() => void openChat(t.scope, t)}
+                  >
+                    <strong>{t.title}</strong>
+                    <small>
+                      {t.scope.split(":")[0]} ·{" "}
+                      {new Date(t.updatedAt).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </small>
                   </button>
                 ))}
+            </div>
+            <p>
+              {threads.length ? "No matching chats." : "Your first question starts a saved chat."}
+            </p>
+          </section>
+        ) : (
+          <div className="ed-room-body">
+            {reading ? (
+              <div key={index} className="ed-answer">
+                <section>
+                  <div className="ed-caption">
+                    <Voice /> Ask Bylda
+                    {pages.length > 1 && (
+                      <select
+                        aria-label="Question history"
+                        disabled={busy}
+                        value={index}
+                        onChange={(e) => {
+                          setPage(Number(e.target.value));
+                          setClip(0);
+                        }}
+                      >
+                        {pages.map((p, i) => (
+                          <option key={i} value={i}>
+                            {String(i + 1).padStart(2, "0")} /{" "}
+                            {String(pages.length).padStart(2, "0")} · {p.question || "Answer"}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  {current.question && <h2>{current.question}</h2>}
+                  <div aria-live="polite">
+                    {answer ? (
+                      <>
+                        <p>
+                          {answer.content.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, position) => {
+                            if (position % 2 === 0) return part;
+                            const ids = part.slice(1, -1).split(/,\s*/);
+                            const indices = ids.map((id) => sources.findIndex((s) => s.id === id));
+                            if (indices.some((i) => i < 0)) return part;
+                            return indices.map((i) => (
+                              <button
+                                type="button"
+                                key={position + "-" + i}
+                                className="ed-citation"
+                                aria-label={"Show excerpt " + sources[i].id}
+                                aria-pressed={clip === i}
+                                onClick={() => {
+                                  setClip(i);
+                                  evidence.current?.focus({ preventScroll: true });
+                                  evidence.current?.scrollIntoView?.({ block: "nearest" });
+                                }}
+                              >
+                                [{sources[i].id}]
+                              </button>
+                            ));
+                          })}
+                        </p>
+                        {!sources.length &&
+                          current.question &&
+                          !answer.action &&
+                          !answer.salesSources &&
+                          /^(?:I couldn’t find a supported answer|I couldn’t verify the answer|The saved evidence is insufficient)/.test(
+                            answer.content,
+                          ) && (
+                            <Action
+                              disabled={
+                                busy ||
+                                !restored ||
+                                !!draft.trim() ||
+                                (!!answer.scope && answer.scope !== scope)
+                              }
+                              onClick={() => void send(undefined, current.question)}
+                            >
+                              Check again
+                            </Action>
+                          )}
+                        {answer.historyId && sources.length > 0 && service.branchChat && (
+                          <Action
+                            disabled={busy || !!draft.trim()}
+                            onClick={() => void branch(answer.historyId!, current.question)}
+                          >
+                            Start new chat from this answer
+                          </Action>
+                        )}
+                        {reviewAction(answer)}
+                      </>
+                    ) : busy ? (
+                      <p role="status">Reading available evidence…</p>
+                    ) : (
+                      <p>No answer available.</p>
+                    )}
+                  </div>
+                </section>
+                {source || answer?.salesSources?.length ? (
+                  <aside ref={evidence} tabIndex={-1} aria-label="Answer evidence">
+                    {answer?.salesSources?.length ? (
+                      <>
+                        <div className="ed-caption">
+                          Linked calls · Latest {answer.salesSources.length}
+                        </div>
+                        {answer.salesSources.map((r) => (
+                          <button
+                            key={r.call}
+                            className="b2-evidence-reference"
+                            onClick={() => {
+                              onClose();
+                              go("call", undefined, r.call);
+                            }}
+                          >
+                            {r.label} <ArrowUpRight size={17} />
+                          </button>
+                        ))}
+                      </>
+                    ) : source ? (
+                      <>
+                        <div className="ed-caption">
+                          Call evidence [{source.id}]{" "}
+                          <span>
+                            {clip + 1} / {sources.length}
+                          </span>
+                          {sources.length > 1 && (
+                            <div className="ed-step">
+                              <button
+                                aria-label="Previous excerpt"
+                                onClick={() =>
+                                  setClip((clip + sources.length - 1) % sources.length)
+                                }
+                              >
+                                <ArrowLeft size={16} />
+                              </button>
+                              <button
+                                aria-label="Next excerpt"
+                                onClick={() => setClip((clip + 1) % sources.length)}
+                              >
+                                <ArrowRight size={16} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          className="b2-evidence-reference"
+                          key={source.id}
+                          onClick={() =>
+                            go(
+                              "call",
+                              (source.runKind === "canonical" ? "canonical" : "source") +
+                                ":" +
+                                source.runId +
+                                ":" +
+                                source.turnId,
+                              source.conversationId,
+                            )
+                          }
+                        >
+                          <span>
+                            <AudioLines size={17} />{" "}
+                            {source.seconds != null && time(source.seconds) + " · "}
+                            {source.speaker === "rep" ? "Rep" : source.speaker}
+                          </span>
+                          <q>{source.text}</q>
+                          <span>
+                            Open in call <ArrowUpRight size={17} />
+                          </span>
+                        </button>
+                      </>
+                    ) : null}
+                  </aside>
+                ) : null}
+              </div>
+            ) : (
+              <div className="ed-intro">
+                <div className="ed-aura" data-active={!!draft}>
+                  <Contours />
+                  <Imprint orb total={0} missed={0} busy={!!draft} />
+                </div>
+                <h2>Ask Bylda</h2>
               </div>
             )}
+            <div className="ed-input">
+              {error && <Notice tone="error">{error}</Notice>}
+              <form onSubmit={send}>
+                <input
+                  ref={composer}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={reading ? "Ask a follow-up…" : "Ask about your calls…"}
+                  aria-label="Message to Ask Bylda"
+                  maxLength={2000}
+                />
+                <button
+                  aria-label="Send"
+                  type="submit"
+                  disabled={busy || !restored || !draft.trim()}
+                >
+                  <ArrowUp size={22} />
+                </button>
+              </form>
+              {answer?.historyId &&
+                !draft &&
+                !busy &&
+                sources.some((s) => s.speaker === "customer") &&
+                !/contact restriction/i.test(answer.content) && (
+                  <div className="ed-prompts">
+                    {(/\bTry:/i.test(answer.content)
+                      ? ["Make it shorter", "Less salesy"]
+                      : ["What should I say instead?", "Why?"]
+                    ).map((t) => (
+                      <button key={t} onClick={() => void send(undefined, t)}>
+                        {t} <ArrowUpRight size={14} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              {!reading && (
+                <div className="ed-prompts">
+                  {prompts.map((t) => (
+                    <button key={t} disabled={!restored} onClick={() => void send(undefined, t)}>
+                      {t} <ArrowUpRight size={14} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </dialog>
     );
   }

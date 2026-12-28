@@ -1,3 +1,5 @@
+import { PracticeReferences } from "./PracticeReferences";
+import { methods } from "../../../../supabase/functions/_shared/coaching/sales-methods";
 import { useState } from "react";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
 import { Action, Go } from "../primitives";
@@ -29,6 +31,24 @@ export function HandoffEvidence({
   );
 }
 
+export function CallOutcome({
+  finding,
+  call,
+  run,
+}: {
+  finding: NonNullable<Practice["finding"]>;
+  call: string;
+  run: string;
+}) {
+  return (
+    <section className="b2-practice-outcome" aria-label="Call outcome">
+      <h4>How the call ended</h4>
+      <p>{finding.next}</p>
+      <HandoffEvidence finding={finding} call={call} run={run} />
+    </section>
+  );
+}
+
 export function PracticeScript({
   practice,
   call,
@@ -42,6 +62,7 @@ export function PracticeScript({
   const [message, setMessage] = useState("");
   const [second, setSecond] = useState(false);
   const { question, check } = practice;
+  const method = methods.find((m) => m.id === practice.method?.id);
   const { follow, when } = second && practice.alternate ? practice.alternate : practice;
   const buyer = practice.source === "buyer" && practice.scenario;
   const text = [buyer ? "Practice buyer · " + buyer : "", question, when, follow]
@@ -61,6 +82,14 @@ export function PracticeScript({
         <p className="b2-rehearsal-check">
           <strong>{practice.finding.coaching}</strong>
         </p>
+      )}
+      {practice.finding && <CallOutcome finding={practice.finding} call={call} run={run} />}
+      {method && (
+        <details className="b2-handoff-evidence">
+          <summary>Practice focus · {method.title}</summary>
+          <p>{method.move}</p>
+          {practice.method && <PracticeReferences method={practice.method} />}
+        </details>
       )}
       {buyer && (
         <p className="b2-rehearsal-check">
@@ -132,15 +161,7 @@ export function PracticeScript({
       )}
       <details>
         <summary>Why this script?</summary>
-        {practice.finding && (
-          <>
-            <p>{practice.finding.need}</p>
-            <p>
-              <strong>Next step</strong> {practice.finding.next}
-            </p>
-            <HandoffEvidence finding={practice.finding} call={call} run={run} />
-          </>
-        )}
+        {practice.finding && <p>{practice.finding.need}</p>}
         <p>
           {buyer ? (
             <>Practice responding to {practice.topic}.</>

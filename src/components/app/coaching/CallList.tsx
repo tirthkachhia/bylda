@@ -1,4 +1,4 @@
-import { formatDuration, formatWhen, initials, type CoachingCall } from "@/lib/coaching/calls";
+import { formatDuration, formatCallTime, initials, type CoachingCall } from "@/lib/coaching/calls";
 function callStageLabel(call: CoachingCall) {
   if (call.coaching_stage === "queued" || call.coaching_stage === "transcribing")
     return "Transcribing…";
@@ -65,9 +65,7 @@ export function CallList({
                   >
                     {call.contactName}
                   </button>
-                  <p className="mt-1 text-[11px] text-by-text-tertiary">
-                    {formatWhen(call.started_at ?? call.created_at)}
-                  </p>
+                  <p className="mt-1 text-[11px] text-by-text-tertiary">{formatCallTime(call)}</p>
                   <p
                     className={`mt-1 text-[11px] ${call.coaching_stage?.includes("failed") ? "text-red-700" : "text-by-text-secondary"}`}
                   >

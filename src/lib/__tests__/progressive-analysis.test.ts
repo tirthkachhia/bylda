@@ -107,3 +107,18 @@ it("screens every sentence of long multi-action handoffs", () => {
   expect(cleanHandoff(long + " test@example.com")).toBe("");
   expect(cleanHandoff(long + " A guarantee.")).toBe("");
 });
+
+it("reserves room for both shared outputs without changing standalone budgets", async () => {
+  for (const joint of [true, false]) {
+    const ask = vi.fn(async (_o: unknown) =>
+      result({ ...details, insights: { summary: "Timing remains open." } }),
+    );
+    const state = await progressiveStep(source, ask, { ...opts, joint });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0]).toMatchObject({
+      maxTokens: joint ? 8000 : 6000,
+      tool: { name: "analyze_once" },
+    });
+    expect(state.shared?.insights.summary).toBe("Timing remains open.");
+  }
+});

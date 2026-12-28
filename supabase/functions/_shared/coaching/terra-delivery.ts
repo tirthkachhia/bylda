@@ -11,6 +11,7 @@ export async function deliverEvidence(
 ) {
   const standard = { ...options, singleAttempt: true };
   if (!queuedFlex) return send(standard);
+  if (options.tool?.name === "complete_branch") return send({ ...standard, serviceTier: "flex" });
   try {
     return await send({ ...standard, serviceTier: "flex", timeoutMs: 100000 });
   } catch (error) {

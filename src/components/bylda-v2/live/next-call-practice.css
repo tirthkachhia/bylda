@@ -150,21 +150,34 @@
   color: #fff;
 }
 
-.b2-script-reason {
-  flex: 1 0 100%;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.6rem;
+.b2-practice-references {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.b2-practice-references :is(ul, p) {
+  margin: 6px 0;
+}
+.b2-practice-references ul {
+  padding-left: 18px;
+}
+.b2-practice-references a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.b2-script-reason select {
-  min-height: 36px;
-  max-width: 100%;
-  padding-inline: 0.55rem;
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.45rem;
-  color: inherit;
-  background: transparent;
-  font: inherit;
+.b2-next-practice .b2-practice-outcome {
+  display: grid;
+  gap: 0.4rem;
+  border-block: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding-block: 0.9rem;
+  font-size: 0.96rem;
+  line-height: 1.5;
+}
+.b2-next-practice .b2-practice-outcome h4 {
+  margin: 0;
+}
+.b2-next-practice .b2-rehearsal > .b2-rehearsal-check {
+  margin-top: 0;
 }

@@ -5,15 +5,82 @@ type Rep = { id: string; name: string };
 const normalized = (text: string) =>
   text.normalize("NFKC").toLowerCase().replaceAll("’", "'").trim().replace(/\s+/gu, " ");
 
+// Strip conversational wrappers only at sentence boundaries. Leave quotes
+// and the original question intact for retrieval and the answer model.
+function questionCore(question: string) {
+  return normalized(question)
+    .replace(/^(?:ok(?:ay)?|yeah|hey|thanks)[,!. ]+/, "")
+    .replace(
+      /^(?:(?:can|could|would) you )?(?:please |pls |plz )?(?=show |give |tell |write |rewrite |draft |summarize |review |analyze |compare |rate )/,
+      "",
+    )
+    .replace(/(?:[, ]+(?:pls|plz|please|thanks))?[?!.]*$/, "");
+}
+
+const topic =
+  /^(?:(?:the|their|his|her|those|these|that|this|a|an) )?(?:calls?|openers?|greetings?|openings?|intros?|discovery|qualification|budget|price|pricing|costs?|timing|timeline|value|roi|discounts?|competition|competitors?|urgency|pain|rapport|tone|pace|listening|questions?|the buyer|the prospect|risks?|concerns?|blockers?|negotiation|pitch|delivery|outcomes?|follow through|wins?|losses?|mtgs?|deal size|authority|discovery questions?|body language|buying signals?|red flags?|gatekeepers?|deal breakers?|their response|decision makers?|pain points?|objections?|pushback|push back|price objections?|pricing objections?|follow[ -]?ups?|next steps?|next moves?|action items?|close|closing|callbacks?|meetings?|demos?|strengths?|weaknesses|misses|feedback|coaching|practice|alternatives?|scripts?|examples?|evidence|quotes?|specifics?|details?|anything else|what else|more|another one|another|one more)$/;
+
+function shortSubject(q: string) {
+  const switchTo = q.match(
+    /^(?:and|what about|how about|same (?:thing )?for|do (?:the )?same for) ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+  )?.[1];
+  if (
+    switchTo &&
+    !switchTo.includes("'s ") &&
+    !topic.test(switchTo) &&
+    !/^(?:why|then|now|if|what|how|when|where|which|any|more|else|another|doing|trying|handling|getting|booking|asking|making|sending|following|better|new|different|shorter|longer|tighten|rewrite|explain|show|give|do|make)\b/.test(
+      switchTo,
+    )
+  )
+    return switchTo;
+  // Only parse a name before a recognized sales topic. Do not treat
+  // arbitrary text or a prospect mentioned in dialogue as a rep.
+  const compact = q.replace(/^(?:what about|how about|and|show me|give me) /, "");
+  if (topic.test(compact)) return;
+  const named = compact.match(/^([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s (.+)$/u);
+  if (named && topic.test(named[2])) return named[1];
+  const label = compact.match(/^([\p{L}'-]+(?: [\p{L}'-]+)?)(?:[:,] | - )(.+)$/u);
+  if (label && topic.test(label[2])) return label[1];
+}
+
 // Only resolve the subject of a rep question. A name in a buyer's quote or
 // an objection must never select a different representative's archive.
 export function askSubject(question: string) {
-  const q = normalized(question).replace(/[?!.]+$/, "");
+  const q = questionCore(question);
   const aboutOpening =
     /\b(?:(?:answer|open|begin|start|pick up) (?:(?:his|her|their|my|our|the|those|these|that|this|a) )?(?:phone|calls?|conversations?)|greet (?:the |his |her |their )?(?:caller|customer|buyer|prospect)s?|(?:call )?(?:openings?|openers?|opening lines?|greetings?))$/.test(
       q,
     );
+  // Rep-owned questions can include a topic before the name. Match only
+  // explicit rep roles and call ownership, never arbitrary names in dialogue.
   const candidate =
+    q.match(
+      /^(?:did|have|were|are) (?:any |all |some |most )?(?:of )?([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s (?:calls?|deals?|opportunities|meetings?)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:when|after|if) (?:a |the )?(?:buyers?|customers?|prospects?|people|someone) [^"“”?,]{1,100},? (?:what|how) (?:did|does|should|could) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|say|do|respond|handle|react|reply)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:what|which) [\p{L} -]{1,55} (?:did|do) (?:buyers?|customers?|prospects?) (?:mention|raise|discuss|say) (?:to|with) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?:[?.!,]|$)/u,
+    )?.[1] ??
+    q.match(
+      /^(?:how much (?:revenue|money)|what (?:sales|revenue)) (?:did|has) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:bring|make|generate|win|close|sell|book)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:(?:can|could|would) you )?(?:coach|train|give feedback to|give advice to) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?: (?:on|about|with|for) .+)?$/u,
+    )?.[1] ??
+    q.match(
+      /^what (?:should|could|can) (?:i|we) (?:tell|teach|show) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:about|regarding|to improve) (?:his|her|their) (?:calls?|pitch|intro|discovery|closing|openers?|follow[ -]?ups?|performance)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:what|which|where|how|look|find|show|summarize|identify|spot|analyze) [^"“”'?]{0,100}\b(?:in|from|across|throughout|on) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s (?:calls?|conversations?|meetings?|demos?|pitches|recordings?)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:which|what) (?:objections?|concerns?|questions?|patterns?|issues?|challenges?|mistakes?) (?:keep |kept |are |were )?(?:coming up|come up|recurring|repeating|most common|common) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+    )?.[1] ??
+    q.match(
+      /^what (?:are|were|do|did) (?:prospects|buyers|customers|leads) (?:push(?:ing)? back on|ask(?:ing)? about|object(?:ing)? to) (?:with|when talking to) ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+    )?.[1] ??
     q.match(
       /\b(?:feedback|advice|suggestions|recommendations) (?:do you have|would you give) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
     )?.[1] ??
@@ -27,7 +94,7 @@ export function askSubject(question: string) {
       /^(?:what|which) (?:[\p{L}-]+ ){1,4}?(?:did|does|should|could|can) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|hear|handle|face|miss|get|improve|make|work|try|use|encounter|receive|raise|address|discuss|do|say|set|agree|book|commit|win|lose|close)\b/u,
     )?.[1] ??
     q.match(
-      /^(?:did|does|could|should|can|has|is|was) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|handle|improve|make|try|use|address|set|agree|book|commit|win|lose|close|confirm|follow|identify|explain|listen|doing|getting|able|ever|mention|say|secure|schedule|introduce)\b/u,
+      /^(?:did|does|could|should|can|has|is|was) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:get|land|push|lose|drop|earn|blow|pitch|ask|handle|improve|make|try|use|address|set|agree|book|commit|win|lose|close|confirm|follow|identify|explain|listen|doing|getting|able|ever|mention|say|secure|schedule|introduce)\b/u,
     )?.[1] ??
     q.match(
       /^(?:how(?: well)?|what|where|why) (?:is|was|did|does|can|should|could) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:doing|handling|performing|struggling|improving|need|struggle|miss|try|work|focus|change|practice|use|book|secure|listen|set|confirm|win|lose|end|sound|get|respond|say|ask)\b/u,
@@ -43,7 +110,8 @@ export function askSubject(question: string) {
     )?.[1] ??
     q.match(
       /^(?:(?:show|give|tell)(?: me)?(?: about)?|what (?:are|were|was)|summarize|review|analyze|compare) ([\p{L}'-]+(?: [\p{L}'-]+){0,3}?)'s (?:call|opening|greeting|opener|performance|objection|conversation|pitch|response|follow-up)/u,
-    )?.[1];
+    )?.[1] ??
+    shortSubject(q);
   const subject = candidate?.replace(/'s$/, "");
   const self =
     subject === "i" ||
@@ -92,16 +160,34 @@ export function followsEvidence(
 ) {
   if (!previous || !Array.isArray(previous.citations) || !previous.citations.length) return false;
   const subject = askSubject(question);
-  const q = normalized(question);
+  const q = questionCore(question);
+  const fragment = q.replace(
+    /^(?:and |what about |how about |any |show me |give me |more on )/,
+    "",
+  );
+  const reference =
+    /^(?:(?:what|which) (?:happened|came|was said) (?:next|before|after|right after|just before)(?: that| this)?|what (?:did (?:the )?(?:rep|buyer|prospect|customer|caller|seller) (?:say|ask|do) (?:next|in response|after that)|was (?:the )?(?:buyer|prospect|customer|caller|seller|rep)'s (?:response|reply|reaction))|(?:show me |give me |where (?:is|are) )?(?:the )?(?:exact |original |supporting )?(?:quotes?|evidence|timestamp|source|transcript|wording)(?: for (?:that|this))?)$/.test(
+      q,
+    ) ||
+    /^(?:(?:write|give me|show me|draft) (?:a |an |the )?(?:\w+ )?(?:version|follow[ -]?up email|email|response|reply|script)(?: (?:based on|for|to) (?:that|this|it))?|make (?:it|that|this) sound (?:more |less )?(?:like me|natural|formal|professional|pushy|friendly)|how (?:could|should|can|would) (?:i|we|you) (?:respond|reply|react) to (?:that|this|it))$/.test(
+      q,
+    );
+  const continuation =
+    reference ||
+    topic.test(fragment) ||
+    /^(?:why(?: not| so| is that)?|how (?:so|come)|what (?:else|next|now|went wrong|worked|would you say|should i say(?: instead)?)|where exactly|go (?:on|deeper)|be (?:specific|more specific)|expand|elaborate|explain(?: that)?|keep going|show me|prove it|back (?:it|that) up|which (?:one|calls?)|give me (?:one|more|another(?: example)?)|try again|say that again|shorter|simpler|less (?:salesy|formal|pushy)|more (?:direct|natural|specific|casual|concise)|(?:make|keep) (?:it|that|this) (?:shorter|simpler|tighter|clearer|(?:more|less) [a-z]+)|(?:rewrite|rephrase|fix|shorten|tighten|simplify|expand on) (?:that|this|it)|(?:write|draft|give me|show me) (?:a |an |another |the )?(?:better |shorter |stronger |new |exact )?(?:version|one|line|script|reply|response|follow[ -]?up|example|opener)|turn (?:that|it|this) into (?:a |an )?(?:script|email|text))$/.test(
+      q,
+    );
   return (
     !subject.name &&
-    !subject.self &&
-    !/\b(?:team|everyone|other reps|compare|versus|all reps|(?:the|this|selected) (?:rep|agent|representative|seller))\b/.test(
+    (!subject.self || reference || /^what should i say(?: instead)?$/.test(q)) &&
+    !/\b(?:team|everyone|(?:all|other|across|new|different|every) (?:the |my |our )?(?:calls?|reps?|sellers?|agents?)|my (?:calls?|performance|pipeline|numbers)|workspace|leaderboard|company[ -]wide|compare|versus|vs|(?:the|this|selected) (?:rep|agent|representative|seller))\b/.test(
       q,
     ) &&
-    /\b(?:he|his|she|her|they|their|them|those|these|that opening|that greeting|instead|differently|that response|that moment|that call|say more|rewrite it|another example|him)\b/.test(
-      q,
-    )
+    (continuation ||
+      /\b(?:he|his|she|her|they|their|them|those|these|that opening|that greeting|instead|differently|that response|that moment|that call|say more|rewrite it|another example|him)\b/.test(
+        q,
+      ))
   );
 }
 
