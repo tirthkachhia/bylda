@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   go: vi.fn(),
   refetch: vi.fn(),
   reportCalls: 1,
+  emptyHome: false,
   hasSchedule: false,
   jobActive: false,
   runId: "canonical-run",
@@ -219,6 +220,15 @@ vi.mock("@tanstack/react-query", async () => {
           }),
         ),
       };
+    if (state.emptyHome && key === "canonical-explorer")
+      data = {
+        totalCalls: 0,
+        eligibleCalls: 0,
+        sequenceCalls: 0,
+        ruleVersion: "canonical-v1",
+        period: measurement.period,
+        rows: [],
+      };
     if (key === "reps")
       data = [
         { id: "rep", name: "Sam Live", user_id: "actor" },
@@ -351,6 +361,7 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   call.coaching_stage = "analyzed";
   state.scopes = [];
+  state.emptyHome = false;
   state.hasSchedule = false;
   state.jobActive = false;
   state.runId = "canonical-run";
@@ -510,6 +521,24 @@ describe("PR #11 layout with the live backend", () => {
       ]);
     },
   );
+  it("opens team access from empty manager home and hides it from representatives", () => {
+    state.emptyHome = true;
+    render("home", true);
+    const team = [...host.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Set up team access"),
+    );
+    expect(team).toBeDefined();
+    act(() => team!.click());
+    expect(state.go).toHaveBeenCalledWith("admin", "team", undefined);
+    render("home", false);
+    expect(host.textContent).not.toContain("Set up team access");
+  });
+  it("opens the rep account by default without exposing manager settings", () => {
+    render("admin", false);
+    expect(host.textContent).toContain("Open account and security");
+    expect(host.textContent).not.toContain("Manager access is required");
+    expect(host.textContent).not.toContain("Billing");
+  });
   it("links Studio billing to the plan tab and retains the Rep gate", () => {
     render("admin", true, "billing");
     const link = [...host.querySelectorAll("a")].find(

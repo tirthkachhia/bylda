@@ -45,6 +45,11 @@ export function WorkspacePicker() {
             .finally(() => setBusy(false));
         }}
       >
+        {!!q.data?.length && !q.data.some((m) => m.organization_id === currentOrgId) && (
+          <option disabled value={currentOrgId ?? ""}>
+            Choose a workspace
+          </option>
+        )}
         {!q.data?.length && (
           <option value={currentOrgId ?? ""}>{currentOrg?.name ?? "Your workspace"}</option>
         )}

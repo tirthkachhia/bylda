@@ -85,7 +85,7 @@ function LiveAdministration() {
         "data-controls": "Privacy",
         notifications: "Notifications",
       } as Record<string, string>
-    )[location.view ?? ""] ?? "Preferences",
+    )[location.view ?? ""] ?? (c.manager || location.view ? "Preferences" : "Account"),
   );
   return (
     <>

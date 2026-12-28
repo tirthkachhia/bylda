@@ -405,9 +405,16 @@ export function LiveHome() {
                     {q.data?.totalCalls ? (
                       <Go area="intelligence">See all behaviors</Go>
                     ) : (
-                      <Go area="calls" view="import">
-                        Import calls
-                      </Go>
+                      <div className="flex flex-wrap gap-4">
+                        <Go area="calls" view="import">
+                          Import calls
+                        </Go>
+                        {!repId && (
+                          <Go area="admin" view="team">
+                            Set up team access
+                          </Go>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
