@@ -151,7 +151,7 @@ it("branches from an evidence answer and keeps the first chat intact", async () 
   } as unknown as FrontendService);
   await act(async () =>
     [...host.querySelectorAll("button")]
-      .find((b) => b.textContent === "Start new chat from this answer")!
+      .find((b) => b.getAttribute("aria-label") === "Start new chat from this answer")!
       .click(),
   );
   expect(branchChat).toHaveBeenCalledWith(
@@ -225,14 +225,14 @@ it("removes only interrupted attempts and keeps intentionally repeated questions
   fill(prompt);
   await submit();
   expect(host.textContent).toContain("Answer second");
-  const history = host.querySelector<HTMLSelectElement>('[aria-label="Question history"]')!;
-  expect(history.options).toHaveLength(2);
-  act(() => {
-    history.value = "0";
-    history.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(host.textContent).toContain("Answer first");
-  expect(host.textContent).not.toContain("Answer second");
+  expect(host.querySelector("select")).toBeNull();
+  const turns = host.querySelectorAll(".ed-feed article");
+  expect([...turns].map((turn) => turn.querySelector("h2")?.textContent)).toEqual([
+    "What happened?",
+    "What happened?",
+  ]);
+  expect(turns[0].textContent).toContain("Answer first");
+  expect(turns[1].textContent).toContain("Answer second");
 });
 it("sends only one request for repeated submissions while a response is pending", async () => {
   let finish!: (message: AskMessage) => void;
@@ -335,14 +335,13 @@ it("keeps each answer paired with its own excerpts when switching questions", as
     mode: "live",
     restoreConversation: async () => history,
   } as unknown as FrontendService);
-  expect(host.querySelector("h2")?.textContent).toBe("Second question");
-  expect(host.querySelector("q")).toBeNull();
-  const select = host.querySelector("select")!;
-  act(() => {
-    select.value = "0";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(host.querySelector("h2")?.textContent).toBe("First question");
+  const [first, second] = host.querySelectorAll(".ed-feed article");
+  expect(first.querySelector("h2")?.textContent).toBe("First question");
+  expect(second.querySelector("h2")?.textContent).toBe("Second question");
+  expect(second.querySelector("q")).toBeNull();
+  expect(first.querySelector("details")?.open).toBe(false);
+  act(() => first.querySelector("summary")!.click());
+  expect(first.querySelector("details")?.open).toBe(true);
   expect(host.querySelector("q")?.textContent).toBe("First line");
   act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next excerpt"]')!.click());
   expect(host.querySelector("q")?.textContent).toBe("Second line");
@@ -416,4 +415,71 @@ it("rechecks a stored unsupported answer on request, selects the cited source an
   expect(host.querySelector("q")?.textContent).toBe(sources[1].text);
   act(() => host.querySelector<HTMLButtonElement>(".b2-evidence-reference")!.click());
   expect(go).toHaveBeenCalledWith("call", "canonical:r1:4", "c1");
+});
+
+it("keeps suggested replies above the composer and sends the chosen answer as their parent", async () => {
+  const base = { scope: "calls", evidenceIds: [] };
+  const sources = [{ id: "1", text: "What about price?", speaker: "customer", seconds: 0 }];
+  const history = [
+    { ...base, id: "q1", role: "user", content: "First question" },
+    {
+      ...base,
+      id: "a1",
+      role: "assistant",
+      content: "Try: Is price your main concern? [1]",
+      historyId: "older",
+      sources,
+    },
+    { ...base, id: "q2", role: "user", content: "Next question" },
+    {
+      ...base,
+      id: "a2",
+      role: "assistant",
+      content: "Ask about timing. [1]",
+      historyId: "latest",
+      sources,
+    },
+  ];
+  const ask = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Retry"))
+    .mockResolvedValueOnce({
+      ...base,
+      id: "a3",
+      role: "assistant",
+      content: "Try: Is it price?",
+      historyId: "newer",
+      sources,
+    })
+    .mockResolvedValueOnce({ ...base, id: "a4", role: "assistant", content: "Another reply" });
+  await render({
+    mode: "live",
+    ask,
+    restoreConversation: async () => history,
+  } as unknown as FrontendService);
+  const buttons = () => [
+    ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Suggested follow-ups"] button'),
+  ];
+  const reply = () =>
+    act(() => host.querySelector<HTMLButtonElement>(".ed-byline button")!.click());
+  expect(buttons().map((b) => b.textContent)).toEqual(["What should I say instead?", "Why?"]);
+  expect(host.querySelector("form")?.previousElementSibling).toBe(buttons()[0].parentElement);
+  reply();
+  expect(host.querySelector(".ed-reply")?.textContent).toContain("First question");
+  expect(buttons().map((b) => b.textContent)).toEqual(["Make it shorter", "Less salesy"]);
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Cancel reply"]')!.click());
+  expect(buttons()[1].textContent).toBe("Why?");
+  reply();
+  await act(async () => buttons()[0].click());
+  expect(ask).toHaveBeenCalledOnce();
+  expect(ask.mock.calls[0][0].at(-2).historyId).toBe("older");
+  expect(host.querySelector("input")?.value).toBe("Make it shorter");
+  expect(buttons()).toHaveLength(0);
+  await submit();
+  expect(ask.mock.calls[1][0].at(-2).historyId).toBe("older");
+  expect(host.querySelector(".ed-reply")).toBeNull();
+  expect(host.querySelectorAll(".ed-feed article")).toHaveLength(3);
+  await act(async () => buttons()[1].click());
+  expect(ask.mock.calls[2][0].at(-2).historyId).toBe("newer");
+  expect(ask.mock.calls[2][0].at(-1).content).toBe("Less salesy");
 });

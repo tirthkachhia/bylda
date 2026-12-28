@@ -755,22 +755,30 @@
     opacity: 0.7;
   }
   .ed-prompts {
-    margin-top: 14px;
-    justify-content: space-between;
-    gap: 14px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .ed-prompts button {
-    font-size: 14px;
-    letter-spacing: -0.02em;
-    gap: 6px;
+    gap: 7px;
+    padding: 8px 13px;
+    min-height: 38px;
+    max-width: 100%;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
     text-align: left;
-    color: #cbccc3;
   }
   .ed-prompts button svg {
-    color: var(--accent-on-dark);
     flex: none;
   }
-  .ed-prompts button:hover,
+  .ed-prompts.ed-followups {
+    flex-direction: row;
+    margin: 0 0 10px;
+  }
   .ed-room header button:hover {
     color: white;
   }
@@ -782,50 +790,98 @@
     overflow: hidden;
     padding-block: 0 14px;
   }
-  .ed-answer {
+  .ed-conversation {
+    display: flex;
+    position: relative;
     width: 100%;
-    flex: 1 1 auto;
     min-height: 0;
-    display: grid;
-    align-content: start;
-    grid-template-columns: 1.1fr 1fr;
-    gap: 22px;
+  }
+  .ed-feed {
+    position: relative;
+    width: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 22px 4px 18px 0;
-    animation: ed-rise 0.5s both;
+    scrollbar-width: thin;
+  }
+  .ed-answer {
     overflow-wrap: anywhere;
+    padding-block: 16px 8px;
   }
-  .ed-answer section,
-  .ed-answer aside {
-    min-width: 0;
+  .ed-answer h2 {
+    width: fit-content;
+    max-width: 86%;
+    margin: 0 0 13px auto;
+    padding: 10px 15px;
+    border-radius: 18px 18px 5px 18px;
+    white-space: pre-wrap;
+    color: inherit;
+    font: 500 15px/1.45 Geist, sans-serif;
+    letter-spacing: -0.015em;
   }
-  .ed-answer > aside {
-    padding-left: 20px;
-    border-left: 1px solid var(--line);
+  .ed-byline,
+  .ed-byline button,
+  .ed-reply,
+  .ed-sources summary {
     display: flex;
-    flex-direction: column;
+    gap: 7px;
+    align-items: center;
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 550;
+  }
+  .ed-byline {
+    min-height: 32px;
+    margin-bottom: 4px;
+    font-weight: 650;
+    font-size: 14px;
+  }
+  .ed-byline button {
+    color: var(--dim);
+    padding: 6px;
+    min-height: 32px;
+    border-radius: 8px;
+  }
+  .ed-byline button:first-of-type {
+    margin-left: auto;
+  }
+  .ed-answer:not(:last-child) .ed-voice i {
+    animation: none;
+  }
+  .ed-reply {
+    padding: 0 5px 8px;
+    color: var(--dim);
+  }
+  .ed-reply span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ed-reply button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+  }
+  .ed-sources {
+    margin-top: 10px;
+  }
+  .ed-sources summary {
+    width: fit-content;
+    min-height: 32px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .ed-sources summary::-webkit-details-marker {
+    display: none;
+  }
+  .ed-sources[open] summary svg:last-child {
+    transform: rotate(180deg);
   }
   .ed-answer .ed-caption {
     color: var(--dim);
     min-height: 34px;
-  }
-  .ed-answer select {
-    font:
-      13px Geist,
-      sans-serif;
-    background: #292a25;
-    border-radius: 5px;
-    width: 48%;
-    border: none;
-    margin-left: auto;
-    padding: 7px;
-  }
-  .ed-answer h2 {
-    font: 620 clamp(24px, 2.35vw, 32px)/1.13 var(--display);
-    letter-spacing: -0.035em;
-    color: inherit;
-    margin: 18px 0;
   }
   .ed-answer q {
     color: inherit;
@@ -837,7 +893,7 @@
     font-size: 16px;
     line-height: 1.58;
   }
-  .ed-answer aside .ed-caption > span {
+  .ed-sources .ed-caption > span {
     margin-right: auto;
     color: var(--accent-on-dark);
   }
@@ -992,19 +1048,6 @@
   }
 }
 @media screen and (max-width: 660px) {
-  .ed-answer {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-  .ed-answer > section,
-  .ed-answer > aside {
-    padding: 0;
-    border: 0;
-  }
-  .ed-answer > aside {
-    border-top: 1px solid var(--line);
-    padding-top: 20px;
-  }
   .ed-prompts {
     flex-direction: column;
     align-items: stretch;
@@ -1442,11 +1485,13 @@
 }
 .ed-room .ed-chats button {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
   width: 100%;
-  padding: 12px 6px;
+  padding: 11px 10px;
   text-align: left;
-  border-bottom: 1px solid var(--line);
+  border-radius: 10px;
   color: inherit;
   overflow-wrap: anywhere;
 }
@@ -1454,7 +1499,15 @@
   color: var(--b2-blue);
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
+.ed-room .ed-chats strong {
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ed-room .ed-chats small {
+  grid-column: 2;
   color: var(--dim);
   text-transform: capitalize;
 }
@@ -1466,13 +1519,15 @@
 }
 .ed-room header .ed-scope > button {
   max-width: 100%;
+  gap: 4px;
+}
+.ed-room header .ed-scope > button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  display: block;
 }
 .ed-room header .ed-scope > button svg {
-  display: inline;
+  flex-shrink: 0;
 }
 .ed-room header > button {
   flex-shrink: 0;

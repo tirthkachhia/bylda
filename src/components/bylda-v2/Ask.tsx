@@ -2,6 +2,14 @@ import { Signature, Imprint, Voice, Contours } from "./Edition";
 import {
   AudioLines,
   ArrowUp,
+  ArrowDown,
+  GitBranch,
+  Reply,
+  MessageSquare,
+  ChevronsDownUp,
+  MessageCircle,
+  Lightbulb,
+  HelpCircle,
   ArrowUpRight,
   ChevronDown,
   ArrowLeft,
@@ -11,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { askSpecimen } from "@/lib/bylda-v2/ask-specimens";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AskMessage, AskThread, ActionConfirmation } from "@/lib/bylda-v2/types";
 import { useWorkspace } from "./context";
 import { Action, Field, Go, Notice } from "./primitives";
@@ -73,14 +81,16 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                 "Review a coaching objective",
               ];
   const room = useRef<HTMLDialogElement>(null);
-  const [page, setPage] = useState<number | null>(null);
-  const [clip, setClip] = useState(0);
-  const evidence = useRef<HTMLElement>(null);
+  const [replyTo, setReplyTo] = useState<AskMessage>();
+  const [starters, setStarters] = useState(false);
+  const [aboveLatest, setAboveLatest] = useState(false);
+  const feed = useRef<HTMLDivElement>(null);
+  const latest = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = room.current;
     el?.showModal?.();
-    setPage(null);
-    setClip(0);
+    setReplyTo(undefined);
+    setStarters(false);
     return () => el?.close?.();
   }, [service]);
   const storageKey = `bylda-v2:demo:chat:${role}:${personalId}`;
@@ -93,6 +103,16 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   const composer = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     request = useRef<AbortController | null>(null);
+  const lastMessage = messages.at(-1)?.id;
+  useLayoutEffect(() => {
+    // Move just the chat viewport. Keep the beginning of a long answer in view.
+    const list = feed.current;
+    if (list && latest.current) {
+      list.scrollTop = latest.current.offsetTop;
+    }
+    setAboveLatest(false);
+  }, [lastMessage, showThreads, starters, restored]);
+
   function switchScope(next: string) {
     setScopeOpen(false);
     if (!service.listThreads) return setScope(next);
@@ -106,8 +126,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     setShowThreads(false);
     setScopeOpen(false);
     setSearch("");
-    setPage(null);
-    setClip(0);
+    setReplyTo(undefined);
+    setStarters(false);
     setDraft("");
     setError("");
     setScope(next);
@@ -203,7 +223,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       }
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "instant" });
   }, [messages, restored, service.mode, storageKey]);
-  async function send(e?: React.FormEvent, prompt = draft) {
+  async function send(e?: React.FormEvent, prompt = draft, parent = replyTo) {
     e?.preventDefault();
     if (!prompt.trim() || busy || !restored || (request.current && !request.current.signal.aborted))
       return;
@@ -219,9 +239,10 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         evidenceIds: [],
       },
       thread = [...messages, message];
-    setPage(null);
-    setClip(0);
+    setReplyTo(undefined);
+    setStarters(false);
     setScopeOpen(false);
+    composer.current?.focus({ preventScroll: true });
     setMessages(thread);
     setDraft("");
     setBusy(true);
@@ -229,13 +250,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     const controller = new AbortController();
     request.current = controller;
     try {
-      const viewed =
-        page !== null && page >= 0
-          ? messages.filter((m) => m.role === "assistant")[page]
-          : undefined;
-      const context = viewed
-        ? [...messages.slice(0, messages.indexOf(viewed) + 1), message]
-        : thread;
+      const parentIndex = parent ? messages.findIndex((m) => m.id === parent.id) : -1;
+      const context = parentIndex >= 0 ? [...messages.slice(0, parentIndex + 1), message] : thread;
       const response = await service.ask(context, scope, controller.signal, threadId);
       if (!controller.signal.aborted) {
         setMessages((v) => [...v, response]);
@@ -254,6 +270,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     } catch (e) {
       if (!controller.signal.aborted) {
         setMessages((current) => current.filter((entry) => entry.id !== message.id));
+        setReplyTo(parent);
         setDraft(prompt);
         setError(e instanceof Error ? e.message : "The answer was interrupted. Try again.");
       }
@@ -396,7 +413,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     </div>
   );
   if (service.mode === "live") {
-    const pages = messages.flatMap<{ question: string; answer?: AskMessage }>((m, i) => {
+    const turns = messages.flatMap<{ question: string; answer?: AskMessage }>((m, i) => {
       if (m.role === "assistant")
         return [
           { question: messages[i - 1]?.role === "user" ? messages[i - 1].content : "", answer: m },
@@ -404,12 +421,26 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
       if (messages[i + 1]?.role === "assistant") return [];
       return [{ question: m.content, answer: undefined }];
     });
-    const index = page ?? pages.length - 1;
-    const current = pages[index];
-    const answer = current?.answer;
-    const sources = answer?.sources ?? [];
-    const source = sources[clip];
-    const reading = !!current;
+    const reading = turns.length > 0 && !starters;
+    const target = replyTo ? turns.find((turn) => turn.answer?.id === replyTo.id) : turns.at(-1);
+    const active = target?.answer;
+    const suggestions =
+      active?.historyId &&
+      !busy &&
+      !draft &&
+      reading &&
+      active.sources?.some((s) => s.speaker === "customer") &&
+      !/contact restriction/i.test(active.content)
+        ? /\bTry:/i.test(active.content)
+          ? ([
+              ["Make it shorter", ChevronsDownUp],
+              ["Less salesy", MessageCircle],
+            ] as const)
+          : ([
+              ["What should I say instead?", Lightbulb],
+              ["Why?", HelpCircle],
+            ] as const)
+        : [];
     return (
       <dialog
         ref={room}
@@ -431,7 +462,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
               aria-expanded={scopeOpen}
               onClick={() => setScopeOpen((v) => !v)}
             >
-              {scopeLabel} <ChevronDown size={15} />
+              <span>{scopeLabel}</span> <ChevronDown size={15} />
             </button>
             {scopeMenu}
           </div>
@@ -460,13 +491,13 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
               </button>
             </>
           )}
-          {pages.length > 0 && !showThreads && (
+          {!service.listThreads && turns.length > 0 && !showThreads && (
             <button
               disabled={busy}
               className="ed-revisit"
               onClick={() => {
-                setPage(reading ? -1 : null);
-                setClip(0);
+                setStarters(reading);
+                setReplyTo(undefined);
                 setScopeOpen(false);
                 composer.current?.focus();
               }}
@@ -499,6 +530,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                     }
                     onClick={() => void openChat(t.scope, t)}
                   >
+                    <MessageSquare size={16} aria-hidden="true" />
                     <strong>{t.title}</strong>
                     <small>
                       {t.scope.split(":")[0]} ·{" "}
@@ -517,168 +549,100 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         ) : (
           <div className="ed-room-body">
             {reading ? (
-              <div key={index} className="ed-answer">
-                <section>
-                  <div className="ed-caption">
-                    <Voice /> Ask Bylda
-                    {pages.length > 1 && (
-                      <select
-                        aria-label="Question history"
-                        disabled={busy}
-                        value={index}
-                        onChange={(e) => {
-                          setPage(Number(e.target.value));
-                          setClip(0);
-                        }}
+              <div className="ed-conversation">
+                <div
+                  className="ed-feed"
+                  ref={feed}
+                  role="region"
+                  aria-label="Conversation"
+                  tabIndex={0}
+                  onScroll={(event) => {
+                    const list = event.currentTarget;
+                    if (latest.current) {
+                      const distance =
+                        latest.current.offsetTop - list.scrollTop - list.clientHeight;
+                      // Leave room for the toolbar to resize without toggling back and forth.
+                      setAboveLatest(
+                        (above) => distance > 0 || (above && distance > -60 && list.scrollTop > 0),
+                      );
+                    }
+                  }}
+                >
+                  {turns.map((current, i) => {
+                    const { answer, question } = current;
+                    const newest = i === turns.length - 1;
+                    return (
+                      <article
+                        key={answer?.id ?? i}
+                        className="ed-answer"
+                        ref={newest ? latest : undefined}
                       >
-                        {pages.map((p, i) => (
-                          <option key={i} value={i}>
-                            {String(i + 1).padStart(2, "0")} /{" "}
-                            {String(pages.length).padStart(2, "0")} · {p.question || "Answer"}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                  {current.question && <h2>{current.question}</h2>}
-                  <div aria-live="polite">
-                    {answer ? (
-                      <>
-                        <p>
-                          {answer.content.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, position) => {
-                            if (position % 2 === 0) return part;
-                            const ids = part.slice(1, -1).split(/,\s*/);
-                            const indices = ids.map((id) => sources.findIndex((s) => s.id === id));
-                            if (indices.some((i) => i < 0)) return part;
-                            return indices.map((i) => (
+                        {question && <h2>{question}</h2>}
+                        <section>
+                          <div className="ed-byline">
+                            <Voice /> Bylda
+                            {answer && !newest && (
                               <button
                                 type="button"
-                                key={position + "-" + i}
-                                className="ed-citation"
-                                aria-label={"Show excerpt " + sources[i].id}
-                                aria-pressed={clip === i}
+                                disabled={busy}
+                                aria-pressed={replyTo?.id === answer.id}
                                 onClick={() => {
-                                  setClip(i);
-                                  evidence.current?.focus({ preventScroll: true });
-                                  evidence.current?.scrollIntoView?.({ block: "nearest" });
+                                  setReplyTo(answer);
+                                  composer.current?.focus({ preventScroll: true });
                                 }}
                               >
-                                [{sources[i].id}]
+                                <Reply size={15} /> Reply
                               </button>
-                            ));
-                          })}
-                        </p>
-                        {!sources.length &&
-                          current.question &&
-                          !answer.action &&
-                          !answer.salesSources &&
-                          /^(?:I couldn’t find a supported answer|I couldn’t verify the answer|The saved evidence is insufficient)/.test(
-                            answer.content,
-                          ) && (
-                            <Action
-                              disabled={
-                                busy ||
-                                !restored ||
-                                !!draft.trim() ||
-                                (!!answer.scope && answer.scope !== scope)
-                              }
-                              onClick={() => void send(undefined, current.question)}
-                            >
-                              Check again
-                            </Action>
+                            )}
+                            {answer?.historyId &&
+                              !!answer.sources?.length &&
+                              service.branchChat && (
+                                <button
+                                  type="button"
+                                  disabled={busy || !!draft.trim()}
+                                  aria-label="Start new chat from this answer"
+                                  title="Start new chat from this answer"
+                                  onClick={() => void branch(answer.historyId!, question)}
+                                >
+                                  <GitBranch size={16} />
+                                </button>
+                              )}
+                          </div>
+                          {answer ? (
+                            <>
+                              <AnswerContent answer={answer} newest={newest} onClose={onClose} />
+                              {!answer.sources?.length &&
+                                current.question &&
+                                !answer.action &&
+                                !answer.salesSources &&
+                                /^(?:I couldn’t find a supported answer|I couldn’t verify the answer|The saved evidence is insufficient)/.test(
+                                  answer.content,
+                                ) && (
+                                  <Action
+                                    disabled={
+                                      busy ||
+                                      !restored ||
+                                      !!draft.trim() ||
+                                      (!!answer.scope && answer.scope !== scope)
+                                    }
+                                    onClick={() => void send(undefined, current.question, answer)}
+                                  >
+                                    Check again
+                                  </Action>
+                                )}
+
+                              {reviewAction(answer)}
+                            </>
+                          ) : busy ? (
+                            <p role="status">Reading available evidence…</p>
+                          ) : (
+                            <p>No answer available.</p>
                           )}
-                        {answer.historyId && sources.length > 0 && service.branchChat && (
-                          <Action
-                            disabled={busy || !!draft.trim()}
-                            onClick={() => void branch(answer.historyId!, current.question)}
-                          >
-                            Start new chat from this answer
-                          </Action>
-                        )}
-                        {reviewAction(answer)}
-                      </>
-                    ) : busy ? (
-                      <p role="status">Reading available evidence…</p>
-                    ) : (
-                      <p>No answer available.</p>
-                    )}
-                  </div>
-                </section>
-                {source || answer?.salesSources?.length ? (
-                  <aside ref={evidence} tabIndex={-1} aria-label="Answer evidence">
-                    {answer?.salesSources?.length ? (
-                      <>
-                        <div className="ed-caption">
-                          Linked calls · Latest {answer.salesSources.length}
-                        </div>
-                        {answer.salesSources.map((r) => (
-                          <button
-                            key={r.call}
-                            className="b2-evidence-reference"
-                            onClick={() => {
-                              onClose();
-                              go("call", undefined, r.call);
-                            }}
-                          >
-                            {r.label} <ArrowUpRight size={17} />
-                          </button>
-                        ))}
-                      </>
-                    ) : source ? (
-                      <>
-                        <div className="ed-caption">
-                          Call evidence [{source.id}]{" "}
-                          <span>
-                            {clip + 1} / {sources.length}
-                          </span>
-                          {sources.length > 1 && (
-                            <div className="ed-step">
-                              <button
-                                aria-label="Previous excerpt"
-                                onClick={() =>
-                                  setClip((clip + sources.length - 1) % sources.length)
-                                }
-                              >
-                                <ArrowLeft size={16} />
-                              </button>
-                              <button
-                                aria-label="Next excerpt"
-                                onClick={() => setClip((clip + 1) % sources.length)}
-                              >
-                                <ArrowRight size={16} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          className="b2-evidence-reference"
-                          key={source.id}
-                          onClick={() =>
-                            go(
-                              "call",
-                              (source.runKind === "canonical" ? "canonical" : "source") +
-                                ":" +
-                                source.runId +
-                                ":" +
-                                source.turnId,
-                              source.conversationId,
-                            )
-                          }
-                        >
-                          <span>
-                            <AudioLines size={17} />{" "}
-                            {source.seconds != null && time(source.seconds) + " · "}
-                            {source.speaker === "rep" ? "Rep" : source.speaker}
-                          </span>
-                          <q>{source.text}</q>
-                          <span>
-                            Open in call <ArrowUpRight size={17} />
-                          </span>
-                        </button>
-                      </>
-                    ) : null}
-                  </aside>
-                ) : null}
+                        </section>
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               <div className="ed-intro">
@@ -691,7 +655,54 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
             )}
             <div className="ed-input">
               {error && <Notice tone="error">{error}</Notice>}
-              <form onSubmit={send}>
+              {replyTo && (
+                <div className="ed-reply">
+                  <Reply size={15} />
+                  <span>
+                    Replying to <strong>{target?.question || replyTo.content}</strong>
+                  </span>
+                  <button
+                    aria-label="Cancel reply"
+                    onClick={() => {
+                      setReplyTo(undefined);
+                      composer.current?.focus();
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
+              {aboveLatest && !replyTo ? (
+                <div className="ed-prompts ed-followups">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (feed.current && latest.current)
+                        feed.current.scrollTop = latest.current.offsetTop;
+                      composer.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <ArrowDown size={16} />
+                    Latest answer
+                  </button>
+                </div>
+              ) : (
+                !!suggestions.length && (
+                  <div
+                    className="ed-prompts ed-followups"
+                    role="group"
+                    aria-label="Suggested follow-ups"
+                  >
+                    {suggestions.map(([text, Icon]) => (
+                      <button type="button" key={text} onClick={() => void send(undefined, text)}>
+                        <Icon size={16} aria-hidden="true" />
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )
+              )}
+              <form onSubmit={(event) => void send(event)}>
                 <input
                   ref={composer}
                   value={draft}
@@ -708,24 +719,8 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                   <ArrowUp size={22} />
                 </button>
               </form>
-              {answer?.historyId &&
-                !draft &&
-                !busy &&
-                sources.some((s) => s.speaker === "customer") &&
-                !/contact restriction/i.test(answer.content) && (
-                  <div className="ed-prompts">
-                    {(/\bTry:/i.test(answer.content)
-                      ? ["Make it shorter", "Less salesy"]
-                      : ["What should I say instead?", "Why?"]
-                    ).map((t) => (
-                      <button key={t} onClick={() => void send(undefined, t)}>
-                        {t} <ArrowUpRight size={14} />
-                      </button>
-                    ))}
-                  </div>
-                )}
               {!reading && (
-                <div className="ed-prompts">
+                <div className="ed-prompts" role="group" aria-label="Suggested questions">
                   {prompts.map((t) => (
                     <button key={t} disabled={!restored} onClick={() => void send(undefined, t)}>
                       {t} <ArrowUpRight size={14} />
@@ -861,5 +856,134 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
         </small>
       </form>
     </section>
+  );
+}
+
+// Each answer owns its excerpt selection, including when a thread has repeated questions.
+function AnswerContent({
+  answer,
+  newest,
+  onClose,
+}: {
+  answer: AskMessage;
+  newest: boolean;
+  onClose: () => void;
+}) {
+  const { go } = useWorkspace();
+  const [clip, setClip] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const evidence = useRef<HTMLDetailsElement>(null);
+  const sources = answer.sources ?? [];
+  const source = sources[clip];
+  return (
+    <>
+      <p aria-live={newest ? "polite" : "off"}>
+        {answer.content.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, position) => {
+          if (position % 2 === 0) return part;
+          const ids = part.slice(1, -1).split(/,\s*/);
+          const indices = ids.map((id) => sources.findIndex((s) => s.id === id));
+          if (indices.some((i) => i < 0)) return part;
+          return indices.map((i) => (
+            <button
+              type="button"
+              key={position + "-" + i}
+              className="ed-citation"
+              aria-label={"Show excerpt " + sources[i].id}
+              aria-pressed={expanded && clip === i}
+              onClick={() => {
+                setClip(i);
+                if (evidence.current) evidence.current.open = true;
+                evidence.current?.focus({ preventScroll: true });
+                evidence.current?.scrollIntoView?.({ block: "nearest" });
+              }}
+            >
+              [{sources[i].id}]
+            </button>
+          ));
+        })}
+      </p>
+      {source || answer?.salesSources?.length ? (
+        <details
+          className="ed-sources"
+          ref={evidence}
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+          tabIndex={-1}
+        >
+          <summary>
+            <AudioLines size={16} />
+            {answer.salesSources?.length ? "Linked calls" : "Call evidence"}
+            <ChevronDown size={15} />
+          </summary>
+          {answer?.salesSources?.length ? (
+            <>
+              {answer.salesSources.map((r) => (
+                <button
+                  key={r.call}
+                  className="b2-evidence-reference"
+                  onClick={() => {
+                    onClose();
+                    go("call", undefined, r.call);
+                  }}
+                >
+                  {r.label} <ArrowUpRight size={17} />
+                </button>
+              ))}
+            </>
+          ) : source ? (
+            <>
+              {sources.length > 1 && (
+                <div className="ed-caption">
+                  <span>
+                    Excerpt {clip + 1} of {sources.length}
+                  </span>
+                  <div className="ed-step">
+                    <button
+                      aria-label="Previous excerpt"
+                      onClick={() => setClip((clip + sources.length - 1) % sources.length)}
+                    >
+                      <ArrowLeft size={16} />
+                    </button>
+                    <button
+                      aria-label="Next excerpt"
+                      onClick={() => setClip((clip + 1) % sources.length)}
+                    >
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <button
+                className="b2-evidence-reference"
+                key={source.id}
+                onClick={() =>
+                  go(
+                    "call",
+                    (source.runKind === "canonical" ? "canonical" : "source") +
+                      ":" +
+                      source.runId +
+                      ":" +
+                      source.turnId,
+                    source.conversationId,
+                  )
+                }
+              >
+                <span>
+                  {source.seconds != null && time(source.seconds) + " · "}
+                  {source.speaker === "rep"
+                    ? "Rep"
+                    : source.speaker === "customer"
+                      ? "Customer"
+                      : source.speaker}
+                </span>
+                <q>{source.text}</q>
+                <span>
+                  Open in call <ArrowUpRight size={17} />
+                </span>
+              </button>
+            </>
+          ) : null}
+        </details>
+      ) : null}
+    </>
   );
 }
