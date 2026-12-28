@@ -47,7 +47,7 @@ export function Page30SetupLayout({
                 key={step}
                 to={step === "workspace" ? "/onboarding" : "/setup/$step"}
                 params={step === "workspace" ? undefined : { step }}
-                viewTransition
+                viewTransition={false}
                 aria-current={active === step ? "step" : undefined}
               >
                 {label}

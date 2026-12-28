@@ -39,8 +39,12 @@ export function ScreenMotion({ children }: { children: ReactNode }) {
       );
     };
     const reveal = () => {
-      // Keep the live workspace and its fixed dock stationary as panels load.
-      if (reducedMotion() || root.querySelector(".b2-live")) return;
+      // Keep workspace controls and setup navigation stationary as panels load.
+      if (
+        reducedMotion() ||
+        root.querySelector(".b2-live, .setup-flow, [data-design-screen=setup-workspace]")
+      )
+        return;
       const screen =
         root.querySelector<HTMLElement>("#workspace-content") ??
         (root.firstElementChild as HTMLElement | null);

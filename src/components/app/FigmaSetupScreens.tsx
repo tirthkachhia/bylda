@@ -53,7 +53,7 @@ export function FigmaSetupScreen({ step }: { step: string }) {
         <section className="setup-panel">
           <h1>Workspace setup</h1>
           <p>This setup step is unavailable.</p>
-          <Link className="figma-button" to="/onboarding">
+          <Link className="figma-button" viewTransition={false} to="/onboarding">
             Back to setup
           </Link>
         </section>
@@ -193,11 +193,12 @@ function MethodologySetup() {
           </p>
         )}
         <div className="setup-row setup-next">
-          <Link className="figma-button" to="/onboarding">
+          <Link className="figma-button" viewTransition={false} to="/onboarding">
             Back
           </Link>
           <Link
             className="figma-button page30-primary"
+            viewTransition={false}
             to="/setup/$step"
             params={{ step: "invite" }}
           >
@@ -250,11 +251,17 @@ function TeamSetup() {
         <Users rolesOnly={false} bulk />
       </details>
       <div className="setup-row setup-next">
-        <Link className="figma-button" to="/setup/$step" params={{ step: "methodology" }}>
+        <Link
+          className="figma-button"
+          viewTransition={false}
+          to="/setup/$step"
+          params={{ step: "methodology" }}
+        >
           Back
         </Link>
         <Link
           className="figma-button page30-primary"
+          viewTransition={false}
           to="/setup/$step"
           params={{ step: "connect" }}
         >
@@ -323,11 +330,17 @@ function ConnectSetup() {
         </ul>
       </details>
       <div className="setup-row setup-next">
-        <Link className="figma-button" to="/setup/$step" params={{ step: "invite" }}>
+        <Link
+          className="figma-button"
+          viewTransition={false}
+          to="/setup/$step"
+          params={{ step: "invite" }}
+        >
           Back
         </Link>
         <Link
           className="figma-button page30-primary"
+          viewTransition={false}
           to="/setup/$step"
           params={{ step: "analysis" }}
         >

@@ -140,7 +140,7 @@ function WorkspaceSetup() {
               >
                 Import calls
               </Link>
-              <Link to="/setup/$step" params={{ step: "methodology" }}>
+              <Link viewTransition={false} to="/setup/$step" params={{ step: "methodology" }}>
                 Coaching and team setup
               </Link>
             </>

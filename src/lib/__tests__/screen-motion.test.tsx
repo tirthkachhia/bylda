@@ -59,6 +59,21 @@ describe("app screen motion", () => {
     act(() => vi.runOnlyPendingTimers());
     expect(animate).not.toHaveBeenCalled();
   });
+  it("keeps the setup tabs stationary while switching steps", () => {
+    state.path = "/setup/invite";
+    act(() =>
+      root.render(
+        <ScreenMotion>
+          <main className="setup-flow">
+            <nav>Team</nav>
+            <section>Reps</section>
+          </main>
+        </ScreenMotion>,
+      ),
+    );
+    act(() => vi.runOnlyPendingTimers());
+    expect(animate).not.toHaveBeenCalled();
+  });
   it("cancels active reveals on rapid navigation without remounting live controls", () => {
     act(() => root.render(page()));
     act(() => vi.runOnlyPendingTimers());
