@@ -86,24 +86,20 @@ export function askSubject(question: string) {
 
 // A follow-up about the same openings must use the same retained calls.
 // A fresh named subject or explicit team question always starts a new search.
-export function followsOpenings(
+export function followsEvidence(
   question: string,
   previous?: { question: string; citations: unknown },
 ) {
-  if (
-    !previous ||
-    !Array.isArray(previous.citations) ||
-    !previous.citations.length ||
-    !askSubject(previous.question).descriptive
-  )
-    return false;
+  if (!previous || !Array.isArray(previous.citations) || !previous.citations.length) return false;
   const subject = askSubject(question);
   const q = normalized(question);
   return (
     !subject.name &&
     !subject.self &&
-    !/\b(?:team|everyone|other|compare|versus|all reps)\b/.test(q) &&
-    /\b(?:he|his|she|her|they|their|them|those|these|that opening|that greeting|instead|differently)\b/.test(
+    !/\b(?:team|everyone|other reps|compare|versus|all reps|(?:the|this|selected) (?:rep|agent|representative|seller))\b/.test(
+      q,
+    ) &&
+    /\b(?:he|his|she|her|they|their|them|those|these|that opening|that greeting|instead|differently|that response|that moment|that call|say more|rewrite it|another example|him)\b/.test(
       q,
     )
   );
