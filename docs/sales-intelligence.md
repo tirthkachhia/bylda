@@ -19,6 +19,14 @@ Use distinct lines with the stage headings below. A heading can introduce a sect
 
 For example, try “That’s above our budget.” A team selling payroll might ask which processing and support costs the buyer is comparing. A team selling installation services might ask whether the concern is equipment or installation. The method is the same. Neither suggestion makes the quoted price or a sale a confirmed fact.
 
+## Sources and practice
+
+Open **Explore lessons and sources** to search by situation, author or title. Filter by stage to find practice exercises, or leave the stage open to include manager topics like team hiring and offer design. The first catalog includes 82 original lessons and 35 public references. The 64 manager lessons are for planning. The remaining 18 can guide practice. Reference links lead to external material, which may require purchase. The catalog contains Bylda’s own applications of public principles.
+
+A practice match requires a compatible exercise and a cue in a cited buyer turn. The existing optional rewrite may receive one original hint of at most 260 characters. The catalog alone never triggers a request. It sends no third-party text or links. Reading matches are suppressed for opt-outs, protected deferrals and restricted contact. The server records the catalog revision, lesson ID and source IDs. The browser resolves links from its own matching revision and hides stale references.
+
+**Related reading** means the exercise kept its reviewed wording. **Guidance supplied for this rewrite** means the request included the hint and the returned wording passed validation. It does not prove the hint improved the result. Rewrites can be rejected for invented problems or dates, repeated handoff summaries, and questions that ask the buyer to restate a known support requirement. These checks cover tested cases and still require review of unfamiliar phrasing.
+
 ## What can change
 
 The existing call analysis establishes evidence, observations, the rep response, the buyer need and the handoff. For a supported full review, the new code selects practice only after that result is available. It cannot add a rehearsal that the original reviewer withheld. Stage corrections still require their own evidence review. Ask, historical reporting and independently verified grades continue to use the conversation as evidence.
@@ -29,7 +37,7 @@ The browser shows the selected practice focus and self-check. The server can req
 
 ## How personalization learns
 
-- [Rep focus](rep-focus.md) requires at least five opportunities over three calls and recurring misses. Two clean consecutive eligible calls retire an old focus. New manual uploads retain an explicit call occurrence time, if supplied. No date is inferred for old undated calls.
+- [Rep focus](rep-focus.md) requires at least five opportunities over three calls and recurring misses. Two clean consecutive eligible calls retire an old focus. New manual uploads retain an explicit call occurrence time, if supplied. No date is inferred for old undated calls. Under **Calls → Data checks**, an admin can preview a local provider log. Only unambiguous matches with a confirmed occurrence time are eligible for repair.
 - [CRM evidence](verified-crm-outcome-learning.md) requires authorized provider-linked terminal outcomes. At least 12 examples per group and a gap of at least 15 percentage points are required. A recommendation is an observed association. It does not determine whether the current buyer purchased.
 - Buyer limits take precedence. A recurring skill and then a verified CRM signal can prioritize exercises supported by the current buyer’s words. The app omits signals when the query fails, takes too long or lacks sufficient history. Uploaded CSV counts and manager anecdotes do not enter the verified cohort.
 
