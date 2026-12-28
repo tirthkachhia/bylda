@@ -6,7 +6,9 @@ import { screenedField } from "./sales-context.ts";
 const normal = (s: string) => s.toLowerCase().replaceAll("’", "'").replace(/\s+/g, " ").trim();
 const units = (s: string) =>
   normal(s)
-    .split(/(?<=[.!?;])\s+|,?\s+(?:but|however|whereas)\s+/)
+    .split(
+      /(?<=[.!?;])\s+|,?\s+(?:but|however|whereas)\s+|(?:,\s*(?:(?:and|so|yet)\s+)?|\s+(?:and|so|yet)\s+)(?=(?:you|they|we|the buyer|the customer|the seller|the rep|the manager|the director|the company|it) (?:must|will|shall|is required|are required|has to|have to|approved|confirmed|applies|is compliant|are compliant)\b)/,
+    )
     .filter(Boolean);
 const uncertain =
   /\b(?:if|might|perhaps|maybe|conditional on|pending|unless|unconfirmed|not|never|yet|may|could|possibly|subject to|awaiting|depends? on|don't|can't|cannot|unsure|i think|i believe|needs? to|must approve|would need|would like|requested|notified of a possible)\b|\?/;
@@ -214,36 +216,67 @@ export function independentQuoteContext(text: string, anchors: number[], source:
   ) {
     return "The seller said a specialist might provide a quote.";
   }
-  // Permission to email and a promise to email can be explicit even
-  // when the proposed contents are uncertain.
-  if (
-    /\bemail\b/.test(proposed) &&
-    reps.some(
-      (t) =>
-        /\b(?:i'll|i will|we'll|we will)\b.{0,95}\bemail\b/.test(normal(t.text)) &&
-        !uncertain.test(normal(t.text)),
-    ) &&
-    turns.some(
-      (t) =>
-        t.speaker === "customer" &&
-        /\b(?:go ahead and send|you can send|please send|please email|you can email)\b.{0,35}\bemail\b/i.test(
-          t.text,
+  // The channel, intended sender and option to forward each need their
+  // own speaker's evidence. Never infer the contents from a prior offer.
+  if (!/\bemail\b/.test(proposed)) return "";
+  const accepted = turns
+    .filter((t) => t.speaker === "customer")
+    .flatMap((t) => units(t.text))
+    .filter(
+      (part) =>
+        /\b(?:(?:go ahead and send|you can send|please send)(?: me| us)? (?:an? |the )?email|(?:please|you can) email (?:me|us))\b/.test(
+          part,
         ) &&
-        !uncertain.test(normal(t.text)),
-    )
-  ) {
-    const personal = reps.some(
-      (t) =>
-        /\b(?:i'll|i will|we'll|we will) (?:send (?:you )?(?:an |the )?email|email you)\b/.test(
-          normal(t.text),
-        ) && !uncertain.test(normal(t.text)),
+        !uncertain.test(
+          part.replace(
+            /\bi could (?=(?:send|forward|pass) (?:it|the email|that email)\b)/,
+            "i can ",
+          ),
+        ),
     );
-    return personal
+  if (!accepted.length) return "";
+  const promises = reps
+    .flatMap((t) => units(t.text))
+    .filter(
+      (part) =>
+        /\b(?:i'll|i will|we'll|we will)\b.{0,95}\bemail\b/.test(part) && !uncertain.test(part),
+    );
+  if (!promises.length) return "";
+  const personal = promises.some((part) =>
+    /\b(?:i'll|i will|we'll|we will) (?:send (?:you )?(?:an |the )?email|email you)\b/.test(part),
+  );
+  const delegated = promises.filter((part) =>
+    /\bhave (?:one of (?:my|our) specialists|(?:my|our|a|the) specialist) (?:um |uh )?(?:send|shoot) (?:you )?(?:an |the )?email\b/.test(
+      part,
+    ),
+  );
+  const forward = accepted.some(
+    (part) =>
+      /\bemail\b[^.;!?]{0,70}\bi (?:can|could) (?:send|forward|pass) (?:it|the email|that email) (?:on |along )?to (?:the|my|our) accountant\b/.test(
+        part,
+      ) && !/\b(?:file|attachment|invoice|proposal|document|quote|instead|unless)\b/.test(part),
+  );
+  const lines = [
+    personal && !delegated.length
       ? "The buyer accepted an email and the seller agreed to send one."
-      : "The buyer agreed to receive an email.";
+      : "The buyer agreed to receive an email.",
+  ];
+  if (delegated.length && !personal) {
+    // A masked interruption could hide a qualifier. Preserve the role
+    // without identifying a sender or claiming a firm commitment.
+    const direct = delegated.every(
+      (part) => /\b(?:i'll|i will|we'll|we will) have\b/.test(part) && !part.includes("["),
+    );
+    lines.push(
+      direct
+        ? "The seller planned to have a specialist send it."
+        : "The seller mentioned a specialist as a possible sender.",
+    );
   }
-  return "";
+  if (forward) lines.push("The buyer said they could forward the email to their accountant.");
+  return lines.join(" ");
 }
+
 export function supportedPractice(source: Evidence[], anchors: number[], lines: string[]) {
   const buyer = anchors
     .map((i) => source[i])

@@ -443,3 +443,82 @@ test("a delegated email stays separate from the sender and an unverified attachm
   );
   assert.equal(r.finding.next, callback + " The buyer agreed to receive an email.");
 });
+const emailOffer =
+  "The seller promised to have a specialist email a quote, which the buyer would forward to the accountant.";
+const emailOnly = "The buyer agreed to receive an email.";
+const option = "The buyer said they could forward the email to their accountant.";
+const explicit = "The seller planned to have a specialist send it.";
+const possible = "The seller mentioned a specialist as a possible sender.";
+for (const [label, acceptance, delivery, expected] of [
+  [
+    "preserve an explicitly delegated sender and optional forwarding",
+    "Please send an email and I can forward it to my accountant.",
+    "I'll have our specialist send the email.",
+    [emailOnly, explicit, option],
+  ],
+  [
+    "masking makes the sender uncertain without erasing the forwarding option",
+    "Go ahead and send an email, I could send it to the accountant.",
+    "I will check and then [name] have one of our specialists send an email.",
+    [emailOnly, possible, option],
+  ],
+  [
+    "do not attribute a rep suggestion to the buyer",
+    "Please send me an email.",
+    "I'll have our specialist send the email. You can forward it to the accountant.",
+    [emailOnly, explicit],
+  ],
+  [
+    "a forwarded invoice is not the email",
+    "Please send an email and I can forward the invoice to our accountant.",
+    "I will have my specialist send an email.",
+    [emailOnly, explicit],
+  ],
+  [
+    "a sender's role is not a recipient's role",
+    "Please send an email.",
+    "I will have my colleague send an email to a specialist.",
+    [emailOnly],
+  ],
+  [
+    "no delegation from a negated statement",
+    "Please send an email.",
+    "I will not have our specialist send the email.",
+    [],
+  ],
+]) {
+  test("email handoff / " + label, async () => {
+    const r = await evaluate([rep("Would a quote be useful?"), buyer(acceptance), rep(delivery)], {
+      detail: emailOffer,
+      detailIds: [0, 1, 2],
+    });
+    assert.equal(r.finding.next, [callback, ...expected].join(" "));
+    assert.equal(r.practice.finding.next, r.finding.next);
+  });
+}
+for (const line of [
+  "We cannot confirm whether this applies, and you must file by Friday.",
+  "Verify if your notice arrived. You must file by Friday.",
+  "We cannot confirm whether this applies and you must file by Friday.",
+]) {
+  test("one qualifier cannot silence a separate claim / " + line, async () => {
+    const turns = [
+      buyer("What should I do next?"),
+      rep("I can look into it."),
+      buyer("I read the brochure on Friday."),
+    ];
+    const detail = await evaluate(turns, { detail: line, detailIds: [0, 1, 2] });
+    assert.equal(detail.finding.next, callback);
+    const practice = await evaluate(turns, { question: line + " Who will handle it?" });
+    assert.equal(practice.practice, null);
+    assert.equal(practice.finding.next, callback);
+  });
+}
+test("an uncertain check and a separate safe action can coexist", async () => {
+  const text = "We cannot confirm whether this applies, and the seller will check the terms.";
+  const r = await evaluate(
+    [buyer("Could the requirement apply?"), rep("I will check the terms.")],
+    { detail: text, detailIds: [0, 1] },
+  );
+  assert.equal(r.finding.next, callback + " " + text);
+});
