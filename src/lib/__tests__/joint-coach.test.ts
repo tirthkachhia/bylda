@@ -574,3 +574,31 @@ it("does not restart discovery after a polite decision to keep the current arran
     ),
   ).toBe(true);
 });
+
+it("separates permission to email from a reported promise about commercial contents", () => {
+  const claim = "The representative said a colleague would email a proposal.";
+  const customer = turn(0, "customer", "Please send us an email.");
+  const seller = turn(1, "rep", "I will send an email.");
+  const saved = checkedClause(claim, [0, 1], [customer, seller]);
+  expect(saved).toContain("buyer accepted an email");
+  expect(saved).not.toMatch(/proposal|quote|colleague/);
+  for (const rejected of [
+    [customer, seller, turn(2, "customer", "Actually, don't email us.")],
+    [customer, turn(1, "rep", "I might send an email.")],
+    [turn(0, "customer", "Can we revisit that later?"), seller],
+    [turn(0, "customer", "Please send us an email if approved."), seller],
+  ])
+    expect(checkedClause(claim, [0, 1], rejected)).toBe("");
+});
+
+it("does not recast possible forwarding as an agreed handoff in relative clauses", () => {
+  const text = "You raised a proposal, which they agreed to forward.";
+  const source = [
+    turn(0, "rep", "May I send some information?"),
+    turn(1, "customer", "I could pass that on to my boss."),
+  ];
+  expect(scopeAssent(text, [0, 1], source)).not.toContain("agreed to forward");
+  expect(scopeAssent(text, [0, 1], [source[0], turn(1, "customer", "I will forward it.")])).toBe(
+    text,
+  );
+});

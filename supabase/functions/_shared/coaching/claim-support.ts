@@ -194,7 +194,18 @@ export function supportedTerms(text: string, anchors: number[], source: Evidence
 // possible delivery date, commitment, recipient or price.
 export function independentQuoteContext(text: string, anchors: number[], source: Evidence[]) {
   const proposed = normal(text);
-  if (!quote.test(proposed) || roleOf(proposed) !== "rep" || !affirmative.test(proposed)) return "";
+  // Indirect speech can use "would" without establishing the promised
+  // contents. Only permit the independently evidenced email path below.
+  const reportedEmail =
+    /^(?:the )?(?:seller|rep|representative|agent) said (?:that )?(?:(?:a |the |their )?(?:specialist|colleague|advisor)|they) would (?:email|send (?:an |the )?email)\b/.test(
+      proposed,
+    );
+  if (
+    !quote.test(proposed) ||
+    roleOf(proposed) !== "rep" ||
+    !(affirmative.test(proposed) || reportedEmail)
+  )
+    return "";
   const turns = anchors.map((i) => source[i]).filter((t) => t && screenedField(t.text));
   const reps = turns.filter((t) => t.speaker === "rep");
   if (
@@ -223,6 +234,17 @@ export function independentQuoteContext(text: string, anchors: number[], source:
   // The channel, intended sender and option to forward each need their
   // own speaker's evidence. Never infer the contents from a prior offer.
   if (!/\bemail\b/.test(proposed)) return "";
+  if (
+    reportedEmail &&
+    source.some(
+      (t) =>
+        t.speaker === "customer" &&
+        /\b(?:do not|don't|never|stop|hold off on|rather not|wait to)\b[^.!?]{0,48}\b(?:send|email|contact|reach out)\w*\b/i.test(
+          normal(t.text),
+        ),
+    )
+  )
+    return "";
   const accepted = turns
     .filter((t) => t.speaker === "customer")
     .flatMap((t) => units(t.text))

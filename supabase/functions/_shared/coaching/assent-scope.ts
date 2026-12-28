@@ -22,10 +22,15 @@ export function scopeAssent(text: string, anchors: number[], source: Evidence[])
   const willRelay =
     /\b(?:(?:i|we)(?:'ll| (?:will|can definitely|promise to|agree to|am going to|are going to))) (?:send|forward|pass|share|relay)\b/;
   if (words.some((w) => canRelay.test(w)) && !words.some((w) => willRelay.test(w))) {
-    result = result.replace(
-      /\b(the (?:buyer|customer|caller)) (?:agreed|committed) to (?:send|forward|pass|share|relay) (?:this|that|it|the \w+) (?:on |along )?(?:to|with) (?:the |their |a |an )?[\w'-]+(?=[.!?,;]|$)/gi,
-      "$1 mentioned possible forwarding without confirming it",
-    );
+    result = result
+      .replace(
+        /\b(the (?:buyer|customer|caller)) (?:agreed|committed) to (?:send|forward|pass|share|relay) (?:this|that|it|the \w+) (?:on |along )?(?:to|with) (?:the |their |a |an )?[\w'-]+(?=[.!?,;]|$)/gi,
+        "$1 mentioned possible forwarding without confirming it",
+      )
+      .replace(
+        /, which (?:they|the buyer|the customer) (?:agreed|committed) to (?:forward|pass on|relay|send)(?=[.!?]|$)/gi,
+        ". The buyer mentioned possible forwarding without confirming it",
+      );
   }
 
   // A masked interval followed only by a courteous sign-off does not
