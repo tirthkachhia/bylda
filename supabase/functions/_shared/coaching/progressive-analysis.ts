@@ -105,7 +105,8 @@ export function joinedRequest(base: PALCallOptions, o: DetailOptions): PALCallOp
   };
   return {
     model: reviewModel,
-    maxTokens: 6000,
+    // Keep the combined insights and evidence in one response on dense calls.
+    maxTokens: o.joint ? 8000 : 6000,
     systemPrompt: [
       base.systemPrompt,
       ...(extended

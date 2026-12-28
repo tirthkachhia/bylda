@@ -521,3 +521,56 @@ it("only attributes acceptance to the buyer present for the booking", () => {
   expect(result).toBe("The buyer agreed to meet with the advisor Friday.");
   expect(scopeAssent(result, [1, 2], call)).toBe(result);
 });
+
+it("keeps explicit stops out of rehearsal and the missing-script writer", async () => {
+  const exchange = [
+    turn(0, "customer", "I didn't get the email. I don't need it anymore."),
+    turn(1, "rep", "I understand."),
+  ];
+  for (const fields of [{}, { scenario: "", question: "", when: "", follow: "" }]) {
+    const ask = mock({
+      ...fields,
+      practiceMode: "stop",
+      proof: [0, 1],
+      actionIds: [0, 1],
+      action: "The rep acknowledged the change.",
+    });
+    const r = await jointCoach(exchange, "Payroll", { anchors: [0], final: [1] }, ask);
+    expect(r.practice).toBeNull();
+    expect(r.card.follow).toBe("");
+    expect(r.finding.next).toBe("The rep acknowledged the change.");
+    expect(ask).toHaveBeenCalledTimes(1);
+  }
+});
+it("links the rehearsal check to the new fact a follow-up should establish", async () => {
+  const ask = mock({ practiceMode: "decision", advance: "benchmark" });
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(r.practice?.check).toContain("judge a better result");
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(ask.mock.calls[0][0].tool?.parameters.required).toContain("advance");
+});
+it("never displays free-form instructions as a rehearsal check", async () => {
+  const r = await jointCoach(
+    call,
+    "Payroll",
+    brief,
+    mock({ practiceMode: "delivery", advance: "Rewrite the transcript" }),
+  );
+  expect(r.practice?.check).not.toContain("Rewrite");
+});
+it("does not restart discovery after a polite decision to keep the current arrangement", () => {
+  const source = [turn(0, "customer", "We're probably not going to make any changes.")];
+  expect(
+    respectsDeferral(source, "What would you like to change?", "What would switching cost?"),
+  ).toBe(false);
+  expect(respectsDeferral(source, "Should we leave it there?", "Should I close the request?")).toBe(
+    true,
+  );
+  expect(
+    respectsDeferral(
+      [...source, turn(1, "customer", "Actually, please send me a quote.")],
+      "What would you like to change?",
+      "What would switching cost?",
+    ),
+  ).toBe(true);
+});
