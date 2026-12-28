@@ -8,7 +8,7 @@ import type { Practice } from "../../../../supabase/functions/_shared/coaching/n
 export function PracticeReferences({ method }: { method: NonNullable<Practice["method"]> }) {
   const receipt = method.library;
   if (
-    !method.tailored ||
+    typeof method.tailored !== "boolean" ||
     !receipt ||
     receipt.revision !== libraryRevision ||
     !Array.isArray(receipt.sourceIds)
@@ -19,6 +19,7 @@ export function PracticeReferences({ method }: { method: NonNullable<Practice["m
   );
   if (
     !match ||
+    ["permission", "defer", "incumbent"].includes(method.id) ||
     receipt.sourceIds.length !== match.sourceIds.length ||
     !match.sourceIds.every((id) => receipt.sourceIds.includes(id))
   )
@@ -31,8 +32,12 @@ export function PracticeReferences({ method }: { method: NonNullable<Practice["m
   return (
     <div className="b2-practice-references">
       <p>
-        <strong>Related principle</strong> · {match.title}
+        <strong>
+          {method.tailored ? "Guidance supplied for this rewrite" : "Related reading"}
+        </strong>{" "}
+        · {match.title}
       </p>
+      <p>{match.check}</p>
       <p>{match.guardrail}</p>
       <ul>
         {sources.map((source) => (

@@ -21,7 +21,10 @@ it("shows only local sources for the precise exercise and hides stale or altered
     librarySources.filter((s) => library.sourceIds.includes(s.id)).map((s) => new URL(s.url).href),
   );
   for (const a of host.querySelectorAll("a")) expect(urls.has(a.href)).toBe(true);
-  expect(show({ ...valid, tailored: false })).toBe("");
+  expect(show(valid)).toContain("Guidance supplied for this rewrite");
+  expect(show({ ...valid, tailored: false })).toContain("Related reading");
+  expect(show({ ...valid, tailored: false })).not.toContain("rewrite");
+  expect(show({ ...valid, id: "defer" })).toBe("");
   expect(show({ ...valid, id: "unknown" })).toBe("");
   expect(show({ ...valid, library: { ...library, revision: "stale" } })).toBe("");
   expect(show({ ...valid, library: { ...library, sourceIds: ["https://example.org"] } })).toBe("");

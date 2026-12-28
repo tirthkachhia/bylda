@@ -141,3 +141,52 @@ it("requires a cue in buyer evidence before using the source trail, never merely
   expect(other.method?.library).toBeUndefined();
   expect(sent[1]).not.toHaveProperty("practiceHint");
 });
+it("shows relevant reading on an unchanged exercise without ever buying a rewrite for a book match", async () => {
+  const { sourceTurns } =
+    await import("../../../supabase/functions/_shared/coaching/behavior-intelligence");
+  const { tailorPractice } =
+    await import("../../../supabase/functions/_shared/coaching/coaching-plan");
+  const scenario = "Why are you calling?";
+  const exercise = {
+    turn: 0,
+    source: "buyer" as const,
+    topic: "Opening",
+    scenario,
+    model: "reviewed",
+    question: "Is this a topic you handle?",
+    when: "If they agree",
+    follow: "How does this come up?",
+    check: "Explain the call",
+    finding: { need: "Purpose", coaching: "Explain the reason", next: "None", evidence: [0] },
+  };
+  let calls = 0;
+  const run = (extra: string, assigned = "") =>
+    tailorPractice(
+      sourceTurns(null, "Buyer: " + scenario + "\nRep: We review shipping.\nBuyer: " + extra),
+      exercise,
+      null,
+      assigned,
+      { focus: null, outcome: null },
+      async () => {
+        calls++;
+        throw Error("unavailable");
+      },
+    );
+  const related = await run("Okay.");
+  expect(related.method?.library?.entryId).toBe("acq-origin-check");
+  expect(related.method?.tailored).toBe(false);
+  expect(related.question).toBe(exercise.question);
+  for (const extra of [
+    "Put me on your do-not-call list.",
+    "No thanks.",
+    "Only send information by email.",
+    "Not ready yet.",
+  ]) {
+    expect((await run(extra)).method?.library).toBeUndefined();
+  }
+  expect(calls).toBe(0);
+  const fallback = await run("Okay.", "Opening: State the reason for calling.");
+  expect(calls).toBe(1);
+  expect(fallback.method).toEqual(related.method);
+  expect(fallback.question).toBe(exercise.question);
+});

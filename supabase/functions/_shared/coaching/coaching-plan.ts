@@ -118,17 +118,13 @@ export async function tailorPractice(
   const plan = coachingPlan(source, practice, sales, assigned, signals);
   if (!plan) return practice;
   const { method, note, profile, example, recurring, measured } = plan;
-  const base: Practice = {
+  const original: Practice = {
     ...practice,
     check: method.check,
     method: { id: method.id, tailored: false },
   };
   // A refusal, restricted channel or deferral must never be converted into a new ask.
-  if (
-    ["permission", "defer", "incumbent"].includes(method.id) ||
-    (!note && !example && !recurring && !measured)
-  )
-    return base;
+  if (["permission", "defer", "incumbent"].includes(method.id)) return original;
   const limits = source.filter(
     (t) =>
       t.speaker === "customer" &&
@@ -136,7 +132,13 @@ export async function tailorPractice(
         t.text,
       ),
   );
-  if (limits.length || !groundedRehearsal(source, practice.scenario ?? "")) return base;
+  if (limits.length || !groundedRehearsal(source, practice.scenario ?? "")) return original;
+  // A relevant reading is useful even without a rewrite. Never let the
+  // presence of a source trigger inference or imply acceptance of a draft.
+  const base: Practice = plan.guide
+    ? { ...original, method: { id: method.id, tailored: false, library: plan.guide.receipt } }
+    : original;
+  if (!note && !example && !recurring && !measured) return base;
   try {
     const response = await ask({
       model: pilotModel,
