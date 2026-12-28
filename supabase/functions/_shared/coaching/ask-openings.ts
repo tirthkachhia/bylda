@@ -55,6 +55,18 @@ export function askSubject(question: string) {
   // explicit rep roles and call ownership, never arbitrary names in dialogue.
   const candidate =
     q.match(
+      /^(?:did|have|were|are) (?:any |all |some |most )?(?:of )?([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s (?:calls?|deals?|opportunities|meetings?)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:when|after|if) (?:a |the )?(?:buyers?|customers?|prospects?|people|someone) [^"“”?,]{1,100},? (?:what|how) (?:did|does|should|could) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|say|do|respond|handle|react|reply)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:what|which) [\p{L} -]{1,55} (?:did|do) (?:buyers?|customers?|prospects?) (?:mention|raise|discuss|say) (?:to|with) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?:[?.!,]|$)/u,
+    )?.[1] ??
+    q.match(
+      /^(?:how much (?:revenue|money)|what (?:sales|revenue)) (?:did|has) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:bring|make|generate|win|close|sell|book)\b/u,
+    )?.[1] ??
+    q.match(
       /^(?:(?:can|could|would) you )?(?:coach|train|give feedback to|give advice to) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?: (?:on|about|with|for) .+)?$/u,
     )?.[1] ??
     q.match(

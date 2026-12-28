@@ -81,6 +81,58 @@ export function archiveTerms(question: string) {
     .filter((word) => word.length <= 48 && !common.test(word))
     .slice(0, 6);
 }
+// Match the buyer side of an exchange before scoring broad skill names.
+// A rep speculating about the customer's situation is not a buyer cue.
+const situations = [
+  {
+    question:
+      /\b(?:busy|too little time|bad time|no time|couldn['’]t talk|didn['’]t have time|in a meeting|can['’]t talk)\b/i,
+    buyer:
+      /\b(?:busy|swamped|bad time|in (?:a |another )?meeting|don['’]t have (?:the )?time|can(?:not|['’]t) (?:talk|speak)|on (?:another|a) call|in the middle of)\b/i,
+    topic: "the buyer’s availability",
+  },
+  {
+    question:
+      /\b(?:existing|current|already (?:have|had|has|use|using|work with|working with|with)) (?:a |an |their |another |a different )?(?:payroll |service )?(?:provider|vendor|company|broker|supplier|system|solution|someone|somebody)\b/i,
+    buyer:
+      /\b(?:(?:i|we) (?:already |currently |still )?(?:use|have|work with|go through|are (?:with|using))|(?:we|i)['’](?:re|m) (?:already |currently )?(?:with|using)|our (?:current |existing )?(?:provider|vendor|broker|supplier)|already (?:have|use|with))\b/i,
+    anchor:
+      /\b(?:provider|vendor|broker|supplier|payroll company|service company|service bureau|through (?:our |a |the )?bank|accountant|outside firm|another company)\b/i,
+    exclude:
+      /\b(?:in[ -]?house|our own|do it ourselves|internal(?:ly)?|don['’]t have|do not have|no longer|not using)\b/i,
+    topic: "the buyer’s current setup",
+  },
+];
+const situationFor = (q: string) => situations.find((s) => s.question.test(q));
+function matchesSituation(s: (typeof situations)[number], text: string) {
+  return s.buyer.test(text) && (!s.anchor || s.anchor.test(text)) && !s.exclude?.test(text);
+}
+export function exchangeQuestion(q: string) {
+  return /\b(?:how (?:did|does) .{1,38} (?:respond|reply|react)|what (?:did|does) .{1,38} (?:ask|say|do) (?:next|when|after|in response)|(?:buyers?|customers?|prospects?|someone) (?:say|said|asked|mention\w*) .{1,90}\bwhat (?:did|does))\b/i.test(
+    q,
+  );
+}
+
+// A correct seller quote alone does not establish the triggering buyer cue.
+// Limit this check to factual response questions. Advice has its own review.
+export function hasExchangeSupport(question: string, citations: AskSource[]) {
+  const situation = situationFor(question);
+  if (!situation || !exchangeQuestion(question)) return true;
+  return citations.some(
+    (b) =>
+      b.speaker === "customer" &&
+      matchesSituation(situation, b.text) &&
+      citations.some(
+        (r) =>
+          r.call_id === b.call_id &&
+          r.run_id === b.run_id &&
+          r.speaker === "rep" &&
+          r.turn_id > b.turn_id &&
+          r.turn_id <= b.turn_id + 5,
+      ),
+  );
+}
+
 export function retrieve(
   question: string,
   runs: Run[],
@@ -93,6 +145,13 @@ export function retrieve(
 ) {
   const keys = Object.keys(topics).filter((k) => topics[k].test(question));
   const terms = words(question);
+  const situation = situationFor(question);
+  const exchange = exchangeQuestion(question);
+  const topicTerms = exchange
+    ? archiveTerms(question).filter(
+        (w) => !/^(?:real|already|they|someone|next|their|response)$/.test(w),
+      )
+    : [];
   // Expand search only. Synonyms are not evidence for a literal quotation,
   // buyer intent, a booking or a price.
   const signals = [
@@ -146,6 +205,17 @@ export function retrieve(
     const weights = turns.map((t, i) => {
       const cue = buyerIntent(t);
       return (
+        (t.speaker === "customer" && situation && matchesSituation(situation, t.text) ? 30 : 0) +
+        (t.speaker === "customer" &&
+        turns[i + 1]?.speaker === "rep" &&
+        topicTerms.some((w) =>
+          t.text
+            .toLowerCase()
+            .split(/[^\p{L}\p{N}]+/u)
+            .includes(w),
+        )
+          ? 12
+          : 0) +
         hit(t.text) * 6 +
         (signals.some((s) => s.test(t.text)) ? 8 : 0) +
         (opening && i < 8 ? 15 : 0) +
@@ -319,6 +389,7 @@ export function evidenceFallback(
   sources: AskSource[],
   notes: ReturnType<typeof retrieve>["notes"],
   opening: boolean,
+  authorizedRuns: Run[] = [],
 ) {
   const n = new Set(sources.map((s) => s.call_id)).size;
   const checked = n === 1 ? "one call" : n + " sampled calls";
@@ -331,7 +402,104 @@ export function evidenceFallback(
         ". Call transcripts don’t verify rep earnings. The amount would need a compensation record and a confirmed sale.",
       citations: [],
     };
-  const focus = notes.find((note) => topics[note.skill]?.test(question));
+  const situation = situationFor(question);
+  if (situation) {
+    // A failed model check may expose the conversation itself, never an
+    // inferred commitment or a recommendation. Require contiguous turns.
+    const safe = (s: AskSource) =>
+      s.text.length <= 320 && !/@|https?:|(?:\d[\s().+-]*){6,}|\[\d+/.test(s.text);
+    for (const buyer of sources) {
+      if (buyer.speaker !== "customer" || !matchesSituation(situation, buyer.text) || !safe(buyer))
+        continue;
+      const reply = sources.find(
+        (t) =>
+          t.call_id === buyer.call_id &&
+          t.run_id === buyer.run_id &&
+          t.speaker === "rep" &&
+          t.turn_id === buyer.turn_id + 1 &&
+          safe(t),
+      );
+      if (!reply) continue;
+      const asked = /\bask(?:ed)? next\b/i.test(question);
+      const citations = [buyer, reply];
+      let limit = "";
+      if (asked && !reply.text.includes("?")) {
+        limit = " This immediate reply doesn’t contain a question.";
+        // Look forward only within the same authorized transcript. Transcription
+        // punctuation is imperfect, so describe only what is explicitly marked.
+        const run = authorizedRuns.find(
+          (r) => r.id === buyer.run_id && r.call_id === buyer.call_id && r.kind === buyer.run_kind,
+        );
+        const turns = run && transcript(run);
+        if (
+          turns &&
+          turns[buyer.turn_id]?.text === buyer.text &&
+          turns[reply.turn_id]?.text === reply.text &&
+          turns[buyer.turn_id]?.speaker === "customer" &&
+          turns[reply.turn_id]?.speaker === "rep"
+        ) {
+          for (let i = reply.turn_id + 1; i <= reply.turn_id + 12; i++) {
+            const t = turns[i];
+            if (!t || t.turn_id !== i || t.speaker === "unknown") break;
+            if (t.speaker !== "rep" || !t.text.includes("?")) continue;
+            const next: AskSource = {
+              ...reply,
+              id: String(sources.length + 1),
+              turn_id: i,
+              text: t.text,
+              start_s: t.start_s,
+            };
+            if (!safe(next)) break;
+            const found = sources.find(
+              (s) => s.run_id === next.run_id && s.call_id === next.call_id && s.turn_id === i,
+            );
+            if (found && (found.text !== next.text || found.speaker !== "rep")) break;
+            if (!found && sources.some((s) => s.id === next.id)) break;
+            const citation = found ?? next;
+            limit +=
+              "\n\nNext question marked in the transcript — “" +
+              citation.text +
+              "” [" +
+              citation.id +
+              "]";
+            citations.push(citation);
+            break;
+          }
+        }
+      }
+
+      return {
+        answer:
+          "One exchange about " +
+          situation.topic +
+          " from " +
+          checked +
+          ".\n\nBuyer — “" +
+          buyer.text +
+          "” [" +
+          buyer.id +
+          "]\n\nRep — “" +
+          reply.text +
+          "” [" +
+          reply.id +
+          "]" +
+          limit,
+        citations,
+      };
+    }
+    return {
+      answer:
+        "I checked " +
+        checked +
+        " but couldn’t verify a buyer statement about " +
+        situation.topic +
+        " followed by a rep reply. Search for the buyer’s wording to narrow it down.",
+      citations: [],
+    };
+  }
+  const focus = exchangeQuestion(question)
+    ? undefined
+    : notes.find((note) => topics[note.skill]?.test(question));
   const match =
     sources.find((s) => focus?.source_ids.includes(s.id) && s.speaker === "rep") ??
     // Avoid quoting a random exchange just because of one common word.

@@ -181,3 +181,9 @@ it("routes outcome questions without hijacking assignments", () => {
   expect(salesQuestion("Schedule a review of lost deals")).toBe(false);
   expect(salesAnswer(data([]), "period")).toContain("No confirmed CRM link");
 });
+
+it("checks outcomes for realized revenue and leaves dialogue and actions alone", () => {
+  expect(salesQuestion("How much revenue did the team generate?")).toBe(true);
+  expect(salesQuestion("What did the buyer say about revenue?")).toBe(false);
+  expect(salesQuestion("Send a revenue report")).toBe(false);
+});

@@ -90,6 +90,7 @@ it("keeps coaching follow-ups on the cited openings and recognizes a new subject
 import {
   retrieve,
   evidenceFallback,
+  hasExchangeSupport,
 } from "../../../supabase/functions/_shared/coaching/ask-retrieval";
 it.each([
   "Which objections did Ben face?",
@@ -360,4 +361,96 @@ it.each([
   "How did the rep respond to Ben?",
 ])("keeps names in buyer context out of rep selection for %s", (q) => {
   expect(askSubject(q).name).toBeUndefined();
+});
+
+it.each([
+  "When buyers said they already had a provider, what did Ben ask next? Give a real example.",
+  "Which competitor names did buyers mention to Ben? Please quote the buyer.",
+  "Did any of Ben’s calls turn into closed deals? How much revenue was confirmed?",
+  "How much revenue did Ben generate?",
+  "What did Ben say when someone said they were busy?",
+])("keeps the named rep for %s", (q) => expect(askSubject(q).name).toBe("ben"));
+
+it.each([
+  ["What did the rep say when someone said they were busy?", "I'm in a meeting."],
+  [
+    "When buyers said they already had a provider, what did the rep ask next?",
+    "We already have a payroll provider.",
+  ],
+])("keeps a real exchange for %s and never invents a reply", (q, line) => {
+  const fixture = (id: string, text: string) => ({
+    id,
+    call_id: id,
+    rep_id: "r",
+    kind: "canonical" as const,
+    source_snapshot: { resolved_turns: sourceTurns(null, text) },
+  });
+  const distractor = fixture(
+    "d",
+    "Customer: Hello.\nRep: Are you busy? Do you already have a provider?",
+  );
+  const example = fixture("e", "Customer: " + line + "\nRep: What would work for you?");
+  const { sources } = retrieve(q, [distractor, example], [], false, false, [], new Map());
+  expect(sources[0].run_id).toBe("e");
+  const result = evidenceFallback(q, sources, [], false);
+  expect(result.citations.map((t) => t.text)).toEqual([line, "What would work for you?"]);
+  for (const bad of [
+    sources.slice(2),
+    [sources[0], sources[3]],
+    [sources[0], { ...sources[1], turn_id: 3 }],
+    [sources[0], { ...sources[1], text: "Call me at 555-0100." }],
+  ])
+    expect(evidenceFallback(q, bad, [], false).citations).toEqual([]);
+});
+it("requires a buyer cue before a seller reply and distinguishes in-house payroll", () => {
+  const q = "When buyers said they already had a provider, what did Ben ask next?";
+  const buyer = {
+    id: "1",
+    call_id: "c",
+    run_id: "r",
+    turn_id: 5,
+    start_s: null,
+    speaker: "customer",
+    text: "We go through our bank.",
+  };
+  const rep = { ...buyer, id: "2", turn_id: 6, speaker: "rep", text: "Got it." };
+  expect(hasExchangeSupport(q, [rep])).toBe(false);
+  expect(hasExchangeSupport(q, [buyer, rep])).toBe(true);
+  expect(hasExchangeSupport(q, [buyer, { ...rep, run_id: "stale" }])).toBe(false);
+  expect(
+    hasExchangeSupport(q, [{ ...buyer, text: "We have our own payroll software." }, rep]),
+  ).toBe(false);
+  expect(evidenceFallback(q, [buyer, rep], [], false).answer).toContain(
+    "doesn’t contain a question",
+  );
+});
+it("separates an immediate acknowledgment from the next explicit question in the same authorized call", () => {
+  const q = "When buyers said they already had a provider, what did Ben ask next?";
+  const turns = sourceTurns(
+    null,
+    "Customer: We have a payroll provider.\nRep: Okay.\nCustomer: Yes.\nRep: What works well?",
+  );
+  const run = {
+    id: "r",
+    call_id: "c",
+    rep_id: "b",
+    kind: "canonical" as const,
+    source_snapshot: { resolved_turns: turns },
+  };
+  const { sources } = retrieve(q, [run], [], false, false, [], new Map());
+  const reply = evidenceFallback(q, sources.slice(0, 2), [], false, [run]);
+  expect(reply.citations.map((x) => x.turn_id)).toEqual([0, 1, 3]);
+  expect(reply.answer).toContain("What works well?");
+  for (const bad of [
+    { ...run, call_id: "other" },
+    { ...run, id: "stale" },
+    {
+      ...run,
+      source_snapshot: {
+        resolved_turns: turns.map((t) => (t.turn_id === 3 ? { ...t, text: "Call 555-0100?" } : t)),
+      },
+    },
+  ]) {
+    expect(evidenceFallback(q, sources.slice(0, 2), [], false, [bad]).citations).toHaveLength(2);
+  }
 });

@@ -33,12 +33,21 @@ export type SalesAnswerRow = {
   assigned: boolean;
   timed: boolean;
 };
+export function asksForRevenue(q: string) {
+  return (
+    /\b(?:revenue|sales amount|deal value|bookings? value|closed revenue)\b/i.test(q) &&
+    !/\b(?:buyer|prospect|customer|client|discuss\w*|mention\w*|say|said|ask(?:ed)?|quote\w*|objection\w*|target|goal|potential|projected)\b/i.test(
+      q,
+    )
+  );
+}
 export function salesQuestion(q: string) {
   return (
     !/\b(?:assign|send|schedule|publish|create|edit|delete|update|export)\b/i.test(q) &&
-    /\b(?:crm (?:result|outcome|status|deal)s?|sales (?:result|outcome)s?|deals? (?:did [\p{L}'-]+(?: [\p{L}'-]+)? )?(?:won|lost|closed|win|lose)|(?:win|won|lose|lost|closed|open) (?:the |this |these |that |any |a )?(?:deals?|sales?|opportunit(?:y|ies))|win rate|meetings? (?:were |actually )?(?:held|happen|take place)|held meetings?|close rate|closed[- ]won|conversion rate|did (?:this|we|it|they) (?:close|convert|win))\b/iu.test(
-      q,
-    )
+    (asksForRevenue(q) ||
+      /\b(?:crm (?:result|outcome|status|deal)s?|sales (?:result|outcome)s?|deals? (?:did [\p{L}'-]+(?: [\p{L}'-]+)? )?(?:won|lost|closed|win|lose)|(?:win|won|lose|lost|closed|open) (?:the |this |these |that |any |a )?(?:deals?|sales?|opportunit(?:y|ies))|win rate|meetings? (?:were |actually )?(?:held|happen|take place)|held meetings?|close rate|closed[- ]won|conversion rate|did (?:this|we|it|they) (?:close|convert|win))\b/iu.test(
+        q,
+      ))
   );
 }
 export function salesAnswer(data: { rows: SalesAnswerRow[] }, scope: "call" | "report" | "period") {

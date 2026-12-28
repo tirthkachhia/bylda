@@ -11,6 +11,8 @@ import {
   followUpLesson,
   selectedContactLimit,
   transcript,
+  exchangeQuestion,
+  hasExchangeSupport,
   evidenceFallback,
   type Review,
 } from "../_shared/coaching/ask-retrieval.ts";
@@ -40,6 +42,7 @@ import {
 } from "../_shared/coaching/ask-context.ts";
 import { askActionKind, proposedAskAction } from "../_shared/coaching/ask-actions.ts";
 import {
+  asksForRevenue,
   salesAnswer,
   salesQuestion,
   saleLabels,
@@ -448,10 +451,14 @@ Deno.serve(async (req: Request) => {
       (salesCall && rows.some((r) => r.id !== salesCall))
     )
       return json({ error: "Sales records could not be checked. Refresh and retry." }, 503);
-    const answer = salesAnswer(
+    const outcomes = salesAnswer(
       { rows },
       salesCall ? "call" : scope.kind === "report" ? "report" : "period",
     );
+    const answer = asksForRevenue(body.question)
+      ? outcomes +
+        " The available records don’t confirm a revenue amount. A won deal needs a verified value to count toward revenue."
+      : outcomes;
     const calls = rows.filter((r) => !r.excluded);
     const salesSources = calls
       .filter((r) => r.provider)
@@ -717,6 +724,7 @@ Deno.serve(async (req: Request) => {
       sources,
       notes,
       subject.aboutOpening || !!priorSubject?.aboutOpening,
+      pool,
     );
     const saved = await saveEvidence(answer);
     return (
@@ -797,6 +805,12 @@ Deno.serve(async (req: Request) => {
               }
             : {}),
           profiles,
+          ...(exchangeQuestion(body.question)
+            ? {
+                response_scope:
+                  "Locate the buyer's own words first and cite them, then cite the next relevant rep response from that same call. If asked what they asked next, quote the first actual follow-up question after that cue, or say that only an acknowledgment is visible. Never substitute the rep's guess for the buyer's words. Use a single strong example by default.",
+              }
+            : {}),
           saved_findings: notes,
           ...(practiceTip
             ? {
@@ -862,6 +876,8 @@ Deno.serve(async (req: Request) => {
     models.push(review.model);
     const answer = verifiedExamples(draft, review.toolResult, body.question, advice);
     if (!answer) return fallback("unverified");
+    if (!advice && !hasExchangeSupport(body.question, answer.citations))
+      return fallback("unconfirmed_exchange");
     const saved = await saveEvidence(answer);
     if (saved.error) return saved.error;
     for (const usage of [result, review]) {
