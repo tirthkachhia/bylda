@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import {
   coachWindow,
+  decisionIndex,
   respectsDeferral,
   checkedClause,
   jointCoach,
@@ -464,4 +465,20 @@ it("does not recover a billing follow-up when the buyer asks to wait for approva
     mock({ action: "", detail: "" }),
   );
   expect(result.finding.next).toBe("No next action could be verified.");
+});
+
+it("passes visible shared decision references to the writer in a single request", async () => {
+  const ask = mock();
+  await jointCoach(call, "Payroll", brief, ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+  const header = JSON.parse((ask.mock.calls[0][0].userPrompt ?? "").split("\n")[0]);
+  expect(header.reviewTurns).toEqual({ buyer: [0], seller: [1], checkEnding: [1, 2] });
+});
+
+it("never reintroduces hidden, missing or ambiguous turns through decision references", () => {
+  const source = [...call, turn(4, "unknown", "Sounds good.")];
+  const mixed = [3, 1, 2, 2, -1, 4, 77, 0];
+  expect(
+    decisionIndex(source, { ...brief, anchors: mixed, final: mixed }, new Set([0, 2, 3, 4, 77])),
+  ).toEqual({ buyer: [0, 2], seller: [3], checkEnding: [0, 2, 3] });
 });
