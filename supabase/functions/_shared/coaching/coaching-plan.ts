@@ -1,4 +1,5 @@
 import { rehearsalConstraints } from "./practice-bounds.ts";
+import { blocksLesson } from "./guidance-boundaries.ts";
 import { matchLibrary } from "./library-guidance.ts";
 import { stageLineAllowed } from "./conversation-review.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
@@ -83,7 +84,9 @@ export function coachingPlan(
       method.id,
       cited.map((t) => t.text),
     ),
-    guide: matchLibrary(method, buyer),
+    guide: source.some((t) => t.speaker === "customer" && blocksLesson(t.text))
+      ? null
+      : matchLibrary(method, buyer),
     origin: specific ? "assigned" : shared ? "workspace" : null,
   };
 }

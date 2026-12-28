@@ -1,30 +1,15 @@
 // bylda-coaching-transcriber — Cloudflare Worker + Queue
 // POST /enqueue (shared secret) accepts work items; the queue consumer runs each:
-//   kind "transcribe": Gemini transcript → enqueue scoring chunk 0
+//   kind "transcribe": OpenAI transcript → enqueue scoring chunk 0
 //   kind "score":      Jev-score one chunk of exchanges → enqueue the next chunk,
 //                      or on the last chunk write summary + moments → analyze-call
 // Chunking keeps every invocation under Cloudflare's per-invocation subrequest cap.
-import { GEMINI_MODEL } from "../../supabase/functions/_shared/coaching/transcript-schema.ts";
-import { validateStructuredTranscript } from "../../supabase/functions/_shared/coaching/transcript-parse.ts";
-import {
-  flattenTranscript,
-  toSpeakerSegments,
-} from "../../supabase/functions/_shared/coaching/transcript-flatten.ts";
 import type { BaseEnv, MessageBatchLike, QueueLike } from "./env.ts";
 import {
-  deleteFile,
-  generateTranscript,
-  GeminiOutputTooLongError,
-  uploadAudio,
-  waitForActive,
-} from "./gemini.ts";
-import {
-  downloadAudio,
-  recordGeminiUsage,
+  requestTranscript,
   setCoachingStage,
   triggerAnalysis,
   triggerCanonicalAnalysis,
-  upsertTranscript,
   transcriptionClaim,
 } from "./supabase.ts";
 import { scoreChunk, type ScoreChunk } from "./score.ts";
@@ -288,7 +273,7 @@ export async function processMessage(
     return "done";
   }
   try {
-    return await transcribeRecording(msg, env);
+    return await transcribeRecording(msg, env, deliveryId);
   } finally {
     await transcriptionClaim(env, { p_call: msg.call_id, p_delivery: deliveryId }, true).catch(
       (error) => console.error("[transcriber] release reservation", String(error)),
@@ -296,65 +281,21 @@ export async function processMessage(
   }
 }
 
-async function transcribeRecording(msg: TranscribeMessage, env: Env): Promise<"done" | "failed"> {
+async function transcribeRecording(
+  msg: TranscribeMessage,
+  env: Env,
+  delivery: string,
+): Promise<"done" | "failed"> {
   await setCoachingStage(env, msg.call_id, "transcribing", { coaching_error: null });
-  const startedAt = Date.now();
-
-  const audio = await downloadAudio(env, msg.audio_path, fetch, msg.content_type);
-  const file = await uploadAudio(
-    audio.body,
-    audio.sizeBytes,
-    audio.contentType,
-    msg.call_id,
-    env.GEMINI_API_KEY,
-  );
-  let generated: Awaited<ReturnType<typeof generateTranscript>>;
-  try {
-    await waitForActive(file.name, env.GEMINI_API_KEY);
-    try {
-      generated = await generateTranscript(file.uri, audio.contentType, env.GEMINI_API_KEY);
-    } catch (error) {
-      // A truncated or malformed response may still incur the full model charge.
-      await meter((error as { usage?: typeof generated.usage })?.usage ?? {}, "failed");
-      throw error;
-    }
-  } finally {
-    if (!(await deleteFile(file.name, env.GEMINI_API_KEY))) {
-      console.warn("[transcriber] Unable to confirm temporary file deletion", msg.call_id);
-    }
-  }
-
-  async function meter(usage: typeof generated.usage, status: "succeeded" | "failed") {
-    await recordGeminiUsage(env, {
-      userId: msg.user_id,
-      organizationId: msg.organization_id,
-      callId: msg.call_id,
-      usage,
-      status,
-      durationMs: Date.now() - startedAt,
-    }).catch((error) => console.error("[transcriber] usage row", String(error)));
-  }
-  const validated = validateStructuredTranscript(generated.json);
-  await meter(generated.usage, validated.ok ? "succeeded" : "failed");
-  if (!validated.ok) {
-    await setCoachingStage(env, msg.call_id, "failed", { coaching_error: validated.reason });
+  const failure = await requestTranscript(env, msg.call_id, delivery);
+  if (failure) {
+    await setCoachingStage(env, msg.call_id, "failed", {
+      coaching_error: failure,
+      transcription_status: "failed",
+    });
     return "failed";
   }
-
-  const { turns, ...meta } = validated.transcript;
-  await upsertTranscript(env, msg.call_id, msg.organization_id, {
-    transcript_text: flattenTranscript(turns),
-    speaker_segments: toSpeakerSegments(turns),
-    structured_turns: turns,
-    structured_meta: {
-      ...meta,
-      model: GEMINI_MODEL,
-      usage: generated.usage,
-      finish_reason: generated.finishReason ?? null,
-      generated_at: new Date().toISOString(),
-    },
-  });
-  await setCoachingStage(env, msg.call_id, "scoring");
+  await setCoachingStage(env, msg.call_id, "scoring", { transcription_status: "completed" });
   await enqueueScoring(msg, env);
   return "done";
 }
@@ -392,16 +333,13 @@ export default {
         } else message.ack();
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
-        const permanent =
-          error instanceof GeminiOutputTooLongError ||
-          (error instanceof Error && error.name === "TranscriptionConfigurationError");
         const exhausted = message.attempts >= MAX_ATTEMPTS;
         console.error("[transcriber]", msg.call_id, `attempt ${message.attempts}`, text);
         if (error instanceof AnalysisContinuationError) {
           // A checkpoint exists. Even at exhaustion retain the message for the
           // queue's dead-letter handling instead of silently losing the next step.
           message.retry({ delaySeconds: 30 * message.attempts });
-        } else if (permanent || exhausted) {
+        } else if (exhausted) {
           if (msg.kind !== "canonical")
             await setCoachingStage(
               env,

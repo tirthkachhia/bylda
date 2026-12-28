@@ -49,7 +49,7 @@ export type TranscriptLine = {
   time: string;
   speaker: string;
   text: string;
-  /** Present only for Gemini-transcribed calls. */
+  /** Present only for speaker-labeled calls. */
   tone?: { label: string; note: string };
   overlap?: boolean;
 };

@@ -13,7 +13,6 @@ export type ProviderName =
   | "grok"
   | "deepseek"
   | "perplexity"
-  | "gemini"
   | "openrouter"
   | "ollama";
 

@@ -1,4 +1,4 @@
-// Validates Gemini's structured transcript before anything is stored.
+// Validates the structured transcript before anything is stored.
 // Pure module: no Deno or npm imports.
 import {
   AUDIO_QUALITIES,
@@ -77,7 +77,7 @@ export function validateStructuredTranscript(input: unknown): ValidationResult {
 
   if (turns.length < 2) return { ok: false, reason: "Too little speech was transcribed to review" };
   if (!turns.some((turn) => turn.speaker === "rep"))
-    return { ok: false, reason: "Gemini could not identify the rep in this recording" };
+    return { ok: false, reason: "Could not identify the rep in this recording" };
 
   return {
     ok: true,

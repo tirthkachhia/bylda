@@ -13,7 +13,7 @@ import type { Brief } from "./progressive-analysis.ts";
 import type { Practice } from "./next-call-practice.ts";
 import type { PALCallOptions, PALResult } from "../pal/types.ts";
 import { pilotModel } from "../pal/coaching-responses.ts";
-import { jointLibraryHint } from "./library-guidance.ts";
+import { rankedPracticeGuide } from "./lesson-retrieval.ts";
 import { approved, marksFor, check, clean, line } from "./terra-first.ts";
 import { intentIndex, neutralFinding } from "./terra-evidence.ts";
 import { screenedField } from "./sales-context.ts";
@@ -21,9 +21,9 @@ import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
 export const jointPromptRevision = "joint-v14-sequence-2";
-export const jointLibraryPromptRevision = "joint-v14-library-sequence-2";
+export const jointLibraryPromptRevision = "joint-v14-ranked-rehearsal-1";
 const libraryRule =
-  "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy.";
+  "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy. Keep fees neutral unless the buyer identifies what was billed. Use the optional tip to build the second question from the hypothetical answer. Keep offers, verification, delivery and acceptance distinct.";
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
 // Carry the shared extraction forward without duplicating text or allowing
 // hidden turns back into the writer. These are pointers, never attestations.
@@ -523,7 +523,7 @@ export async function jointCoach(
     )
       marks.delete(tag);
   }
-  const practiceGuide = useLibrary ? jointLibraryHint(source, brief.anchors, visible) : null;
+  const practiceGuide = useLibrary ? rankedPracticeGuide(source, brief.anchors, visible) : null;
   const scheduling = meetingReview(source, visible);
   const signals = decisionSignals(source, visible);
   const focus = rehearsalFocus(source, visible, brief.anchors);

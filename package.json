@@ -18,6 +18,7 @@
     "extension:package": "node scripts/package-readymode-extension.mjs"
   },
   "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
     "@fontsource/cinzel": "^5.3.0",
     "@fontsource/geist": "5.3.0",
     "@fontsource/geist-mono": "^5.3.0",

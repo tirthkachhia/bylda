@@ -34,7 +34,7 @@ const AUDIO_TYPES: Record<string, string> = {
   flac: "audio/flac",
 };
 
-/** Hands one recording to the Gemini transcriber worker (bylda-coaching-transcriber). */
+/** Hands one recording to the OpenAI transcriber worker (bylda-coaching-transcriber). */
 async function enqueueTranscription(item: {
   call_id: string;
   organization_id: string;
@@ -123,14 +123,14 @@ export async function importCall(
   )
     return json({ error: "Invalid audio path" }, 400);
 
-  // Gemini route: the transcriber worker takes over when it is configured and no
+  // OpenAI route: the transcriber worker takes over when it is configured and no
   // transcript was supplied. Otherwise the original Whisper path runs unchanged.
   const extension = audioPath.split(".").pop()?.toLowerCase() ?? "";
   const contentType =
     typeof body.content_type === "string" && Object.values(AUDIO_TYPES).includes(body.content_type)
       ? body.content_type
       : (AUDIO_TYPES[extension] ?? "application/octet-stream");
-  const useGemini =
+  const useQueue =
     !!audioPath &&
     !transcriptInput &&
     !!Deno.env.get("COACHING_WORKER_URL") &&
@@ -138,7 +138,7 @@ export async function importCall(
 
   // Use the authenticated client for all storage/database operations: RLS remains enforced.
   let transcript = transcriptInput;
-  let transcriptionStatus = transcript ? "supplied" : useGemini ? "queued" : "not_configured";
+  let transcriptionStatus = transcript ? "supplied" : useQueue ? "queued" : "not_configured";
   if (audioPath) {
     const { data: signed, error } = await client.storage
       .from("call-audio")
@@ -147,7 +147,7 @@ export async function importCall(
       return json({ error: "Audio upload was not found or is inaccessible" }, 400);
     const worker = Deno.env.get("TRANSCRIPTION_WORKER_URL");
     const secret = Deno.env.get("CALL_TRANSCRIPTION_SECRET");
-    if (!useGemini && !transcript && worker && secret) {
+    if (!useQueue && !transcript && worker && secret) {
       try {
         const response = await fetch(worker, {
           method: "POST",
@@ -193,7 +193,7 @@ export async function importCall(
   // Reserve before sending. A lost receipt must never reset a worker that
   // advanced while /enqueue was in flight. A crash before dispatch leaves a
   // short recoverable reservation, distinct from an acknowledged queue job.
-  const reservation = useGemini
+  const reservation = useQueue
     ? {
         coaching_stage: "queued",
         coaching_updated_at: new Date().toISOString(),
@@ -245,7 +245,7 @@ export async function importCall(
   }
   if (existing) {
     if (
-      useGemini &&
+      useQueue &&
       (existing.metadata?.audio_path !== audioPath ||
         (!source && existing.rep_id !== (repId ?? null)))
     )
@@ -260,12 +260,12 @@ export async function importCall(
     const stage = existing.metadata?.coaching_stage;
     const updated = existing.metadata?.coaching_updated_at;
     const pending = stage === "queued" && existing.metadata?.coaching_enqueue_id;
-    if (useGemini && pending && Date.now() - Date.parse(updated) < 60000)
+    if (useQueue && pending && Date.now() - Date.parse(updated) < 60000)
       return json(
         { error: "Still confirming the upload. Check the call or retry in a minute." },
         409,
       );
-    const resuming = saved ? !source : useGemini;
+    const resuming = saved ? !source : useQueue;
     if (
       resuming &&
       !pending &&
@@ -302,7 +302,7 @@ export async function importCall(
           500,
         );
     }
-    if (useGemini && !saved) {
+    if (useQueue && !saved) {
       const reserved = { ...existing.metadata, ...reservation };
       const { data: claimed, error } = await replaceMetadata(existing.metadata, reserved);
       if (error) return json({ error: "Could not prepare transcription. Retry." }, 503);
@@ -349,7 +349,7 @@ export async function importCall(
     metadata,
   });
   if (callError) return json({ error: "Could not save call; your audio remains uploaded" }, 500);
-  if (useGemini) return dispatch(metadata, false);
+  if (useQueue) return dispatch(metadata, false);
   if (transcript) {
     const { error } = await client.from("call_transcripts").insert({
       call_id: callId,

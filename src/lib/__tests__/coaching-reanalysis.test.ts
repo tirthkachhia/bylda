@@ -3,27 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   analyze: vi.fn(async () => true),
   canonical: vi.fn(async () => true),
-  download: vi.fn(),
-  upload: vi.fn(),
-  generate: vi.fn(),
+  transcribe: vi.fn(),
   score: vi.fn(),
   stage: vi.fn(),
   claim: vi.fn(async () => "saved"),
 }));
-vi.mock("../../../workers/bylda-coaching-transcriber/gemini", () => ({
-  uploadAudio: state.upload,
-  generateTranscript: state.generate,
-  waitForActive: vi.fn(),
-  deleteFile: vi.fn(),
-  GeminiOutputTooLongError: class extends Error {},
-}));
 vi.mock("../../../workers/bylda-coaching-transcriber/supabase", () => ({
   triggerAnalysis: state.analyze,
   triggerCanonicalAnalysis: state.canonical,
-  downloadAudio: state.download,
+  requestTranscript: state.transcribe,
   setCoachingStage: state.stage,
-  recordGeminiUsage: vi.fn(),
-  upsertTranscript: vi.fn(),
   transcriptionClaim: state.claim,
 }));
 vi.mock("../../../workers/bylda-coaching-transcriber/score", () => ({ scoreChunk: state.score }));
@@ -48,7 +37,7 @@ describe("saved-transcript re-analysis", () => {
     await expect(processMessage(request, {} as Env)).resolves.toBe("done");
     expect(state.canonical).toHaveBeenCalledWith({}, item.call_id);
     expect(state.analyze).not.toHaveBeenCalled();
-    expect(state.download).not.toHaveBeenCalled();
+    expect(state.transcribe).not.toHaveBeenCalled();
   });
   it("accepts an analysis-only queue item without audio", () => {
     expect(parseEnqueueItems({ items: [item] })).toEqual([item]);
@@ -56,9 +45,7 @@ describe("saved-transcript re-analysis", () => {
   it("runs only the analyzer, without downloading audio, transcribing, or rescoring exchanges", async () => {
     await expect(processMessage(item, {} as Env)).resolves.toBe("done");
     expect(state.analyze).toHaveBeenCalledWith({}, item.call_id);
-    expect(state.download).not.toHaveBeenCalled();
-    expect(state.upload).not.toHaveBeenCalled();
-    expect(state.generate).not.toHaveBeenCalled();
+    expect(state.transcribe).not.toHaveBeenCalled();
     expect(state.score).not.toHaveBeenCalled();
   });
   it("keeps a failed analysis retryable rather than acknowledging success", async () => {
@@ -99,8 +86,7 @@ describe("saved-transcript re-analysis", () => {
       "stable-queue-id",
     );
     expect(state.claim).toHaveBeenCalled();
-    expect(state.download).not.toHaveBeenCalled();
-    expect(state.generate).not.toHaveBeenCalled();
+    expect(state.transcribe).not.toHaveBeenCalled();
     expect(sendBatch).toHaveBeenCalled();
   });
 });
@@ -112,4 +98,22 @@ it("keeps exchange scoring on the main audio route, leaving canonical review to 
   expect(sendBatch.mock.calls).toEqual([
     [[{ body: { ...item, kind: "score", chunk: undefined } }]],
   ]);
+});
+
+it("leases a new upload once, persists the receipt and runs scoring", async () => {
+  state.claim.mockResolvedValueOnce("claimed");
+  state.transcribe.mockResolvedValueOnce(null);
+  const sendBatch = vi.fn();
+  const env = { BYLDA_COACHING_MODE: "joint-v14", SCORE_QUEUE: { sendBatch } } as unknown as Env;
+  await processMessage({ ...item, kind: "transcribe", audio_path: "call.mp3" }, env, "lease");
+  expect(state.transcribe).toHaveBeenCalledWith(env, item.call_id, "lease");
+  expect(state.stage).toHaveBeenCalledWith(env, item.call_id, "scoring", {
+    transcription_status: "completed",
+  });
+  expect(sendBatch.mock.calls[0][0][0].body.kind).toBe("score");
+  expect(state.claim).toHaveBeenLastCalledWith(
+    env,
+    { p_call: item.call_id, p_delivery: "lease" },
+    true,
+  );
 });

@@ -1,14 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import {
-  downloadAudio,
-  geminiCostUsd,
+  requestTranscript,
   getCallMetadata,
-  recordGeminiUsage,
   setCoachingStage,
   triggerAnalysis,
   triggerCanonicalAnalysis,
-  upsertTranscript,
 } from "../../../workers/bylda-coaching-transcriber/supabase";
 import type { BaseEnv } from "../../../workers/bylda-coaching-transcriber/env";
 
@@ -73,55 +70,6 @@ function fetchSequence(responses: Response[]) {
 const requestOf = (f: ReturnType<typeof vi.fn>, call: number) =>
   f.mock.calls[call] as unknown as [string, RequestInit];
 
-describe("downloadAudio", () => {
-  it("streams the body when content-length is known and sends service headers", async () => {
-    const f = fetchSequence([
-      new Response("abcde", {
-        status: 200,
-        headers: { "content-length": "5", "content-type": "audio/mpeg" },
-      }),
-    ]);
-    const audio = await downloadAudio(env, "org/user/call.mp3", f);
-    expect(audio.sizeBytes).toBe(5);
-    expect(audio.contentType).toBe("audio/mpeg");
-    expect(audio.body).toBeInstanceOf(ReadableStream);
-    const [url, init] = requestOf(f, 0);
-    expect(url).toBe("https://proj.supabase.co/storage/v1/object/call-audio/org/user/call.mp3");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer SERVICE");
-    expect((init.headers as Record<string, string>).apikey).toBe("SERVICE");
-  });
-
-  it("uses the validated upload type when storage returns a generic MIME type", async () => {
-    const f = fetchSequence([
-      new Response("abcde", {
-        headers: { "content-length": "5", "content-type": "application/octet-stream" },
-      }),
-    ]);
-    const audio = await downloadAudio(env, "org/user/call.wav", f, "audio/wav");
-    expect(audio.contentType).toBe("audio/wav");
-    expect(audio.sizeBytes).toBe(5);
-  });
-
-  it("buffers when content-length is missing", async () => {
-    const f = fetchSequence([new Response("abc", { status: 200 })]);
-    const audio = await downloadAudio(env, "p.mp3", f);
-    expect(audio.sizeBytes).toBe(3);
-    expect(audio.body).toBeInstanceOf(ArrayBuffer);
-  });
-
-  it("rejects oversized and missing recordings", async () => {
-    const big = fetchSequence([
-      new Response("x", {
-        status: 200,
-        headers: { "content-length": String(100 * 1024 * 1024 + 1) },
-      }),
-    ]);
-    await expect(downloadAudio(env, "p.mp3", big)).rejects.toThrow(/exceeds 100 MB/);
-    const missing = fetchSequence([new Response("nope", { status: 404 })]);
-    await expect(downloadAudio(env, "p.mp3", missing)).rejects.toThrow(/404/);
-  });
-});
-
 describe("getCallMetadata / setCoachingStage", () => {
   it("merges existing metadata and writes the stage", async () => {
     const f = fetchSequence([
@@ -149,45 +97,6 @@ describe("getCallMetadata / setCoachingStage", () => {
       {},
     );
     expect(await getCallMetadata(env, "c", fetchSequence([json([])]))).toEqual({});
-  });
-});
-
-describe("upsertTranscript", () => {
-  const row = {
-    transcript_text: "Rep: hi",
-    speaker_segments: [{ speaker: "Rep", text: "hi", start: 0, end: 1 }],
-    structured_turns: [{ speaker: "rep", text: "hi" }],
-    structured_meta: { model: "gemini-3.8-flash" },
-  };
-
-  it("PATCHes the existing row when one exists", async () => {
-    const f = fetchSequence([json([{ id: "t-1" }]), json([{ id: "t-1" }])]);
-    expect(await upsertTranscript(env, "call-1", "org-1", row, f)).toBe("t-1");
-    const [url, init] = requestOf(f, 1);
-    expect(url).toBe("https://proj.supabase.co/rest/v1/call_transcripts?id=eq.t-1");
-    expect(init.method).toBe("PATCH");
-    const body = JSON.parse(init.body as string);
-    expect(body).toEqual(row);
-    expect(body.call_id).toBeUndefined();
-  });
-
-  it("POSTs a new row with call and org ids when none exists", async () => {
-    const f = fetchSequence([json([]), json([{ id: "t-2" }], { status: 201 })]);
-    expect(await upsertTranscript(env, "call-1", "org-1", row, f)).toBe("t-2");
-    const [url, init] = requestOf(f, 1);
-    expect(url).toBe("https://proj.supabase.co/rest/v1/call_transcripts");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toMatchObject({
-      call_id: "call-1",
-      organization_id: "org-1",
-      ...row,
-    });
-    expect((init.headers as Record<string, string>).Prefer).toBe("return=representation");
-  });
-
-  it("throws when the write fails", async () => {
-    const f = fetchSequence([json([]), new Response("bad", { status: 400 })]);
-    await expect(upsertTranscript(env, "c", "o", row, f)).rejects.toThrow(/400/);
   });
 });
 
@@ -233,62 +142,35 @@ describe("triggerAnalysis", () => {
   });
 });
 
-describe("recordGeminiUsage", () => {
-  it("prices input and output tokens from the pinned list prices", () => {
-    expect(
-      geminiCostUsd(
-        { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 },
-        Date.UTC(2026, 11, 31),
-      ),
-    ).toBe(4.5);
-    expect(
-      geminiCostUsd(
-        { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 },
-        Date.UTC(2027, 0, 1),
-      ),
-    ).toBe(9);
-    expect(geminiCostUsd({})).toBeNull();
-    expect(geminiCostUsd({ promptTokenCount: 40 })).toBeNull();
-  });
-
-  it("posts a usage_events row with the uploader, org, provider, and cost", async () => {
-    const f = fetchSequence([new Response(null, { status: 201 })]);
-    await recordGeminiUsage(
-      env,
-      {
-        userId: "user-1",
-        organizationId: "org-1",
-        callId: "call-1",
-        usage: { promptTokenCount: 2000, candidatesTokenCount: 500, thoughtsTokenCount: 100 },
-        durationMs: 4200,
-      },
-      f,
+describe("OpenAI recording bridge", () => {
+  it("sends only the call and queue lease and requires a durable receipt", async () => {
+    const send = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ saved: true }),
     );
-    const [url, init] = requestOf(f, 0);
-    expect(url).toBe("https://proj.supabase.co/rest/v1/usage_events");
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toMatchObject({
-      user_id: "user-1",
-      organization_id: "org-1",
-      event_type: "call_transcription",
-      resource_key: "coaching-transcriber",
-      tokens_in: 2000,
-      tokens_out: 600,
-      provider_name: "gemini",
-      model: "gemini-3.8-flash",
-      duration_ms: 4200,
-      metadata: { call_id: "call-1" },
-    });
-  });
-
-  it("throws when the insert is rejected", async () => {
-    const f = fetchSequence([new Response("bad", { status: 400 })]);
     await expect(
-      recordGeminiUsage(
-        env,
-        { userId: "u", organizationId: "o", callId: "c", usage: {}, durationMs: 1 },
-        f,
-      ),
-    ).rejects.toThrow(/400/);
+      requestTranscript({ ...env, COACHING_WORKER_SECRET: "worker" }, "c", "d", send),
+    ).resolves.toBeNull();
+    expect(send).toHaveBeenCalledWith(
+      "https://proj.supabase.co/functions/v1/coaching-transcribe",
+      expect.objectContaining({
+        body: JSON.stringify({ call_id: "c", delivery: "d" }),
+        headers: { Authorization: "Bearer worker", "Content-Type": "application/json" },
+        redirect: "error",
+      }),
+    );
+  });
+  it("distinguishes retryable failures from a verified recording error", async () => {
+    await expect(
+      requestTranscript(env, "c", "d", async () => Response.json({ error: "Use TXT" })),
+    ).resolves.toBe("Use TXT");
+    for (const result of [
+      Response.json({ retry: true }),
+      new Response("private", { status: 503 }),
+      Response.json({}),
+    ]) {
+      await expect(requestTranscript(env, "c", "d", async () => result)).rejects.toThrow(
+        "Transcription interrupted",
+      );
+    }
   });
 });

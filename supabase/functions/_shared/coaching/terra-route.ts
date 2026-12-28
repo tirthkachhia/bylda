@@ -32,6 +32,12 @@ export function mainRoute(org: string) {
     Deno.env.get("BYLDA_COACHING_MODE") === "joint-v14"
   );
 }
+// Honor explicit opt-outs. By default only the released production route
+// uses the ranked library. Workspace disablement is checked by the caller.
+export function jointLibraryEnabled(org: string) {
+  const mode = Deno.env.get("BYLDA_JOINT_LIBRARY");
+  return mode === "on" || (mode === undefined && mainRoute(org));
+}
 export function coachingKey() {
   return Deno.env.get("BYLDA_COACHING_API_KEY") || Deno.env.get("OPENAI_API_KEY");
 }

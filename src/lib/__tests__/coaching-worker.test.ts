@@ -21,7 +21,6 @@ function makeEnv() {
   const env = {
     SUPABASE_URL: "https://proj.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "SERVICE",
-    GEMINI_API_KEY: "GEMINI",
     COACHING_WORKER_SECRET: "s3cret",
     TRANSCRIBE_QUEUE: { sendBatch } as unknown as Env["TRANSCRIBE_QUEUE"],
     SCORE_QUEUE: { sendBatch: sendScore } as unknown as Env["SCORE_QUEUE"],

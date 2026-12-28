@@ -1,5 +1,5 @@
 {
-  // Secrets needed (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY, COACHING_WORKER_SECRET
+  // Secrets needed (wrangler secret put): SUPABASE_SERVICE_ROLE_KEY, COACHING_WORKER_SECRET
   // Queues needed once per account: coaching-transcribe-queue, coaching-score-queue, coaching-transcribe-dlq
   "name": "bylda-coaching-transcriber",
   "compatibility_date": "2025-09-24",
@@ -10,6 +10,7 @@
   "main": "worker.ts",
   "triggers": { "crons": ["* * * * *"] },
   "vars": {
+    "BYLDA_COACHING_MODE": "joint-v14",
     "SUPABASE_URL": "https://ipidfqwlszuhjgjygbvx.supabase.co",
   },
   "observability": {
@@ -33,8 +34,7 @@
     "consumers": [
       {
         "queue": "coaching-transcribe-queue",
-        // One recording per invocation: a 40-minute call takes ~10 minutes in Gemini and
-        // the consumer has a 15-minute wall-clock limit, so two in a batch would be cut off.
+        // One leased recording per invocation.
         "max_batch_size": 1,
         "max_retries": 3,
         "dead_letter_queue": "coaching-transcribe-dlq",

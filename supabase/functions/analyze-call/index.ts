@@ -245,7 +245,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "No transcript to analyze for this call" }, 400);
   }
 
-  // Gemini-transcribed calls carry structured turns with tone; render them for the
+  // Audio calls can carry structured turns with tone; render them for the
   // model. Whisper-era calls fall back to the plain text.
   const structuredTurns = Array.isArray(transcript.structured_turns)
     ? (transcript.structured_turns as ParsedTurn[])

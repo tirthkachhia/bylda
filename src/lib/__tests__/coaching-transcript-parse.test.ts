@@ -125,7 +125,7 @@ describe("validateStructuredTranscript", () => {
     });
     expect(result).toEqual({
       ok: false,
-      reason: "Gemini could not identify the rep in this recording",
+      reason: "Could not identify the rep in this recording",
     });
   });
 

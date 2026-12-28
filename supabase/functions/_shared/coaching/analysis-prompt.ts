@@ -1,7 +1,7 @@
 // Playbook- and tone-aware inputs and outputs for analyze-call. Pure module.
 //
 // Policy note: the base analyzer never infers emotion. Tone labels here are
-// provided data produced from the audio by a separate model (Gemini); the model
+// provided data produced from the audio by a separate model; the model
 // may cite them as given but must not infer feelings beyond them.
 import type { ParsedTurn } from "./transcript-parse.ts";
 

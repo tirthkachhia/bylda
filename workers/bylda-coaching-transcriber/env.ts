@@ -4,7 +4,6 @@
 export interface BaseEnv {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  GEMINI_API_KEY: string;
   COACHING_WORKER_SECRET: string;
   /** TypeSafe Jev. Optional: scoring is skipped (with a log line) when unset. */
   TYPESAFE_API_KEY?: string;

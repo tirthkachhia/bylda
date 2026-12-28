@@ -17,7 +17,6 @@ const MODEL_COSTS: Record<string, { input: number; output: number }> = {
   "gpt-4o-mini": { input: 0.00015, output: 0.0006 },
   "grok-2": { input: 0.002, output: 0.01 },
   "deepseek-chat": { input: 0.00014, output: 0.00028 },
-  "gemini-2.0-flash": { input: 0.000075, output: 0.0003 },
 };
 
 // Tool keys that warrant a more capable model tier.

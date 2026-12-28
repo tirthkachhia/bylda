@@ -240,3 +240,62 @@ describe("importRecording", () => {
     expect(deps.invoke).not.toHaveBeenCalled();
   });
 });
+
+it("confirms a missing network receipt using the same import and audio object", async () => {
+  const deps = makeDeps();
+  const invoke = vi
+    .fn()
+    .mockResolvedValueOnce({ error: { name: "FunctionsFetchError" } })
+    .mockResolvedValueOnce({ data: { coaching_stage: "queued" } });
+  await expect(importRecording(input, { ...deps, invoke })).resolves.toMatchObject({
+    status: "queued",
+  });
+  expect(invoke.mock.calls[1]).toEqual(invoke.mock.calls[0]);
+  expect(deps.upload).toHaveBeenCalledOnce();
+});
+
+it("reuses the compressed audio after an interrupted upload receipt", async () => {
+  const deps = makeDeps({
+    invoke: vi.fn(async () => ({ data: { coaching_stage: "queued" }, error: null })),
+  });
+  const file = new File(["audio"], "big.wav");
+  Object.defineProperty(file, "size", { value: 26_000_000 });
+  await importRecording({ ...input, importId: "same", file, audioUploaded: true }, deps);
+  expect(deps.upload).not.toHaveBeenCalled();
+  expect(deps.invoke).toHaveBeenCalledWith(
+    "import-call",
+    expect.objectContaining({
+      audio_path: "org-1/user-1/same.mp3",
+      recording_name: "big.wav",
+      content_type: "audio/mpeg",
+    }),
+  );
+});
+
+it("encodes the whole recording as a bounded mono MP3", async () => {
+  const { compressCall } = await import("../coaching/compress-call");
+  const samples = Float32Array.from({ length: 32000 }, (_, i) => Math.sin(i * 0.15) * 0.5);
+  vi.stubGlobal(
+    "OfflineAudioContext",
+    class {
+      async decodeAudioData() {
+        return {
+          duration: 2,
+          length: samples.length,
+          sampleRate: 16000,
+          numberOfChannels: 2,
+          getChannelData: () => samples,
+        };
+      }
+    },
+  );
+  try {
+    const output = await compressCall(input.file);
+    expect(output.type).toBe("audio/mpeg");
+    expect(output.size).toBeGreaterThan(11_000);
+    expect(output.size).toBeLessThan(14_000);
+    expect(new Uint8Array(await output.arrayBuffer())[0]).toBe(255);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

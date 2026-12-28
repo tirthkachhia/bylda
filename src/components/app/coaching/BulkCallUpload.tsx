@@ -39,6 +39,7 @@ export function BulkCallUpload({
   onBusyChange?: (busy: boolean) => void;
   personal?: boolean;
 }) {
+  const active = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<UploadItem[]>([]);
   const [consent, setConsent] = useState(false);
@@ -57,9 +58,10 @@ export function BulkCallUpload({
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
   async function choose(files: FileList | null) {
-    if (running || selecting || !files?.length) return;
+    if (active.current || running || selecting || !files?.length) return;
     const selection = Array.from(files);
     if (fileInput.current) fileInput.current.value = "";
+    active.current = true;
     setSelecting(true);
     onBusyChange?.(true);
     setConsent(false);
@@ -67,12 +69,21 @@ export function BulkCallUpload({
       setItems(await queueRecordings(items, selection));
     } finally {
       setSelecting(false);
+      active.current = false;
       onBusyChange?.(false);
     }
   }
 
   async function start(retryIndex?: number) {
-    if (running || selecting || !consent || (retryIndex === undefined && !canStart)) return;
+    if (
+      active.current ||
+      running ||
+      selecting ||
+      !consent ||
+      (retryIndex === undefined && !canStart)
+    )
+      return;
+    active.current = true;
     setRunning(true);
     onBusyChange?.(true);
     try {
@@ -113,6 +124,7 @@ export function BulkCallUpload({
       }
     } finally {
       setRunning(false);
+      active.current = false;
       onBusyChange?.(false);
     }
     onImported();
@@ -161,6 +173,8 @@ export function BulkCallUpload({
         <span className="font-medium">Drop files here or choose them below</span>
         <span className="text-xs text-by-text-tertiary">
           MP3, MP4, M4A, WAV, WebM, OGG or FLAC · 100 MB each
+          <br />
+          Files over 25 MB are compressed to MP3 on this device before upload.
           <br />
           TXT · UTF-8 · up to 100,000 characters
         </span>

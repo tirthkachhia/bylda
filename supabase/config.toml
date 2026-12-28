@@ -258,3 +258,7 @@ verify_jwt = true
 
 [functions.coaching-practice]
 verify_jwt = true
+
+# Internal only. Authenticated by the queue secret and an active recording lease.
+[functions.coaching-transcribe]
+verify_jwt = false

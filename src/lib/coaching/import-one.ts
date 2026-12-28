@@ -29,7 +29,7 @@ export type ImportInput = {
 
 export type ImportResult = {
   callId: string;
-  /** "queued" means the Gemini worker owns the rest; the list refreshes as it progresses. */
+  /** "queued" means the transcription worker owns the rest; the list refreshes as it progresses. */
   status: "queued_analysis" | "saved_no_transcript" | "queued" | "analyzed";
 };
 
@@ -96,19 +96,30 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   if (type.extension === "txt") {
     body.transcript = await readTranscript(input.file);
   } else {
-    const path = `${input.organizationId}/${input.userId}/${importId}.${type.extension}`;
+    const compress = input.file.size > 25_000_000;
+    const extension = compress ? "mp3" : type.extension;
+    const contentType = compress ? "audio/mpeg" : type.contentType;
+    const path = `${input.organizationId}/${input.userId}/${importId}.${extension}`;
     if (!input.audioUploaded) {
+      const file = compress
+        ? await (await import("./compress-call")).compressCall(input.file)
+        : input.file;
       const { error: uploadError } = input.onProgress
-        ? await deps.upload(path, input.file, type.contentType, input.onProgress)
-        : await deps.upload(path, input.file, type.contentType);
+        ? await deps.upload(path, file, contentType, input.onProgress)
+        : await deps.upload(path, file, contentType);
       if (uploadError && !uploadError.message.toLowerCase().includes("already exists"))
         throw new Error(uploadError.message);
       input.onAudioUploaded?.();
     }
     body.audio_path = path;
-    body.content_type = type.contentType;
+    body.content_type = contentType;
   }
-  const imported = await deps.invoke("import-call", body);
+  let imported = await deps.invoke("import-call", body);
+  // A network error may follow a successful save. Confirm the same ID once.
+  // Never replay explicit server errors or trigger a second analysis request.
+  if ((imported.error as { name?: string } | null)?.name === "FunctionsFetchError") {
+    imported = await deps.invoke("import-call", body);
+  }
   if (imported.error || imported.data?.error)
     throw new Error(await failureMessage(imported, "Import failed"));
   const stage = imported.data?.coaching_stage;

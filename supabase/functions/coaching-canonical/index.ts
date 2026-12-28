@@ -20,6 +20,7 @@ import { deliverEvidence } from "../_shared/coaching/terra-delivery.ts";
 import {
   localWriterTest,
   jointEnabled,
+  jointLibraryEnabled,
   defaultOffer,
   flexEnabled,
   coachingKey,
@@ -218,7 +219,7 @@ Deno.serve(async (req: Request) => {
       context = await terraOffer(sales, defaultOffer(call.organization_id), evidenceRevision);
     }
     const useMethods = !!context && full && sales?.context.enabled !== false;
-    const useJointLibrary = useMethods && Deno.env.get("BYLDA_JOINT_LIBRARY") === "on";
+    const useJointLibrary = useMethods && jointLibraryEnabled(call.organization_id);
     const testWriter = useMethods && internal && localWriterTest(call.organization_id);
     const assigned = useMethods
       ? await assignedPlaybook(db, call.organization_id, call.rep_id, true).catch(() => null)
