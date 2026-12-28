@@ -1,3 +1,4 @@
+import { scopeAssent } from "./assent-scope.ts";
 import {
   groundedRehearsal,
   jointCoachRevision,
@@ -135,7 +136,8 @@ export function currentPacket(
   if (!Array.isArray(proof) || proof.some((id) => !finding.evidence.includes(id))) return null;
   const action = finding.actionEvidence ?? [];
   const next = joint
-    ? reviewCommercialCopy(finding.next, action, source) || "No next action could be verified."
+    ? scopeAssent(reviewCommercialCopy(finding.next, action, source), action, source) ||
+      "No next action could be verified."
     : finding.next;
   const reviewed = joint
     ? { ...finding, ...reviewCoachingFinding(finding, proof, source), next }

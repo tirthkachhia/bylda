@@ -482,3 +482,42 @@ it("never reintroduces hidden, missing or ambiguous turns through decision refer
     decisionIndex(source, { ...brief, anchors: mixed, final: mixed }, new Set([0, 2, 3, 4, 77])),
   ).toEqual({ buyer: [0, 2], seller: [3], checkEnding: [0, 2, 3] });
 });
+
+import { scopeAssent } from "../../../supabase/functions/_shared/coaching/assent-scope";
+
+it("keeps an offer separate from an inaudible reply and sign-off", () => {
+  const lines = [
+    turn(0, "rep", "Could we schedule a visit?"),
+    turn(1, "customer", "[omitted]"),
+    turn(2, "customer", "Okay, thank you."),
+  ];
+  const claim = "The seller offered a visit, and the customer agreed.";
+  expect(scopeAssent(claim, [0, 2], lines)).toBe(
+    "The seller offered a visit, but acceptance is unclear.",
+  );
+  expect(
+    scopeAssent(
+      claim,
+      [0, 2],
+      [...lines.slice(0, 2), turn(2, "customer", "Yes, please book that.")],
+    ),
+  ).toBe(claim);
+});
+
+it("separates ability to relay information from a firm commitment", () => {
+  const lines = [
+    turn(0, "rep", "I'll email the proposal."),
+    turn(1, "customer", "I can forward it to my boss."),
+    turn(2, "customer", "I'll forward it today."),
+  ];
+  const claim = "The customer agreed to forward it to their boss.";
+  expect(scopeAssent(claim, [0, 1], lines)).toContain("possible forwarding");
+  expect(scopeAssent(claim, [0, 1, 2], lines)).toBe(claim);
+});
+
+it("only attributes acceptance to the buyer present for the booking", () => {
+  const claim = "The buyer and the advisor agreed to meet Friday.";
+  const result = scopeAssent(claim, [1, 2], call);
+  expect(result).toBe("The buyer agreed to meet with the advisor Friday.");
+  expect(scopeAssent(result, [1, 2], call)).toBe(result);
+});

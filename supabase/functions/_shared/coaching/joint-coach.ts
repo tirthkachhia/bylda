@@ -1,3 +1,4 @@
+import { scopeAssent } from "./assent-scope.ts";
 import { independentQuoteContext, supportedPractice, supportedTerms } from "./claim-support.ts";
 import { reviewCommercialCopy } from "./commercial-commitments.ts";
 import { calendarDayPattern, normalizeSpokenDates } from "./date-evidence.ts";
@@ -197,9 +198,10 @@ export function checkedClause(value: unknown, anchors: number[], source: Evidenc
   )
     return "";
   if (/\b(?:approved|approval)\b/i.test(text) && !/\bapprov\w*\b/i.test(support)) return "";
-  return supportedTerms(text, anchors, source)
+  const supported = supportedTerms(text, anchors, source)
     ? text
     : independentQuoteContext(text, anchors, source);
+  return scopeAssent(supported, anchors, source);
 }
 // Future permission is not permission to restart an evaluation now.
 // Withhold discovery about changing providers after an explicit deferral.
@@ -364,9 +366,11 @@ export function reviewCoachingFinding(
     .join(" ");
   return {
     need:
-      reviewCommercialCopy(finding.need, proof, source) ||
+      scopeAssent(reviewCommercialCopy(finding.need, proof, source), proof, source) ||
       "Review the cited exchange for the buyer’s stated requirements.",
-    coaching: coaching || "Use the cited exchange to confirm any sales commitment.",
+    coaching:
+      scopeAssent(coaching, proof, source) ||
+      "Use the cited exchange to confirm any sales commitment.",
   };
 }
 
