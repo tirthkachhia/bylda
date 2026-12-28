@@ -738,7 +738,9 @@ Deno.serve(async (req: Request) => {
     /\b(?:instead|try|improve\w*|practice|coach\w*|feedback|suggest\w*|should|differently|better|advice|recommend\w*|rewrite|script|rephrase|change)\b/i;
   const advice =
     wantsAdvice.test(body.question) ||
-    /\b(?:(?:draft|write|compose) (?:me )?(?:a |an |the )?(?:follow[ -]?up )?(?:email|response|reply|text)|how (?:could|would|can) (?:i|we|you) (?:respond|reply|react)|what (?:can|could|would) (?:i|we|you) say)\b/i.test(body.question) ||
+    /\b(?:(?:draft|write|compose) (?:me )?(?:a |an |the )?(?:follow[ -]?up )?(?:email|response|reply|text)|how (?:could|would|can) (?:i|we|you) (?:respond|reply|react)|what (?:can|could|would) (?:i|we|you) say)\b/i.test(
+      body.question,
+    ) ||
     (followUp &&
       /\b(?:shorter|simpler|more direct|less salesy|tighter|more natural|less formal|shorten|another version|version|sound more|sound less)\b/i.test(
         body.question,
