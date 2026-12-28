@@ -1,3 +1,4 @@
+import { MethodLibrary } from "./MethodLibrary";
 import { useRef, useState } from "react";
 import { BookOpen, ChartNoAxesColumn, ChevronDown, Upload } from "lucide-react";
 import {
@@ -139,10 +140,11 @@ export function SalesContextFields({
           details. Saved versions remain in your workspace history.
         </p>
         {notes("playbook")}
+        <MethodLibrary value={value} change={change} />
         {notes("wins")}
         <p>
           For CSVs, use <b>lead source</b> and <b>outcome</b> columns. Only won and lost counts by
-          source enter the notes. Review them before saving.
+          source enter the notes. These examples cannot verify a sale or change a grade.
         </p>
         {error && <p role="alert">{error}</p>}
         <label className="sales-switch">

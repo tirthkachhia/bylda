@@ -1,3 +1,4 @@
+import { methods } from "../../../../supabase/functions/_shared/coaching/sales-methods";
 import { useState } from "react";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
 import { Action, Go } from "../primitives";
@@ -42,6 +43,7 @@ export function PracticeScript({
   const [message, setMessage] = useState("");
   const [second, setSecond] = useState(false);
   const { question, check } = practice;
+  const method = methods.find((m) => m.id === practice.method?.id);
   const { follow, when } = second && practice.alternate ? practice.alternate : practice;
   const buyer = practice.source === "buyer" && practice.scenario;
   const text = [buyer ? "Practice buyer · " + buyer : "", question, when, follow]
@@ -61,6 +63,12 @@ export function PracticeScript({
         <p className="b2-rehearsal-check">
           <strong>{practice.finding.coaching}</strong>
         </p>
+      )}
+      {method && (
+        <details className="b2-handoff-evidence">
+          <summary>Practice focus · {method.title}</summary>
+          <p>{method.move}</p>
+        </details>
       )}
       {buyer && (
         <p className="b2-rehearsal-check">

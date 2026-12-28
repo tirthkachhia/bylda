@@ -1,3 +1,4 @@
+import { playbookFor, selectMethod } from "./sales-methods.ts";
 import { draftObjection, replyType } from "./objection-reply.ts";
 import { objectionPatterns } from "./objection-signals.ts";
 import { stageOptions, type StageOption } from "./stage-evidence.ts";
@@ -766,28 +767,8 @@ export function conversationMoments(
   return moments;
 }
 
-const headings: Record<StageId, string[]> = {
-  opening: ["opening", "opener"],
-  discovery: ["discovery"],
-  qualification: ["qualification", "qualifying"],
-  presentation: ["presentation", "pitch", "value"],
-  objections: ["objections", "objection", "clarification", "objections & clarification"],
-  closing: ["closing", "close", "next step", "next steps"],
-};
-export function stageInstruction(stage: StageId, sales: SalesVersion) {
-  if (!sales.context.enabled) return null;
-  for (const line of sales.context.playbook.split(/\r?\n/)) {
-    const m = line.trim().match(/^(?:[-*#]+\s*)?([^:]{2,30}):\s*(.+)$/);
-    if (
-      m &&
-      headings[stage].includes(m[1].trim().toLowerCase().replaceAll("-", " ")) &&
-      m[2].length >= 4 &&
-      m[2].length <= 300 &&
-      screenedField(m[2])
-    )
-      return m[2];
-  }
-  return null;
+export function stageInstruction(stage: StageId, sales: SalesVersion, cue = "") {
+  return playbookFor(stage, sales, cue);
 }
 function tool(name: string, description: string, properties: Record<string, unknown>) {
   return {
@@ -976,8 +957,9 @@ export async function reviewMoment(
       return null;
   }
   phase?.("wording");
-  const guidance = stageInstruction(stage, sales);
-  const workspace = { industry, offer, goal: screenedField(goal), guidance };
+  const guidance = stageInstruction(stage, sales, buyer?.text ?? "");
+  const method = selectMethod(buyer?.text ?? "", undefined, undefined, stage)?.move;
+  const workspace = { industry, offer, goal: screenedField(goal), guidance, method };
   let line: string, draftModel: string;
   const specialist = stage === "objections" && !!options;
   if (specialist) {

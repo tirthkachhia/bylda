@@ -1,4 +1,8 @@
 import { progressiveCoach, progressiveRevision } from "../_shared/coaching/progressive-coach.ts";
+import { tailorPractice } from "../_shared/coaching/coaching-plan.ts";
+import { methodsRevision } from "../_shared/coaching/sales-methods.ts";
+import { assignedPlaybook } from "../_shared/coaching/assigned-playbook.ts";
+import { learningContext } from "../_shared/coaching/learning-context.ts";
 import { jointCoach, jointCoachRevision } from "../_shared/coaching/joint-coach.ts";
 import {
   jointRevision,
@@ -206,7 +210,14 @@ Deno.serve(async (req: Request) => {
       // Standalone or non-shareable calls still receive verified coaching.
       context = await terraOffer(sales, defaultOffer(call.organization_id), evidenceRevision);
     }
+    const useMethods = !!context && full && sales?.context.enabled !== false;
+    const assigned = useMethods
+      ? await assignedPlaybook(db, call.organization_id, call.rep_id, true).catch(() => null)
+      : null;
     const snapshot = {
+      ...(useMethods
+        ? { methods_revision: methodsRevision, assigned_version: assigned?.id ?? null }
+        : {}),
       ...(brief ? { shared_evidence: brief } : {}),
       ...(context ? { terra_context: context.key } : {}),
       ...(sales
@@ -284,6 +295,39 @@ Deno.serve(async (req: Request) => {
           : brief
             ? await progressiveCoach(source, context.offer, generate, brief)
             : await terraFirst(source, context.offer, generate, full ? "evidence" : "legacy");
+      // Freeze verification, actual handoff and all skill marks before adapting
+      // rehearsal. An optional writer cannot create a previously withheld script.
+      if (useMethods && result.practice && Date.now() - leaseStart < 93000) {
+        const signals = await learningContext(db, call, sales?.version);
+        const practice = await tailorPractice(
+          source,
+          result.practice,
+          sales,
+          assigned?.text ?? "",
+          signals,
+          async (options) => {
+            const remaining = leaseStart + 108000 - Date.now();
+            if (remaining < 3000) throw Error("Practice time exhausted");
+            const response = await callPAL(
+              {
+                ...options,
+                meter: { call: call.id, stage: "canonical" },
+                timeoutMs: Math.min(12000, remaining),
+                ...(internal && flexEnabled(call.organization_id)
+                  ? { serviceTier: "flex" as const }
+                  : {}),
+              },
+              provider,
+            );
+            logAnalysisCost(call.id, "practice-tailoring", response);
+            result.models.push(response.model);
+            return response;
+          },
+        );
+        result.practice = practice;
+        const { question, when, follow } = practice;
+        Object.assign(result.card, { question, when, follow });
+      }
       const { observations, withheld, models, ...terra } = result;
       const saved = await db.rpc("complete_coaching_canonical_chunk", {
         p_job: lease.jobId,

@@ -57,7 +57,7 @@ export async function draftObjection(
   rule: string,
   claim: Claim,
   evidence: Nearby,
-  workspace: { guidance: string | null; offer: string; industry: string },
+  workspace: { method?: string; guidance: string | null; offer: string; industry: string },
   ask: Ask,
   model: string,
 ) {
@@ -87,7 +87,8 @@ export async function draftObjection(
       focus,
       whatHappened: claim.observation,
       coaching: claim.why,
-      guidance: workspace.guidance,
+      guidance: stop ? null : workspace.guidance,
+      method: stop ? undefined : workspace.method,
       ...(!stop && rule !== "incumbent"
         ? { industry: workspace.industry, offer: workspace.offer }
         : {}),

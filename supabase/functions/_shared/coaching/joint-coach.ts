@@ -6,7 +6,7 @@ import { pilotModel } from "../pal/coaching-responses.ts";
 import { approved, marksFor, check, clean, line } from "./terra-first.ts";
 import { intentIndex, neutralFinding } from "./terra-evidence.ts";
 import { screenedField } from "./sales-context.ts";
-import { isBuyerRefusal } from "./refusal.ts";
+import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
@@ -224,6 +224,7 @@ export function groundedRehearsal(source: Evidence[], scenario: string) {
       return t.text;
     })
     .join(" ");
+  if (source.some((t) => t.speaker === "customer" && requestsDoNotCallList(t.text))) return false;
   const territory =
     /\b(?:international|multinational|overseas|countries|globally|global|abroad|outside the (?:us|united states))\b/i;
   if (source.some((t) => t.speaker === "customer" && /^(?:just )?hang up\b/i.test(t.text.trim())))

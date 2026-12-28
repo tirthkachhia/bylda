@@ -12,6 +12,7 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 // It cannot justify an in-call reply, a missed opportunity or a grade.
 export const practiceRevision = "rep-question-v24";
 export type Practice = {
+  method?: { id: string; tailored: boolean };
   source?: "buyer";
   scenario?: string;
   finding?: {

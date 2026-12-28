@@ -1,3 +1,4 @@
+import { playbookFor, safeNote } from "./sales-methods.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import type { PALCallOptions, PALResult } from "../pal/types.ts";
 import { isBuyerRefusal } from "./refusal.ts";
@@ -264,7 +265,9 @@ export async function callCorrection(
     audit.offers_to_stop !== false
   )
     return null;
-  const guidance = enabled ? guidanceFor(issue, playbook) : null;
+  const guidance = enabled
+    ? (safeNote(guidanceFor(issue, playbook) ?? "") ?? playbookFor("objections", sales, buyer.text))
+    : null;
   const workspace = { industry, offer, goal: screenedField(goal), guidance };
   // The writer cannot copy speech, see the actual rep reply or use hindsight.
   const draft =
