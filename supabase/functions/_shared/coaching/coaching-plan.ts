@@ -113,14 +113,14 @@ export async function tailorPractice(
   sales: SalesVersion | null,
   assigned: string,
   signals: LearningSignals,
-  ask: (o: PALCallOptions) => Promise<PALResult>,
+  ask: ((o: PALCallOptions) => Promise<PALResult>) | null,
 ): Promise<Practice> {
   const plan = coachingPlan(source, practice, sales, assigned, signals);
   if (!plan) return practice;
   const { method, note, profile, example, recurring, measured } = plan;
   const original: Practice = {
     ...practice,
-    check: method.check,
+    check: ask ? method.check : practice.check,
     method: { id: method.id, tailored: false },
   };
   // A refusal, restricted channel or deferral must never be converted into a new ask.
@@ -138,7 +138,7 @@ export async function tailorPractice(
   const base: Practice = plan.guide
     ? { ...original, method: { id: method.id, tailored: false, library: plan.guide.receipt } }
     : original;
-  if (!note && !example && !recurring && !measured) return base;
+  if (!ask || (!note && !example && !recurring && !measured)) return base;
   try {
     const response = await ask({
       model: pilotModel,

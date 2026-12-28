@@ -12,6 +12,7 @@ import {
   terraEnabled,
   terraOffer,
   currentPacket,
+  localWriterTest,
 } from "../_shared/coaching/terra-route.ts";
 import { jointCoachRevision } from "../_shared/coaching/joint-coach.ts";
 import { evidenceRevision } from "../_shared/coaching/terra-evidence.ts";
@@ -317,7 +318,12 @@ Deno.serve(async (req: Request) => {
         .eq("status", "completed")
         .maybeSingle();
       if (job.error || !job.data) return unavailable();
-      const packet = currentPacket(job.data.results, info.source, src.review_protocol);
+      const packet = currentPacket(
+        job.data.results,
+        info.source,
+        src.review_protocol,
+        src.practice_writer === "local-test-v1" && localWriterTest(info.org),
+      );
       if (!packet) return unavailable();
       if (packet.practice && input.action === "rate") {
         const { error } = await db.from("coaching_script_ratings").upsert(

@@ -237,12 +237,35 @@ const analyze = async () => {
   assert(!JSON.stringify(job).includes(note) || !note);
   return response.practice;
 };
+// Body flags never enable the test writer. Even a worker on the default
+// path preserves all reviewed wording, including the conditional answer.
+const reviewed = await analyze();
+assert.equal(run.source_snapshot.practice_writer, "off");
+assert(run.source_snapshot.joint_prompt_revision);
+assert.equal(reviewed.method.tailored, false);
+for (const key of ["scenario", "question", "when", "follow"])
+  assert.equal(reviewed[key], draft[key]);
+assert.deepEqual(
+  calls.map((c) => c.name),
+  ["coach_exchange"],
+);
+assert.deepEqual((await request()).practice, reviewed);
+assert.equal(calls.length, 1);
+calls.length = 0;
+env.BYLDA_PRACTICE_WRITER_TEST_ORG = org;
 const first = await analyze();
+assert.equal(run.source_snapshot.practice_writer, "local-test-v1");
 assert.equal(first.method.id, "budget");
 assert(first.method.tailored);
 assert(!calls[0].input.includes("compare the price to."));
 assert(JSON.parse(calls[1].input).teamPreference.includes("compare the price to."));
 assert(!calls[1].input.includes("Stop here"));
+delete env.BYLDA_PRACTICE_WRITER_TEST_ORG;
+const stale = await request();
+assert.equal(stale.state, "withheld");
+assert.deepEqual(stale.finding, first.finding);
+assert.equal(calls.length, 2);
+env.BYLDA_PRACTICE_WRITER_TEST_ORG = org;
 bookId = "second";
 assert.equal((await request()).state, "unavailable");
 note = "Objections: Explore the impact of setup costs.";

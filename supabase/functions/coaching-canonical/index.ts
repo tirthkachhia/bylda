@@ -4,7 +4,11 @@ import { libraryRevision } from "../_shared/coaching/sales-library-data.ts";
 import { methodsRevision } from "../_shared/coaching/sales-methods.ts";
 import { assignedPlaybook } from "../_shared/coaching/assigned-playbook.ts";
 import { learningContext } from "../_shared/coaching/learning-context.ts";
-import { jointCoach, jointCoachRevision } from "../_shared/coaching/joint-coach.ts";
+import {
+  jointCoach,
+  jointCoachRevision,
+  jointPromptRevision,
+} from "../_shared/coaching/joint-coach.ts";
 import {
   jointRevision,
   detailRevision,
@@ -13,6 +17,7 @@ import {
 import { evidenceRevision, evidenceTranscript } from "../_shared/coaching/terra-evidence.ts";
 import { deliverEvidence } from "../_shared/coaching/terra-delivery.ts";
 import {
+  localWriterTest,
   jointEnabled,
   defaultOffer,
   flexEnabled,
@@ -212,12 +217,15 @@ Deno.serve(async (req: Request) => {
       context = await terraOffer(sales, defaultOffer(call.organization_id), evidenceRevision);
     }
     const useMethods = !!context && full && sales?.context.enabled !== false;
+    const testWriter = useMethods && internal && localWriterTest(call.organization_id);
     const assigned = useMethods
       ? await assignedPlaybook(db, call.organization_id, call.rep_id, true).catch(() => null)
       : null;
     const snapshot = {
+      ...(joint && brief ? { joint_prompt_revision: jointPromptRevision } : {}),
       ...(useMethods
         ? {
+            practice_writer: testWriter ? "local-test-v1" : "off",
             methods_revision: methodsRevision,
             library_revision: libraryRevision,
             assigned_version: assigned?.id ?? null,
@@ -310,24 +318,26 @@ Deno.serve(async (req: Request) => {
           sales,
           assigned?.text ?? "",
           signals,
-          async (options) => {
-            const remaining = leaseStart + 108000 - Date.now();
-            if (remaining < 3000) throw Error("Practice time exhausted");
-            const response = await callPAL(
-              {
-                ...options,
-                meter: { call: call.id, stage: "canonical" },
-                timeoutMs: Math.min(12000, remaining),
-                ...(internal && flexEnabled(call.organization_id)
-                  ? { serviceTier: "flex" as const }
-                  : {}),
-              },
-              provider,
-            );
-            logAnalysisCost(call.id, "practice-tailoring", response);
-            result.models.push(response.model);
-            return response;
-          },
+          testWriter
+            ? async (options) => {
+                const remaining = leaseStart + 108000 - Date.now();
+                if (remaining < 3000) throw Error("Practice time exhausted");
+                const response = await callPAL(
+                  {
+                    ...options,
+                    meter: { call: call.id, stage: "canonical" },
+                    timeoutMs: Math.min(12000, remaining),
+                    ...(internal && flexEnabled(call.organization_id)
+                      ? { serviceTier: "flex" as const }
+                      : {}),
+                  },
+                  provider,
+                );
+                logAnalysisCost(call.id, "practice-tailoring", response);
+                result.models.push(response.model);
+                return response;
+              }
+            : null,
         );
         result.practice = practice;
         const { question, when, follow } = practice;

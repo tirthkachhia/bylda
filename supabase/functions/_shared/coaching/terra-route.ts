@@ -1,8 +1,20 @@
+import { groundedRehearsal, respectsDeferral } from "./joint-coach.ts";
 import { pilotEnabled, pilotModel } from "../pal/coaching-responses.ts";
 import { screenedField, type SalesVersion } from "./sales-context.ts";
 import { terraRevision, type terraFirst } from "./terra-first.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 
+// Test writers require a local backend and an exact workspace. The
+// canonical handler independently requires an authenticated worker.
+export function localWriterTest(org: string) {
+  return (
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(org) &&
+    Deno.env.get("BYLDA_PRACTICE_WRITER_TEST_ORG") === org &&
+    /^(?:https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?|https:\/\/mock\.invalid)\/?$/.test(
+      Deno.env.get("SUPABASE_URL") ?? "",
+    )
+  );
+}
 // Never take rollout scope, keys or offer defaults from request parameters.
 // Global release has an explicit off switch. Never accept a mode from a client.
 export function mainRoute(org: string) {
@@ -71,7 +83,12 @@ type TerraResult = Awaited<ReturnType<typeof terraFirst>>;
 type Packet = Pick<TerraResult, "revision" | "practice"> & {
   finding: TerraResult["finding"] & { actionEvidence?: number[] };
 };
-export function currentPacket(results: unknown, source: Evidence[], revision = terraRevision) {
+export function currentPacket(
+  results: unknown,
+  source: Evidence[],
+  revision = terraRevision,
+  allowLocalWriter = false,
+) {
   if (!Array.isArray(results) || results.length !== 1 || results[0]?.complete !== true) return null;
   const packet: Packet = results[0].terra;
   if (packet?.revision !== revision || !packet.finding) return null;
@@ -104,11 +121,34 @@ export function currentPacket(results: unknown, source: Evidence[], revision = t
     (source[practice.turn]?.speaker !== "customer" || !finding.evidence.includes(practice.turn))
   )
     return null;
+  // Saved jobs predate the current permission checks. A stale script
+  // must not erase the verified finding or start generation on read.
+  const usable =
+    practice &&
+    (!practice.method?.tailored || allowLocalWriter) &&
+    groundedRehearsal(
+      source,
+      [
+        practice.scenario,
+        practice.question,
+        practice.when,
+        practice.follow,
+        practice.alternate?.when,
+        practice.alternate?.follow,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ) &&
+    respectsDeferral(
+      source,
+      practice.question,
+      [practice.follow, practice.alternate?.follow].filter(Boolean).join(" "),
+    );
   return {
     shared: true,
     canGenerate: false,
-    state: practice ? "available" : "withheld",
-    practice: practice ?? undefined,
-    finding: practice ? undefined : finding,
+    state: usable ? "available" : "withheld",
+    practice: usable ? practice : undefined,
+    finding: usable ? undefined : finding,
   };
 }
