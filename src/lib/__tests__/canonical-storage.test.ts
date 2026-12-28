@@ -131,6 +131,12 @@ beforeAll(async () => {
   await db.exec(
     readFileSync("supabase/migrations/20261223000004_canonical_job_activity.sql", "utf8"),
   );
+  await db.exec(
+    readFileSync("supabase/migrations/20261224000005_reviewed_practice_scripts.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/20261228000201_canonical_stale_completion.sql", "utf8"),
+  );
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -292,6 +298,35 @@ it("reports job activity separately from retained evidence and releases the retr
     );
     await asUser(owner);
     expect(await profile()).toMatchObject({ jobActive: false, runId: before.runId });
+  } finally {
+    await db.exec("rollback");
+  }
+});
+it("ends stale completion attempts without republishing or invalidating a newer lease", async () => {
+  await system();
+  await db.exec("begin");
+  try {
+    const countRuns = async () =>
+      (await db.query<{ n: number }>("select count(*)::int n from coaching_canonical_runs")).rows[0]
+        .n;
+    const initial = await countRuns();
+    const stale = await claim(1, true);
+    const superseded = { state: "superseded" };
+    expect(await save({ ...stale, jobId: id(998) })).toEqual(superseded);
+    expect(await save({ ...stale, token: null })).toEqual(superseded);
+    await db.query("update coaching_canonical_jobs set lease_expires_at=now() where id=$1", [
+      stale.jobId,
+    ]);
+    expect(await save(stale)).toEqual(superseded);
+    const current = await claim();
+    expect(current.state).toBe("acquired");
+    expect(await save(stale)).toEqual(superseded);
+    expect(await countRuns()).toBe(initial);
+    const result = await save(current);
+    expect(result.state).toBe("completed");
+    expect(await save(current)).toEqual(superseded);
+    expect(await claim()).toEqual(result);
+    expect(await countRuns()).toBe(initial + 1);
   } finally {
     await db.exec("rollback");
   }
@@ -511,7 +546,7 @@ it("rejects a changed transcript before publishing and stops stale source rates 
   await db.query("update call_transcripts set transcript_text='Changed source' where id=$1", [
     transcript,
   ]);
-  await expect(save(lease)).rejects.toThrow("lease is no longer current");
+  expect(await save(lease)).toEqual({ state: "superseded" });
   await asUser(owner);
   expect(
     (await landscape()).find((row: any) => row.behavior === "discovery").current.eligible,
