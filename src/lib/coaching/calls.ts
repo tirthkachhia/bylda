@@ -70,6 +70,10 @@ export function formatWhen(value: string | null) {
   }).format(new Date(value));
 }
 
+export function formatCallTime(call: Pick<CoachingCall, "started_at" | "created_at">) {
+  return call.started_at ? formatWhen(call.started_at) : "Uploaded " + formatWhen(call.created_at);
+}
+
 export function initials(name: string) {
   return (
     name
@@ -379,7 +383,7 @@ export function callTitle(call: CoachingCall) {
   return (
     [...new Set([company, name].filter(Boolean))].join(" · ") ||
     displayName(call.dealName) ||
-    "Call · " + formatWhen(call.started_at ?? call.created_at)
+    "Call · " + formatCallTime(call)
   );
 }
 export function callOutcome(call: CoachingCall) {

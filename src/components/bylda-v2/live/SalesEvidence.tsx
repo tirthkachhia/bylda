@@ -1,3 +1,5 @@
+import { RepairCallTimes } from "./RepairCallTimes";
+import { originalTime } from "@/lib/coaching/original-time";
 import { useState } from "react";
 import { repsQuery } from "@/lib/queries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,7 +59,7 @@ function SourceForm({ r, org }: { r: SaleRow; org: string }) {
               p_org: org,
               p_call: r.id,
               p_rep: values.get("rep") || null,
-              p_started_at: time ? new Date(time).toISOString() : null,
+              p_started_at: time ? originalTime(time) : null,
             });
             if (error) throw Error(error.message);
             await client.invalidateQueries();
@@ -221,6 +223,7 @@ export function SalesPanel({
   open,
   mode = "overview",
   startOpen = false,
+  repairOrg,
   days,
 }: {
   data: SalesData;
@@ -228,6 +231,7 @@ export function SalesPanel({
   open: (id: string) => void;
   mode?: "overview" | "quality" | "focus" | "report";
   startOpen?: boolean;
+  repairOrg?: string;
   days?: number;
 }) {
   const [expanded, setExpanded] = useState(startOpen),
@@ -254,6 +258,10 @@ export function SalesPanel({
                   ? r.flagged || r.sale === "check"
                   : filter === r.sale),
   );
+  const missing =
+    quality && data.admin && repairOrg
+      ? data.rows.filter((row) => !row.timed && !row.excluded).map((row) => row.id)
+      : [];
   const summary = quality
     ? "Data checks"
     : mode === "report"
@@ -420,6 +428,9 @@ export function SalesPanel({
               paired evidence and a linked win or loss.
             </p>
           )}
+          {repairOrg && missing.length > 0 && (
+            <RepairCallTimes key={repairOrg + missing.join(",")} org={repairOrg} ids={missing} />
+          )}
           <div className="sale-tools">
             <label>
               Calls{" "}
@@ -536,6 +547,7 @@ export function SalesEvidence({
   return (
     <SalesPanel
       data={q.data}
+      repairOrg={quality && q.data.admin ? c.organizationId : undefined}
       days={days}
       behavior={behavior}
       mode={quality ? "quality" : focus ? "focus" : report ? "report" : "overview"}

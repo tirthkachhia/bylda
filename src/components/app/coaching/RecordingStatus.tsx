@@ -2,7 +2,7 @@ import { recordingError } from "@/lib/coaching/recording-error";
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { AudioLines, Check, CircleAlert, Clock3, FileQuestion } from "lucide-react";
-import { formatWhen, loadCoachingCallsPage, type CoachingCall } from "@/lib/coaching/calls";
+import { formatCallTime, loadCoachingCallsPage, type CoachingCall } from "@/lib/coaching/calls";
 import { useCoachingWorkspaceAccess } from "@/lib/coaching/workspace-access";
 
 const stages = {
@@ -118,9 +118,7 @@ export function RecordingStatus({
                     <li key={call.id}>
                       <div>
                         <strong>{call.contactName}</strong>
-                        <p className="page30-muted">
-                          {formatWhen(call.started_at ?? call.created_at)}
-                        </p>
+                        <p className="page30-muted">{formatCallTime(call)}</p>
                         {state === "interrupted" && (
                           <p role="status">
                             {recordingError(call.coaching_error)?.message ||

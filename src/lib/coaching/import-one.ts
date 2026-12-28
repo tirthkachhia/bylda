@@ -1,3 +1,4 @@
+import { originalTime } from "./original-time";
 import { validateCallFile } from "@/lib/call-upload";
 import type { UploadItem } from "./types";
 
@@ -62,12 +63,7 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     rep_id: input.repId,
     recording_name: input.file.name.slice(0, 255),
   };
-  if (input.startedAt) {
-    const instant = new Date(input.startedAt);
-    if (!Number.isFinite(instant.getTime()) || instant.getTime() > Date.now())
-      throw new Error("Choose a valid call time in the past.");
-    body.started_at = instant.toISOString();
-  }
+  if (input.startedAt) body.started_at = originalTime(input.startedAt);
   if (type.extension === "txt") {
     const transcript = (await input.file.text()).trim();
     if (!transcript || transcript.length > 100_000)

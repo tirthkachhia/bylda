@@ -36,7 +36,7 @@ import {
   coachingFor,
   guidance,
 } from "@/lib/bylda-v2/coaching";
-import { loadCoachingCallsPage, formatWhen } from "@/lib/coaching/calls";
+import { loadCoachingCallsPage, formatCallTime } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
 import { TeamLandscape } from "./TeamLandscape";
@@ -502,8 +502,7 @@ export function LiveHome() {
                       <button onClick={() => go("call", undefined, call.id, { behavior })}>
                         <strong>{callName(call)}</strong>{" "}
                         <small>
-                          {call.repName ?? "Unassigned"} ·{" "}
-                          {formatWhen(call.started_at ?? call.created_at)}
+                          {call.repName ?? "Unassigned"} · {formatCallTime(call)}
                         </small>
                         {item?.explanation ? (
                           <span className="bylda-takeaway">
@@ -683,7 +682,7 @@ export function LiveHome() {
                           </span>
                         )}
                       </span>
-                      <time>{formatWhen(call.started_at ?? call.created_at)}</time>
+                      <time>{formatCallTime(call)}</time>
                     </button>
                   ))}
                   {!review.length && <p>No calls in this period.</p>}

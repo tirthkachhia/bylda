@@ -146,8 +146,8 @@ export function BulkCallUpload({
         />
         {queued > 0 && (
           <p className="text-xs">
-            Enter the original call time in your local time zone to link sales results. Leave it
-            blank if unknown.
+            Enter the original time ({Intl.DateTimeFormat().resolvedOptions().timeZone}) for
+            coaching history and sales results. Leave it blank if unknown.
           </p>
         )}
         {selecting && <p role="status">Checking selected recordings…</p>}

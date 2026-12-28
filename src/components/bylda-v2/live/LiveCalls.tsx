@@ -32,7 +32,7 @@ import {
   loadCoachingCallsPage,
   reviewOutcomesQuery,
   coachingCallQuery,
-  formatWhen,
+  formatCallTime,
 } from "@/lib/coaching/calls";
 import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
@@ -436,8 +436,7 @@ export function LiveCalls() {
                             <small>
                               <Clock3 size={13} aria-hidden />{" "}
                               <span>
-                                {call.repName ?? "Unassigned"} ·{" "}
-                                {formatWhen(call.started_at ?? call.created_at)}
+                                {call.repName ?? "Unassigned"} · {formatCallTime(call)}
                               </span>
                             </small>
                             <span className="b2-live-fingerprint-outcome">
@@ -531,8 +530,7 @@ export function LiveCalls() {
                                 >
                                   <strong>{callName(x)}</strong>
                                   <small>
-                                    {x.repName ?? "Unassigned"} ·{" "}
-                                    {formatWhen(x.started_at ?? x.created_at)}
+                                    {x.repName ?? "Unassigned"} · {formatCallTime(x)}
                                   </small>
                                 </button>
                               </div>
@@ -590,7 +588,7 @@ export function LiveCalls() {
                   <p className="b2-meta">
                     {[
                       current.repName,
-                      formatWhen(current.started_at ?? current.created_at),
+                      formatCallTime(current),
                       current.duration ? lengthLabel(current) : "Length unavailable",
                     ]
                       .filter(Boolean)
