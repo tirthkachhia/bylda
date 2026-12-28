@@ -79,7 +79,7 @@ it.each(["mp3", "txt"])(
         {
           upload: async () => ({ error: null }),
           invoke: async (name, body) => {
-            if (name !== "import-call") return { data: {}, error: null };
+            if (name !== "import-call") return { data: { ok: true }, error: null };
             const res = await importCall(client as never, { id }, body);
             return { data: await res.json(), error: null };
           },

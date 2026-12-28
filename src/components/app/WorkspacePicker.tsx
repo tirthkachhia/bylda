@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
-export function WorkspacePicker() {
+export function WorkspacePicker({ onlyAlternatives = false }: { onlyAlternatives?: boolean } = {}) {
   const { user, currentOrgId, currentOrg, switchWorkspace } = useAuth(),
     qc = useQueryClient(),
     navigate = useNavigate();
@@ -22,6 +22,8 @@ export function WorkspacePicker() {
       return data;
     },
   });
+  if (onlyAlternatives && !q.error && !q.data?.some((m) => m.organization_id !== currentOrgId))
+    return null;
   return (
     <div className="mb-5 space-y-2">
       <label className="text-[10px] uppercase text-by-text-secondary" htmlFor="workspace-picker">

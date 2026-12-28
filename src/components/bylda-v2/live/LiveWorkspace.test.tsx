@@ -22,6 +22,9 @@ const state = vi.hoisted(() => ({
   unavailableProfile: "",
 }));
 vi.mock("@/components/app/coaching/DeliveryChannels", () => ({ DeliveryChannels: () => null }));
+vi.mock("@/components/app/coaching/OutcomeImport", () => ({
+  OutcomeImport: ({ callIds }: { callIds: string[] }) => <p>Visible IDs {callIds.join(",")}</p>,
+}));
 const call: CoachingCall = {
   id: "live-call",
   rep_id: "rep",
@@ -558,6 +561,19 @@ describe("PR #11 layout with the live backend", () => {
     expect(state.go).toHaveBeenCalledWith("admin", "team", undefined);
     render("home", false);
     expect(host.textContent).not.toContain("Set up team access");
+  });
+  it("opens a CSV template with visible call IDs only for managers", () => {
+    render("calls", false);
+    expect(host.textContent).not.toContain("Import outcomes");
+    render("calls", true);
+    act(() =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === "Import outcomes")!
+        .click(),
+    );
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Visible IDs live-call",
+    );
   });
   it("opens the rep account by default without exposing manager settings", () => {
     render("admin", false);

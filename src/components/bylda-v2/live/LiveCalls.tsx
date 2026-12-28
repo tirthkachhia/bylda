@@ -37,6 +37,7 @@ import {
 import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
+import { OutcomeImport } from "@/components/app/coaching/OutcomeImport";
 import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
@@ -87,6 +88,9 @@ export function LiveCalls() {
   const [fingerprints, setFingerprints] = useState(location.view === "fingerprints");
   const [cardPage, setCardPage] = useState(0);
   const importTrigger = useRef<HTMLButtonElement>(null);
+  const outcomeTrigger = useRef<HTMLButtonElement>(null);
+  const [transferring, setTransferring] = useState(false);
+  const [importOutcomes, setImportOutcomes] = useState(c.manager && location.view === "outcomes");
   const [until, setUntil] = useState(() => new Date().toISOString());
   const behavior = core.find((k) => k === location.behavior);
   const rep = c.manager ? (location.repId ?? "") : (c.representativeId ?? "");
@@ -239,10 +243,17 @@ export function LiveCalls() {
           <h1>Calls</h1>
           <p>Find the behavior, then hear the exchange.</p>
         </div>
-        <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
-          <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
-          Import calls
-        </Action>
+        <div className="studio-title-actions flex flex-wrap gap-2">
+          {c.manager && (
+            <Action ref={outcomeTrigger} onClick={() => setImportOutcomes(true)}>
+              Import outcomes
+            </Action>
+          )}
+          <Action ref={importTrigger} primary onClick={() => setImporting(true)}>
+            <img src="/figma/calls-upload.svg" alt="" width={14} height={14} />
+            Import calls
+          </Action>
+        </div>
       </header>
       <SalesEvidence quality rep={rep || null} days={sourceFilter?.days ?? 60} key={until} />
       <div className="b2-toolbar ph-tools">
@@ -672,10 +683,27 @@ export function LiveCalls() {
         description="Upload recordings or TXT transcripts."
         open={importing}
         returnFocus={importTrigger}
-        onClose={() => setImporting(false)}
+        onClose={() => {
+          if (!transferring) setImporting(false);
+        }}
       >
-        <LiveImport onImported={() => setUntil(new Date().toISOString())} />
+        <LiveImport
+          onImported={() => setUntil(new Date().toISOString())}
+          busy={transferring}
+          onBusyChange={setTransferring}
+        />
       </Modal>
+      {c.manager && (
+        <Modal
+          title="Import outcomes"
+          description="Match a CSV to calls in this workspace."
+          open={importOutcomes}
+          returnFocus={outcomeTrigger}
+          onClose={() => setImportOutcomes(false)}
+        >
+          <OutcomeImport key={c.organizationId} callIds={rows.map((r) => r.id)} />
+        </Modal>
+      )}
       <Modal
         title="Compare calls"
         description="Done out of total chances on each call."
@@ -740,7 +768,15 @@ export function LiveCalls() {
     </>
   );
 }
-function LiveImport({ onImported }: { onImported: () => void }) {
+function LiveImport({
+  onImported,
+  busy,
+  onBusyChange,
+}: {
+  onImported: () => void;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+}) {
   const { service, sourceFilter } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
@@ -752,7 +788,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
   return (
     <>
       <QueryState pending={reps.isPending} error={reps.error} retry={reps.refetch}>
-        {c.manager && (
+        {c.manager && !busy && (
           <AddRepresentative
             organizationId={c.organizationId}
             userId={c.userId}
@@ -761,7 +797,7 @@ function LiveImport({ onImported }: { onImported: () => void }) {
         )}
         {c.manager && (
           <Field label="Assign recordings to">
-            <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+            <select disabled={busy} value={selected} onChange={(e) => setSelected(e.target.value)}>
               <option value="">Choose a representative</option>
               {reps.data?.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -779,16 +815,25 @@ function LiveImport({ onImported }: { onImported: () => void }) {
             repId={rep.id}
             repName={rep.name}
             personal={!c.manager}
+            onBusyChange={onBusyChange}
             onImported={() => {
               onImported();
               void qc.invalidateQueries({ queryKey: ["v2-calls"] });
+              void qc.invalidateQueries({ queryKey: ["v2-home-calls", c.organizationId] });
               void qc.invalidateQueries({ queryKey: ["canonical-explorer"] });
             }}
           />
         ) : (
-          <Notice>Choose a representative or add a new one to upload recordings.</Notice>
+          <Notice>
+            {!c.manager
+              ? "Your recording profile is unavailable. Ask your manager to check your team access."
+              : reps.data?.length
+                ? "Choose the rep who handled these calls. Import each rep’s files separately."
+                : "Add the rep who handled the call. A recording profile lets you import calls without sending an invitation."}
+          </Notice>
         )}
       </QueryState>
+      {busy && <p role="status">Keep this window open until your files finish transferring.</p>}
     </>
   );
 }

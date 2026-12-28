@@ -17,14 +17,17 @@ export function ManagerAgents({
   const [teamId, setTeamId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const selectedTeam = teams.find((t) => t.id === teamId)?.id ?? teams[0]?.id ?? "";
+  const [receipt, setReceipt] = useState("");
+  const selectedTeam =
+    teams.find((t) => t.id === teamId)?.id ?? (!teamId && teams.length === 1 ? teams[0].id : "");
   async function invite(event: React.FormEvent) {
     event.preventDefault();
     if (busy || !selectedTeam) return;
     setBusy(true);
     setError("");
+    setReceipt("");
     try {
-      const result = await invokeEdge<{ status: string }>(
+      const result = await invokeEdge<{ status: string; email_status?: string }>(
         "team-invite",
         {
           organizationId,
@@ -43,11 +46,13 @@ export function ManagerAgents({
       ]);
       setName("");
       setEmail("");
-      toast.success(
-        ["added_existing", "already_member"].includes(result.status)
-          ? "Agent added to your team"
-          : "Agent invited to your team",
-      );
+      const confirmation = ["added_existing", "already_member"].includes(result.status)
+        ? "Agent added to your team."
+        : result.email_status === "added_existing"
+          ? "Invitation ready in Bylda. Ask the agent to sign in and accept it under Workspace invitations."
+          : "Invitation pending. Access starts when the agent accepts.";
+      setReceipt(confirmation);
+      toast.success(confirmation);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Agent could not be added.");
     } finally {
@@ -94,6 +99,7 @@ export function ManagerAgents({
               disabled={busy}
               onChange={(e) => setTeamId(e.target.value)}
             >
+              {!selectedTeam && <option value="">Choose a team</option>}
               {teams.map((team) => (
                 <option key={team.id} value={team.id}>
                   {team.name}
@@ -103,12 +109,13 @@ export function ManagerAgents({
           </label>
           <button
             className="figma-button figma-button-primary mb-[18px]"
-            disabled={busy || !name.trim() || !email.trim()}
+            disabled={busy || !selectedTeam || !name.trim() || !email.trim()}
           >
             {busy ? "Adding agent…" : "Add agent"}
           </button>
         </form>
       )}
+      {receipt && <p role="status">{receipt}</p>}
       {error && (
         <p role="alert" className="text-xs text-red-700">
           {error}

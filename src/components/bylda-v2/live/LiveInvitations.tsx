@@ -6,12 +6,12 @@ import { Action, Notice } from "../primitives";
 import { QueryState } from "./QueryState";
 
 /** Invitations belong to the signed-in account, even before it has workspace access. */
-export function LiveInvitations() {
+export function LiveInvitations({ compact = false }: { compact?: boolean } = {}) {
   const { user } = useAuth();
-  return user ? <AccountInvitations key={user.id} userId={user.id} /> : null;
+  return user ? <AccountInvitations key={user.id} userId={user.id} compact={compact} /> : null;
 }
 
-function AccountInvitations({ userId }: { userId: string }) {
+function AccountInvitations({ userId, compact }: { userId: string; compact: boolean }) {
   const { switchWorkspace } = useAuth(),
     q = useQuery(pendingInvitationsQuery(userId));
   const [busy, setBusy] = useState(false),
@@ -35,9 +35,10 @@ function AccountInvitations({ userId }: { userId: string }) {
       setBusy(false);
     }
   }
+  if (compact && !accepted && !q.isPending && !q.error && !q.data?.length) return null;
   return (
     <section className="grid gap-3" aria-label="Workspace invitations">
-      <h2>Workspace invitations</h2>
+      <h2>{compact ? "Join an existing team" : "Workspace invitations"}</h2>
       {accepted ? (
         <>
           <p role="status">Invitation accepted.</p>

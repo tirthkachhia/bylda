@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   verify: vi.fn(),
   resend: vi.fn(),
   signup: vi.fn(),
+  completeSetup: vi.fn(),
+  switchWorkspace: vi.fn(),
   email: "owner@example.invalid",
   complete: false,
   owner: "owner",
@@ -28,10 +30,15 @@ vi.mock("@/lib/auth", () => ({
     currentOrg: { owner_id: state.owner },
     profile: { onboarding_complete: state.complete },
     refreshProfile: vi.fn(),
+    switchWorkspace: state.switchWorkspace,
     loading: false,
   }),
 }));
-vi.mock("@/lib/invokeEdge", () => ({ invokeEdge: vi.fn() }));
+vi.mock("@/lib/invokeEdge", () => ({ invokeEdge: state.completeSetup }));
+vi.mock("@/components/app/WorkspacePicker", () => ({ WorkspacePicker: () => null }));
+vi.mock("@/components/bylda-v2/live/LiveInvitations", () => ({
+  LiveInvitations: () => <button>Join invited team</button>,
+}));
 import { Route as VerifyRoute } from "../../routes/auth.verify-email";
 import { Route as SignupRoute } from "../../routes/auth.sign-up";
 import { Route as SetupRoute } from "../../routes/onboarding";
@@ -72,6 +79,38 @@ it("keeps owner setup available when signup already provisioned an organization"
   act(() => root.render(<Setup />));
   expect(host.querySelector("form")).not.toBeNull();
   expect(host.textContent).not.toContain("Your workspace is ready.");
+  expect(host.textContent).toContain("Join invited team");
+  expect(host.textContent).not.toContain("Invite team");
+});
+it("confirms the selected owner workspace before entering the live importer", async () => {
+  state.completeSetup.mockResolvedValueOnce({ ok: true, organization_id: "auto-org" });
+  act(() => root.render(<Setup />));
+  fill(host.querySelector("input")!, "  Example Sales ");
+  await submit();
+  expect(state.completeSetup).toHaveBeenCalledWith(
+    "complete-onboarding",
+    expect.objectContaining({
+      organization_id: "auto-org",
+      answers: expect.objectContaining({ business_name: "Example Sales" }),
+    }),
+    { retries: 0 },
+  );
+  expect(state.switchWorkspace).toHaveBeenCalledWith("auto-org");
+  expect(state.navigate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      to: "/app/v2",
+      search: expect.objectContaining({ area: "calls", view: "import" }),
+    }),
+  );
+});
+it("keeps setup open if the service returns another workspace", async () => {
+  state.completeSetup.mockResolvedValueOnce({ ok: true, organization_id: "wrong" });
+  act(() => root.render(<Setup />));
+  fill(host.querySelector("input")!, "Example");
+  await submit();
+  expect(state.switchWorkspace).not.toHaveBeenCalled();
+  expect(state.navigate).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
 });
 it("does not offer workspace provisioning to an invited non-owner", () => {
   state.owner = "someone-else";

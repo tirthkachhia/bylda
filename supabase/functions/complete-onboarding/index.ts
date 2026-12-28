@@ -39,6 +39,7 @@ function json(body: unknown, status = 200) {
 type Mode = "create" | "operate";
 
 interface CompleteBody {
+  organization_id?: string | null;
   mode?: Mode;
   answers?: Record<string, unknown>;
 }
@@ -75,6 +76,8 @@ Deno.serve(async (req) => {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return json({ error: "Invalid setup request." }, 400);
   const mode: Mode = body.mode === "operate" ? "operate" : "create";
   const a = body.answers ?? {};
 
@@ -115,17 +118,32 @@ Deno.serve(async (req) => {
   });
 
   // ── 1. Ensure org + membership (idempotent) ───────────────────────────────
-  const { data: existingMember } = await admin
+  const requested = body.organization_id;
+  if (
+    requested != null &&
+    (typeof requested !== "string" ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested))
+  )
+    return json({ error: "Select a valid workspace." }, 400);
+  // Never use an arbitrary membership as the target of a service-role write.
+  // An older client without a selection may resume a single owned workspace.
+  let memberships = admin
     .from("organization_members")
-    .select("organization_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
+    .select("organization_id,role")
+    .eq("user_id", userId);
+  if (requested) memberships = memberships.eq("organization_id", requested);
+  const { data: members, error: accessError } = await memberships.limit(2);
+  if (accessError || !members)
+    return json({ error: "Workspace access could not be checked. Try again." }, 503);
+  if (members.length > 1) return json({ error: "Choose your workspace and reopen setup." }, 409);
+  const existingMember = members[0];
+  if ((requested && !existingMember) || (existingMember && existingMember.role !== "owner"))
+    return json({ error: "Only the workspace owner can finish setup." }, 403);
 
   let orgId: string;
   if (existingMember) {
     orgId = existingMember.organization_id as string;
-    await admin
+    const { data: updated, error: updateError } = await admin
       .from("organizations")
       .update({
         name: businessName || undefined,
@@ -135,7 +153,14 @@ Deno.serve(async (req) => {
         offer: idea || undefined,
         goal: goal || undefined,
       })
-      .eq("id", orgId);
+      .eq("id", orgId)
+      .eq("owner_id", userId)
+      .select("id")
+      .maybeSingle();
+    if (updateError)
+      return json({ error: "Workspace changes could not be saved. Try again." }, 503);
+    if (!updated)
+      return json({ error: "The selected workspace is no longer available to set up." }, 403);
   } else {
     const { data: org, error: orgErr } = await admin
       .from("organizations")
@@ -182,6 +207,7 @@ Deno.serve(async (req) => {
     );
   }
   const workspaceId = (provision as { workspace_id?: string })?.workspace_id ?? null;
+  if (!workspaceId) return json({ error: "Workspace creation was not confirmed. Try again." }, 500);
   const missionId = (provision as { mission_id?: string })?.mission_id ?? null;
 
   // ── 4. Business Context Graph ──────────────────────────────────────────────
@@ -275,12 +301,14 @@ Deno.serve(async (req) => {
   }
 
   // ── 6. Flag profile complete (the /app gate) ───────────────────────────────
-  const { error: profileErr } = await admin
+  const { data: savedProfile, error: profileErr } = await admin
     .from("profiles")
     .update({ onboarding_complete: true })
-    .eq("id", userId);
-  if (profileErr) {
-    return json({ error: `Could not finish onboarding: ${profileErr.message}` }, 500);
+    .eq("id", userId)
+    .select("id")
+    .maybeSingle();
+  if (profileErr || !savedProfile) {
+    return json({ error: "Could not finish account setup. Please retry." }, 500);
   }
 
   // ── 7. Session + activation events (best-effort) ───────────────────────────

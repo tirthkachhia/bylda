@@ -286,6 +286,18 @@ function ConnectSetup() {
           </button>
         </p>
       )}
+      <div className="page30-home-actions">
+        <Link className="figma-button page30-primary" to="/app/crm/calls" search={{ upload: true }}>
+          Import calls
+        </Link>
+        <Link className="figma-button" to="/app/integrations" search={{ tab: "sources" }}>
+          Connect a source
+        </Link>
+      </div>
+      <p className="page30-muted">
+        Import recordings or speaker-labeled TXT files first. Managers can then add a CSV from Calls
+        → Import outcomes, using the saved call IDs.
+      </p>
       <ul className="page30-home-list">
         {[
           ["close_io", "Close"],
@@ -306,16 +318,6 @@ function ConnectSetup() {
             </Link>
           </li>
         ))}
-        <li>
-          <strong>Upload recordings or transcripts</strong>
-          <Link
-            className="figma-button page30-primary"
-            to="/app/crm/calls"
-            search={{ upload: true }}
-          >
-            Upload
-          </Link>
-        </li>
       </ul>
       <div className="page30-home-actions">
         <Link className="figma-button" to="/setup/$step" params={{ step: "invite" }}>

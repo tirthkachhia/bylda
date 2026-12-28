@@ -435,6 +435,13 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
         <div className="mt-4">
           <AgentRoster key={currentOrgId} org={currentOrgId} userId={user.id} />
           <h2 className="mt-6">Workspace access</h2>
+          <p className="my-2 text-sm">
+            For a rep who needs their own calls and coaching, use{" "}
+            <a className="underline" href="/app/v2?area=admin&view=team">
+              Teams → Add an agent
+            </a>
+            . A workspace invitation alone won’t link a recording profile.
+          </p>
         </div>
       )}
       {manage && !rolesOnly && (

@@ -137,6 +137,12 @@ export function BulkCallUpload({
         <p className="mt-1 text-xs text-neutral-500">
           Choose one recording or TXT transcript per call. Uploading both creates two calls.
         </p>
+        {import.meta.env.VITE_AUDIO_TRANSCRIPTION_VERIFIED !== "true" && (
+          <p className="mt-3 rounded-lg border border-by-border-control p-3 text-sm" role="note">
+            <strong>Use TXT to skip transcription.</strong> Audio transcription is having issues.
+            If you already uploaded a recording, check its status before adding another file.
+          </p>
+        )}
       </div>
       <label
         className={`mt-5 flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center text-[13px] ${dragActive ? "border-by-text-primary bg-by-surface-sidebar" : "border-by-border-control bg-by-surface-hover"}`}

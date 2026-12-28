@@ -14,11 +14,13 @@ import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
 it.each(["storage", "receipt"])(
   "retries only the failed row after losing the %s response",
   async (failure) => {
+    vi.stubEnv("VITE_AUDIO_TRANSCRIPTION_VERIFIED", failure === "storage" ? "false" : "true");
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const host = document.createElement("div");
     document.body.append(host);
@@ -41,6 +43,9 @@ it.each(["storage", "receipt"])(
         ),
       );
       const pick = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+      expect(host.textContent?.includes("Audio transcription is having issues")).toBe(
+        failure === "storage",
+      );
       const files = [
         new File(["first"], "first.mp3"),
         new File(["second"], "ok.wav"),

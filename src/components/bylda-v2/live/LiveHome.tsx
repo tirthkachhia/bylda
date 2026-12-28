@@ -390,7 +390,9 @@ export function LiveHome() {
                   <div className="ed-empty">
                     <h3>
                       {!q.data?.totalCalls
-                        ? "Import your first call to start coaching."
+                        ? repId
+                          ? "No calls for this rep in this period."
+                          : "Start with a call."
                         : rows.some((r) => adequate(r.current))
                           ? "No gaps in the behaviors with enough evidence."
                           : "Review an example while the sample grows."}
@@ -405,15 +407,24 @@ export function LiveHome() {
                     {q.data?.totalCalls ? (
                       <Go area="intelligence">See all behaviors</Go>
                     ) : (
-                      <div className="flex flex-wrap gap-4">
-                        <Go area="calls" view="import">
-                          Import calls
-                        </Go>
-                        {!repId && (
-                          <Go area="admin" view="team">
-                            Set up team access
+                      <div className="grid gap-3">
+                        <p>
+                          Choose the rep, then add a recording or a TXT transcript. You can review
+                          one call before a team pattern is available.
+                        </p>
+                        <div className="flex flex-wrap gap-4">
+                          <Go area="calls" view="import">
+                            Import calls
                           </Go>
-                        )}
+                          {!repId && (
+                            <Go area="admin" view="team">
+                              Set up team access
+                            </Go>
+                          )}
+                        </div>
+                        <a className="b2-link" href="/app/crm/calls?view=status">
+                          Check import status
+                        </a>
                       </div>
                     )}
                   </div>
@@ -628,9 +639,16 @@ export function LiveHome() {
                         : miss
                           ? coachingFor(miss).action
                           : (personalGuide?.action ??
-                            "Review recent conversations for your next coaching focus.")}
+                            (!review.length
+                              ? "Add a recording or a TXT transcript to review the buyer’s words and practice your response."
+                              : "Review recent conversations for your next coaching focus."))}
                     </p>
                     <div className="studio-brief-actions">
+                      {!active && !review.length && !calls.isPending && !calls.error && (
+                        <Go area="calls" view="import">
+                          Import calls
+                        </Go>
+                      )}
                       <Go area="development" view="focus" id={active?.id}>
                         Open coaching
                       </Go>
