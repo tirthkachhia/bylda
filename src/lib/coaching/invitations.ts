@@ -31,23 +31,26 @@ export async function loadCoachingInvitations(
   if (error) throw error;
   return data ?? [];
 }
+export async function loadNamedCoachingInvitations(userId: string, signal?: AbortSignal) {
+  const invitations = await loadCoachingInvitations(userId, signal);
+  if (!invitations.length) return [];
+  let query = db.rpc("pending_coaching_invitation_names");
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw error;
+  const names = new Map<string, string>(
+    data.map((row: { invitation_id: string; workspace_name: string }) => [
+      row.invitation_id,
+      row.workspace_name,
+    ]),
+  );
+  return invitations.map((invite) => ({ ...invite, workspaceName: names.get(invite.id) }));
+}
 export const pendingInvitationsQuery = (userId: string) =>
   queryOptions({
     queryKey: ["coaching-invitations", userId],
     enabled: !!userId,
-    queryFn: async ({ signal }) => {
-      const invitations = await loadCoachingInvitations(userId, signal);
-      if (!invitations.length) return [];
-      const { data, error } = await db.rpc("pending_coaching_invitation_names").abortSignal(signal);
-      if (error) throw error;
-      const names = new Map<string, string>(
-        data.map((row: { invitation_id: string; workspace_name: string }) => [
-          row.invitation_id,
-          row.workspace_name,
-        ]),
-      );
-      return invitations.map((invite) => ({ ...invite, workspaceName: names.get(invite.id) }));
-    },
+    queryFn: ({ signal }) => loadNamedCoachingInvitations(userId, signal),
   });
 export async function acceptCoachingInvitation(id: string) {
   const { data, error } = await db.rpc("accept_coaching_invitation", { p_id: id });
