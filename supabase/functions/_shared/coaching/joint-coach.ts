@@ -1,3 +1,4 @@
+import { independentQuoteContext, supportedPractice, supportedTerms } from "./claim-support.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import type { Brief } from "./progressive-analysis.ts";
 import type { Practice } from "./next-call-practice.ts";
@@ -161,7 +162,9 @@ export function checkedClause(value: unknown, anchors: number[], source: Evidenc
   )
     return "";
   if (/\b(?:approved|approval)\b/i.test(text) && !/\bapprov\w*\b/i.test(support)) return "";
-  return text;
+  return supportedTerms(text, anchors, source)
+    ? text
+    : independentQuoteContext(text, anchors, source);
 }
 // Future permission is not permission to restart an evaluation now.
 // Withhold discovery about changing providers after an explicit deferral.
@@ -414,6 +417,7 @@ export async function jointCoach(
     [question, follow].every((t) => /^[^?]+\?$/.test(t)) &&
     /^if they\b/i.test(when) &&
     question.toLowerCase() !== follow.toLowerCase() &&
+    supportedPractice(source, proof, [scenario, question, when, follow]) &&
     groundedRehearsal(source, [scenario, question, when, follow].join(" ")) &&
     respectsDeferral(source, question, follow) &&
     !/\b(?:guarantee|password|your account number|social security|you qualify|we promise)\b/i.test(

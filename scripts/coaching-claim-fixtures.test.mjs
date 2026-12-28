@@ -214,19 +214,6 @@ const tests = [
     false,
   ],
 ];
-for (const [group, title, turns, detail, keep, ids] of tests) {
-  test(group + " / " + title, async () => {
-    const detailIds = ids ?? turns.map((_, i) => i);
-    const result = await evaluate(turns, { detail, detailIds });
-    assert.equal(result.finding.next, keep ? callback + " " + detail : callback);
-    if (!keep) assert.deepEqual(result.finding.actionEvidence, [turns.length, turns.length + 1]);
-    assert.equal(
-      result.practice?.question,
-      exercise.question,
-      "An unrelated valid rehearsal must survive",
-    );
-  });
-}
 const more = [
   [
     "channel",
@@ -302,7 +289,7 @@ const more = [
     true,
   ],
 ];
-for (const [group, title, turns, detail, keep, ids] of more) {
+for (const [group, title, turns, detail, keep, ids] of [...tests, ...more]) {
   test(group + " / " + title, async () => {
     const result = await evaluate(turns, { detail, detailIds: ids ?? turns.map((_, i) => i) });
     assert.equal(result.finding.next, keep ? callback + " " + detail : callback);
@@ -382,3 +369,77 @@ for (const [title, turns, changes, keep] of scripts) {
     }
   });
 }
+test("keep a possible quote separate from a vague readiness promise", async () => {
+  const result = await evaluate(
+    [
+      buyer("Could we get an estimate?"),
+      rep("A specialist could prepare a quote."),
+      rep("I will have everything ready for the call."),
+    ],
+    {
+      detail:
+        "The seller said the specialist could prepare a quote and promised to have everything ready for the Thursday call.",
+      detailIds: [0, 1, 2, 3],
+    },
+  );
+  assert.equal(
+    result.finding.next,
+    callback + " The seller said a specialist might provide a quote.",
+  );
+});
+test("preserve the permitted email and withhold the unverified attachment", async () => {
+  const result = await evaluate(
+    [rep("Would a quote help?"), buyer("Please send an email."), rep("I will send an email.")],
+    { detail: "The seller promised to email the quote.", detailIds: [0, 1, 2] },
+  );
+  assert.equal(
+    result.finding.next,
+    callback + " The buyer accepted an email and the seller agreed to send one.",
+  );
+});
+test("a tentative email offer cannot become a promised email", async () => {
+  const result = await evaluate(
+    [rep("Could I send a quote?"), buyer("Please send an email."), rep("I might email you.")],
+    { detail: "The seller promised to email the quote.", detailIds: [0, 1, 2] },
+  );
+  assert.equal(result.finding.next, callback);
+});
+test("do not turn a report of initial approval into a report of final approval", async () => {
+  const result = await evaluate(
+    [buyer("We have initial approval only."), rep("It needs review.")],
+    { detail: "The buyer reports final approval.", detailIds: [0, 1] },
+  );
+  assert.equal(result.finding.next, callback);
+});
+test("approving a quote directly counts as first-party acceptance", async () => {
+  const result = await evaluate([rep("This is the final quote."), buyer("I approve this quote.")], {
+    detail: "The buyer approved the quote.",
+    detailIds: [0, 1],
+  });
+  assert.equal(result.finding.next, callback + " The buyer approved the quote.");
+});
+test("a tentative statement is still conditional in the handoff", async () => {
+  const result = await evaluate(
+    [buyer("Does the review apply?"), rep("Our annual review might apply to you.")],
+    { detail: "The seller said the review might apply.", detailIds: [0, 1] },
+  );
+  assert.equal(result.finding.next, callback + " The seller said the review might apply.");
+});
+test("a seller checking whether a colleague can help is not promising delivery", async () => {
+  const r = await evaluate(
+    [buyer("Is there a written quote?"), rep("I will ask the team to send the quote on Tuesday.")],
+    { detail: "The seller will send the quote on Tuesday.", detailIds: [0, 1] },
+  );
+  assert.equal(r.finding.next, callback);
+});
+test("a delegated email stays separate from the sender and an unverified attachment", async () => {
+  const r = await evaluate(
+    [
+      rep("Do you want to discuss a quote?"),
+      buyer("Please send an email."),
+      rep("I will have my colleague send an email."),
+    ],
+    { detail: "The seller promised to email the quote.", detailIds: [0, 1, 2] },
+  );
+  assert.equal(r.finding.next, callback + " The buyer agreed to receive an email.");
+});
