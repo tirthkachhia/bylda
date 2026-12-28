@@ -45,6 +45,9 @@ export function LiveDevelopment() {
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => loadObjectives(c.organizationId, pageParam, signal),
     getNextPageParam: (page, pages) => (page.length === 50 ? pages.length * 50 : undefined),
+    refetchInterval: (query) =>
+      tab === "Focus areas" && !creating && query.state.data?.pages.length === 1 ? 60_000 : false,
+    refetchIntervalInBackground: false,
   });
   return (
     <>

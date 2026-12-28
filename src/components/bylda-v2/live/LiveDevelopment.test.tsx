@@ -239,3 +239,38 @@ it.each([true, false])(
     expect(host.querySelector("tbody")?.textContent).toContain("Second focus");
   },
 );
+it("discovers a new manager assignment while the rep keeps an empty focus page open", async () => {
+  vi.useFakeTimers();
+  try {
+    actions.load.mockResolvedValue([
+      {
+        id: "fresh",
+        title: "Check the adoption concern",
+        status: "assigned",
+        version: 1,
+        participantIds: ["rep"],
+        scope: "personal_projection",
+        history: [],
+        baseline,
+        targetEligible: 15,
+        behavior: "clarification",
+      },
+    ]);
+    actions.evidence.mockResolvedValue(null);
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Coaching manager={false} focus="fresh" />
+        </QueryClientProvider>,
+      ),
+    );
+    expect(host.textContent).toContain("Start a coaching plan");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60020);
+    });
+    expect(host.textContent).toContain("Check the adoption concern");
+    expect(actions.load).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -10,7 +10,12 @@ import {
 export function CallNotes({ callId }: { callId: string }) {
   const { currentOrgId, user } = useAuth();
   const org = currentOrgId ?? "";
-  const q = useQuery(callNotesQuery(org, callId)),
+  const q = useQuery({
+      ...callNotesQuery(org, callId),
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: false,
+      staleTime: 0,
+    }),
     qc = useQueryClient();
   const [body, setBody] = useState(""),
     [editing, setEditing] = useState<CallNote | undefined>(),

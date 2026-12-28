@@ -424,7 +424,13 @@ export function CoachingAssignments({
     org = currentOrgId ?? "";
   const access = useCoachingWorkspaceAccess();
   const navigate = useNavigate();
-  const q = useQuery(coachingAssignmentsQuery(org)),
+  const q = useQuery({
+      ...coachingAssignmentsQuery(org),
+      // Keep the rep's read-only check-in current without replacing an open manager editor.
+      refetchInterval: access.rep && !access.manager ? 30_000 : false,
+      refetchIntervalInBackground: false,
+      staleTime: 0,
+    }),
     reps = useQuery(repsQuery(org));
   const [filter, setFilter] = useState(initialFilter),
     [form, setForm] = useState(false);
@@ -500,7 +506,7 @@ export function CoachingAssignments({
         </Link>
         {selected ? (
           <AssignmentCard
-            key={selected.id + selected.updated_at}
+            key={access.manager ? selected.id + selected.updated_at : selected.id}
             row={selected}
             name={names.get(selected.rep_id) ?? "Rep"}
             manager={access.manager}
