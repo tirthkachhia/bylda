@@ -7,11 +7,11 @@ This experiment runs on the 4aff7dd review path in a separate worktree. It tests
 Use Node 24 from this checkout.
 
 ```sh
-node --test scripts/coaching-claim-fixtures.test.mjs
-BYLDA_CLAIM_CHECKOUT=../app node --test scripts/coaching-claim-fixtures.test.mjs
+node --test scripts/coaching-claim-fixtures.test.mjs scripts/coaching-commitments.test.mjs
+BYLDA_CLAIM_CHECKOUT=../app node --test scripts/coaching-claim-fixtures.test.mjs scripts/coaching-commitments.test.mjs
 ```
 
-The second command compares against an adjacent checkout pinned to 4aff7dd. The synthetic suite deliberately challenges that baseline. The baseline passed 17 of 52 checks. This branch passed 52 of 52. The cases were written to exercise identified weaknesses. They cannot estimate how often an error occurs in production.
+The second command compares against an adjacent checkout pinned to 4aff7dd. The synthetic suite deliberately challenges that baseline. The original 4aff7dd release baseline passed 17 of the first 52 checks. This branch passed all 52, plus 100 additional commitment checks. The cases were written to exercise identified weaknesses. They cannot estimate how often an error occurs in production.
 
 ## What the checks do
 
@@ -37,9 +37,16 @@ The new checks were applied locally to previously saved outputs. No grading pane
 
 The buyer explicitly permits an email and says they could forward it to their accountant. The representative mentions having a specialist send the email, but a masked interruption makes the commitment uncertain. The quote arose separately. The current check reports the role as a possibility and leaves timing and attachments unspecified. A seller suggesting a forward cannot establish that the buyer offered to do it. A reference to forwarding an invoice cannot establish permission to forward the email.
 
+## Commercial commitments
+
+The separate commitment suite checks the wording of next actions, details and rehearsal questions. It passed 31 of 100 on the previous experimental commit db97bcd and 100 of 100 after the change. Four of the new cases pass synthetic model output through the full joint reviewer and saved read. Tests run offline.
+
+A supported promise needs evidence for who will do what, the item involved and any named recipient, condition, amount, deadline or delivery channel. The source must distinguish a planned action from one already completed. A reported promise stays attributed. A later correction may invalidate the old statement. Another party’s request, a question, or a date for an unrelated action cannot supply the promise. For example, “The manager will send the contract today” fails when the rep only offered to check. The same claim passes with an explicit statement from the rep that their manager will send it today.
+
+The previous experiment and this change produced identical serialized outputs on the cached 36-call comparison and the 49-call handler replay. The latter compared canonical packets and read responses, including all 46 retained scripts and five reading references. This establishes regression coverage on these known inputs. It does not demonstrate better coaching or customer outcomes.
+
 ## Limits
 
-The conditional language check now evaluates a separate filing obligation even when an uncertainty statement precedes it in the same sentence. This experiment does not generally verify non-quote commitments. In particular, “The manager will send the contract today” can pass the two helper functions without supporting evidence. The separate date check does not prove actor or object. This is an open issue before release.
-
+A qualifier on a different assertion does not authorize an unsupported filing obligation. The additional checks cover explicit English commercial predicates and common documents, service actions and payments. A bounded vocabulary cannot resolve every noun, implicit subject, multi-turn pronoun, date expression or paraphrase. Splitting sentences or combining multiple conditions and actions can still cause false acceptance or suppression. The gates run at generation time. Existing saved claims do not get rewritten.
 
 These English-language patterns screen selected claims. They cannot establish legal compliance, prove real-world approval or validate every paraphrase. They do not validate the separate need and coaching fields, modify historical stored packets or change skill observations. Actor changes across turns, split sentences, negation and unrelated corrections remain risks. Only selected handoff fragments can be recovered when one clause fails. The conservative behavior may lose useful content. Require fresh held-out review, including false suppression and retained callback detail, before considering any release.

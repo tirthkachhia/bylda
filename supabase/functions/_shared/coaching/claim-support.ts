@@ -1,3 +1,4 @@
+import { supportedCommitments } from "./commercial-commitments.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import { screenedField } from "./sales-context.ts";
 
@@ -184,7 +185,10 @@ function supportedUnit(text: string, anchors: number[], source: Evidence[]) {
   );
 }
 export function supportedTerms(text: string, anchors: number[], source: Evidence[]) {
-  return units(text).every((part) => supportedUnit(part, anchors, source));
+  return (
+    supportedCommitments(text, anchors, source) &&
+    units(text).every((part) => supportedUnit(part, anchors, source))
+  );
 }
 // Salvage only a separately grounded statement, without carrying over a
 // possible delivery date, commitment, recipient or price.
@@ -282,15 +286,17 @@ export function supportedPractice(source: Evidence[], anchors: number[], lines: 
     .map((i) => source[i])
     .filter((t) => t?.speaker === "customer" && screenedField(t.text))
     .map((t) => normal(t.text));
-  return lines.every((line) =>
-    units(line).every((part) => {
-      if (eligibility.test(part) && !buyer.some((t) => eligibility.test(t))) return false;
-      if (
-        /\b(?:if they (?:say|ask|mention)|would you like to verify whether)\b/.test(part) &&
-        !deadline.test(part)
-      )
-        return true;
-      return assertedScope(part, anchors, source);
-    }),
+  return lines.every(
+    (line) =>
+      supportedCommitments(line, anchors, source) &&
+      units(line).every((part) => {
+        if (eligibility.test(part) && !buyer.some((t) => eligibility.test(t))) return false;
+        if (
+          /\b(?:if they (?:say|ask|mention)|would you like to verify whether)\b/.test(part) &&
+          !deadline.test(part)
+        )
+          return true;
+        return assertedScope(part, anchors, source);
+      }),
   );
 }
