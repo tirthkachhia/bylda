@@ -39,7 +39,6 @@ import { time } from "@/lib/bylda-v2/format";
 import { repsQuery, rescoreCall } from "@/lib/queries";
 import { BulkCallUpload } from "@/components/app/coaching/BulkCallUpload";
 import { OutcomeImport } from "@/components/app/coaching/OutcomeImport";
-import { ScopedRecordedOutcomes } from "@/components/app/coaching/RecordedOutcomes";
 import { AddRepresentative } from "@/components/app/coaching/AddRepresentative";
 import { CallDetail, type DetailTab } from "@/components/app/coaching/CallDetail";
 import { coachingProcessingState } from "../../../../supabase/functions/_shared/coaching/processing-state";
@@ -1090,18 +1089,10 @@ export function LiveCallReview() {
               tab={tab}
               onTab={setTab}
               behaviorSupplement={
-                <>
-                  <SalesEvidence call={call.id} />
-                  <ScopedRecordedOutcomes
-                    organizationId={c.organizationId}
-                    repId={c.manager ? call.rep_id : c.representativeId}
-                    callId={call.id}
-                  />
-                  <ReviewFindings
-                    call={call}
-                    preparing={preparing && !hasReview && !currentProfile.error}
-                  />
-                </>
+                <ReviewFindings
+                  call={call}
+                  preparing={preparing && !hasReview && !currentProfile.error}
+                />
               }
               canAssign={c.manager}
               onReanalyze={
