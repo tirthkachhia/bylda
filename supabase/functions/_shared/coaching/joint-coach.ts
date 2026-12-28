@@ -21,8 +21,8 @@ import { screenedField } from "./sales-context.ts";
 import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
-export const jointPromptRevision = "joint-v14-sequence-2";
-export const jointLibraryPromptRevision = "joint-v14-ranked-rehearsal-1";
+export const jointPromptRevision = "joint-v14-sequence-3";
+export const jointLibraryPromptRevision = "joint-v14-ranked-rehearsal-2";
 const libraryRule =
   "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy. Keep fees neutral unless the buyer identifies what was billed. Use the optional tip to build the second question from the hypothetical answer. Keep offers, verification, delivery and acceptance distinct.";
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
@@ -496,6 +496,40 @@ export function reviewCoachingFinding(
   };
 }
 
+// Propose a single omitted, adjacent concern/probe for the existing independent
+// audit. Extraction sometimes links a probe to the answer instead of the
+// objection. Only reconsider that same rep turn, with no conflicting marks.
+function proposeConcernProbe(source: Evidence[], visible: ReadonlySet<number>, raw = "") {
+  const prior = raw.split(/[\s,;]+/).filter((tag) => /^C[+-]/i.test(tag));
+  if (prior.length > 1 || source.some((t) => t.speaker === "customer" && isBuyerRefusal(t.text)))
+    return;
+  for (const buyer of source) {
+    const rep = source[buyer.turn_id + 1];
+    if (
+      buyer.speaker !== "customer" ||
+      rep?.speaker !== "rep" ||
+      (prior.length &&
+        (prior[0] !== "C+" + rep.turn_id + "/" + (rep.turn_id + 1) ||
+          source[rep.turn_id + 1]?.speaker !== "customer" ||
+          !visible.has(rep.turn_id + 1))) ||
+      !visible.has(buyer.turn_id) ||
+      !visible.has(rep.turn_id) ||
+      !screenedField(buyer.text) ||
+      !screenedField(rep.text)
+    )
+      continue;
+    const concern =
+      /\b(?:(?:i['’]m|we['’]re|i am|we are) (?:really |still )?(?:worried|concerned|nervous) about|(?:my|our) (?:main |biggest )?(?:worry|concern) is)\b/i;
+    if (!concern.test(buyer.text) && buyerIntent(buyer)?.kind !== "price_constraint") continue;
+    if (
+      /^(?:is (?:the|your) (?:main |bigger )?(?:worry|concern|issue|risk)|are you (?:more )?(?:concerned|worried) about) [^.!?]{3,120}\bor\b[^.!?]{3,120}\?$/i.test(
+        rep.text.trim(),
+      )
+    )
+      return "C+" + rep.turn_id + "/" + buyer.turn_id;
+  }
+}
+
 export async function jointCoach(
   source: Evidence[],
   offer: string,
@@ -524,6 +558,9 @@ export async function jointCoach(
     )
       marks.delete(tag);
   }
+  const probe =
+    !partial && marks.size < 4 && proposeConcernProbe(source, visible, brief.candidates);
+  if (probe) for (const [tag, claim] of marksFor(probe, source)) marks.set(tag, claim);
   const practiceGuide = useLibrary ? rankedPracticeGuide(source, brief.anchors, visible) : null;
   const scheduling = meetingReview(source, visible);
   const signals = decisionSignals(source, visible);
@@ -540,6 +577,8 @@ export async function jointCoach(
     singleAttempt: true,
     systemPrompt: [
       prompt,
+      probe &&
+        "Audit every candidate independently. Copy case and punctuation exactly, even mid-sentence. For D and C, copy the full question identically into rep and question. C needs the preceding concern, never the subsequent answer. N can credit a confirmed meeting without a purchase. Copy the proposal and the complete buyer reply including any invite request or conditions. Reject unclear, declined or superseded actions.",
       scheduling && meetingRule,
       signals.buyerQuestions && buyerRule,
       (signals.sellerPlans || signals.alternatives) && outcomeRule,

@@ -768,3 +768,139 @@ it.each([
   expect(!!r.practice).toEqual(expected);
   if (expected) expect(r.practice?.when).toEqual(when);
 });
+
+const priceConcern = "I'm worried about the subscription. The last system sat unused.";
+const probe = "Is your concern the yearly fee or whether staff will use it?";
+const probeSource = [
+  turn(0, "customer", priceConcern),
+  turn(1, "rep", probe),
+  turn(2, "customer", "It's the second one."),
+];
+const probeBrief = { final: [2], anchors: [0], candidates: "" };
+it("asks the independent reviewer about a skipped clarification without granting credit automatically", async () => {
+  const ask = mock();
+  const result = await jointCoach(probeSource, "Scheduling", probeBrief, ask);
+  const header = JSON.parse((ask.mock.calls[0][0].userPrompt ?? "").split("\n")[0]);
+  expect(header.candidates).toEqual(["C+1/0"]);
+  expect(result.observations).toEqual([]);
+  expect(result.withheld).toBe(1);
+  const verified = {
+    mark: "C+1/0",
+    supported: true,
+    rep: probe,
+    buyer: priceConcern,
+    question: probe,
+    why: "Distinguishes cost from adoption risk.",
+  };
+  const check = async (item: typeof verified) =>
+    (await jointCoach(probeSource, "Scheduling", probeBrief, mock({ verified: [item] })))
+      .observations;
+  expect(await check(verified)).toMatchObject([
+    { key: "clarification", observed: true, anchor: 0 },
+  ]);
+  expect(await check({ ...verified, question: "Was it the budget?" })).toEqual([]);
+  expect(await check({ ...verified, supported: false })).toEqual([]);
+});
+it.each([
+  ["How much does it cost?", probe, ""],
+  ["I'm not worried about the cost.", probe, ""],
+  ["I am worried about the cost, please stop calling.", probe, ""],
+  [priceConcern, "Can I send you our brochure?", ""],
+  [priceConcern, "Is the meeting Tuesday or Wednesday?", ""],
+  [priceConcern, probe, "C-1/0"],
+  [priceConcern, probe, "C+1/0 C-1/0"],
+  [priceConcern, probe, "C+1/2 C-1/0"],
+  [priceConcern, probe, "C-1/2"],
+  [priceConcern, probe, "C+1/4"],
+  [priceConcern, probe, "C+1/2 C+1/2"],
+])(
+  "keeps exclusions and preexisting decisions for %s / %s / %s",
+  async (buyer, rep, candidates) => {
+    const ask = mock();
+    await jointCoach(
+      [turn(0, "customer", buyer), turn(1, "rep", rep), probeSource[2]],
+      "Scheduling",
+      { ...probeBrief, candidates },
+      ask,
+    );
+    const header = JSON.parse((ask.mock.calls[0][0].userPrompt ?? "").split("\n")[0]);
+    expect(header.candidates).toEqual(
+      ["C-1/0", "C+1/2 C-1/0"].includes(candidates) ? ["C-1/0"] : [],
+    );
+  },
+);
+
+it.each([
+  [turn(2, "unknown", "Possibly.")],
+  [turn(2, "customer", "[omitted]")],
+  [probeSource[2], turn(3, "customer", "Please stop calling.")],
+])("does not repair a reversed mark with an unclear answer or a refusal", async (...tail) => {
+  const ask = mock();
+  await jointCoach(
+    [...probeSource.slice(0, 2), ...tail],
+    "Inventory",
+    { ...probeBrief, candidates: "C+1/2" },
+    ask,
+  );
+  expect(JSON.parse(ask.mock.calls[0][0].userPrompt!.split("\n")[0]).candidates).toEqual([]);
+});
+
+it.each(["D+2/3 N+10/11", "D+2/3 L-3/2 C+8/9 N+10/11"])(
+  "preserves existing findings while reviewing a missing or mispaired clarification in %s",
+  async (candidates) => {
+    const pilot = [
+      "Can we discuss inventory tracking?",
+      "Sure.",
+      "First, how do you track inventory today?",
+      "We count it by hand and use a spreadsheet.",
+      "How often do you count stock?",
+      "Every Friday.",
+      "Our scanner can update stock as it comes in.",
+      priceConcern,
+      probe,
+      "Whether staff will use it.",
+      "Can we meet Monday at ten to try the scanner?",
+      "Monday at ten works. Please send me an invite.",
+      "I'll send one today.",
+    ].map((text, i) => turn(i, i % 2 === 0 ? "rep" : "customer", text));
+    const prior = { final: [10, 11, 12], anchors: [2, 3, 10, 11], candidates };
+    const finding = (mark: string, rep: number, buyer: number, question: string, why: string) => ({
+      mark,
+      rep: pilot[rep].text,
+      buyer: pilot[buyer].text,
+      question,
+      why,
+      supported: true,
+    });
+    const verified = [
+      finding("D+2/3", 2, 3, "how do you track inventory today?", "Checks the existing process."),
+      finding("N+10/11", 10, 11, "", "Buyer accepts a specific setup meeting."),
+    ];
+    const ask = mock({ verified });
+    const result = await jointCoach(pilot, "Inventory", prior, ask);
+    expect(JSON.parse((ask.mock.calls[0][0].userPrompt ?? "").split("\n")[0]).candidates).toEqual([
+      "D+2/3",
+      "N+10/11",
+      "C+8/7",
+    ]);
+    expect(result.observations.map((o) => o.key)).toEqual(["discovery", "next-step"]);
+    expect(result.withheld).toBe(1);
+    const accepted = await jointCoach(
+      pilot,
+      "Inventory",
+      prior,
+      mock({
+        verified: [
+          ...verified,
+          finding("C+8/7", 8, 7, probe, "Separates adoption risk from cost."),
+        ],
+      }),
+    );
+    expect(accepted.observations.map((o) => o.key)).toEqual([
+      "discovery",
+      "next-step",
+      "clarification",
+    ]);
+    expect(accepted.withheld).toBe(0);
+  },
+);
