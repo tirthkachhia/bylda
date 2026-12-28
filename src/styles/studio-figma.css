@@ -175,10 +175,6 @@
   .b2-figma .ed-room .ed-answer h2 {
     font-size: clamp(17px, 3vw, 23px);
   }
-  /* The compact Ask dialog uses paper even when the system theme is dark. */
-  .b2-figma .ed-room {
-    --b2-focus: var(--ink);
-  }
   .b2-figma .ed-room .ed-answer > section > [aria-live] > p,
   .b2-figma .ed-room .ed-prompts button,
   .b2-figma .ed-room .ed-scope .b2-ask-scope button {

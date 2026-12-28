@@ -595,7 +595,8 @@
     --b2-secondary: var(--dim);
     --accent: #b64a60;
     --b2-blue: var(--accent-on-dark);
-    --b2-focus: var(--paper);
+    /* Follow the active dialog text color in both light and dark layouts. */
+    --b2-focus: var(--b2-text);
     animation: ed-in 0.4s both;
   }
   .ed-room::backdrop {
