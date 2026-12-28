@@ -602,3 +602,35 @@ it("does not recast possible forwarding as an agreed handoff in relative clauses
     text,
   );
 });
+
+import { meetingReview } from "../../../supabase/functions/_shared/coaching/joint-coach";
+
+it("uses a visible scheduling exchange to guide practice without treating it as buyer assent", async () => {
+  const source = [
+    turn(0, "rep", "Are you available to meet next week?"),
+    turn(1, "customer", "I can do Wednesday."),
+  ];
+  const ask = mock({ proof: [1, 0], action: "No agreement.", actionIds: [0, 1] });
+  const r = await jointCoach(source, "Software", { anchors: [0, 1], final: [1] }, ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(ask.mock.calls[0][0].userPrompt).toContain('"scheduling":{"proposal":0,"preference":1}');
+  expect(r.finding.next).toBe("No agreement.");
+  expect(meetingReview(source, new Set([1]))).toBeUndefined();
+  expect(
+    meetingReview([...source, turn(2, "customer", "Actually, never mind.")], new Set([0, 1, 2])),
+  ).toBeUndefined();
+});
+it.each([
+  "I can do Tuesday if approved.",
+  "My colleague is available on Monday.",
+  "I can do Friday. Don't call me.",
+  "Maybe I can do tomorrow.",
+  "We can't meet on Tuesday.",
+])("does not infer open discussion from %s", (text) => {
+  expect(
+    meetingReview(
+      [turn(0, "rep", "When can we meet?"), turn(1, "customer", text)],
+      new Set([0, 1]),
+    ),
+  ).toBeUndefined();
+});
