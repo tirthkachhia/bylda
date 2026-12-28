@@ -51,6 +51,18 @@ with costs as (
  )
  and c.metadata->>'coaching_updated_at' >= to_char(greatest(now()-interval '24 hours',(select starts from coaching_ops.config)) at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
  and pg_input_is_valid(c.metadata->>'coaching_updated_at','timestamptz')
+ union all
+ -- The browser can close after saving a TXT import but before queuing analysis.
+ select c.id call_id, 'transcribed' stage, c.created_at updated_at
+ from public.calls c
+ where c.created_at>=greatest(now()-interval '24 hours',(select starts from coaching_ops.config))
+ and c.metadata->>'transcription_status'='supplied'
+ and nullif(c.metadata->>'coaching_stage','') is null
+ and exists (
+   select 1 from public.call_transcripts t
+   where t.call_id=c.id and t.organization_id=c.organization_id
+   and nullif(trim(t.transcript_text),'') is not null
+ )
 )
 select coalesce(c.call_id,s.call_id,n.call_id) call_id,
  greatest(c.last_at,s.updated_at,n.updated_at) updated_at,

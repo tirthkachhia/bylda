@@ -62,6 +62,7 @@ beforeAll(async () => {
     );
     create table public.call_score_summaries(call_id uuid, duration_seconds numeric, exchange_count integer);
     create table public.call_exchange_scores(call_id uuid);
+    create table public.call_transcripts(call_id uuid, organization_id uuid, transcript_text text);
   `);
   for (const migration of existingMigrations) {
     await db.exec(readFileSync(`supabase/migrations/${migration}`, "utf8"));
@@ -87,7 +88,7 @@ afterEach(async () => {
 
 async function fixtureCall(
   callId: string,
-  stage: string,
+  stage: string | null,
   source: string,
   ageMinutes: number,
   audioPath = "",
@@ -284,4 +285,25 @@ it("continues to surface existing script feedback and audio configuration alerts
   expect(await issueReasons()).toEqual(
     expect.arrayContaining(["failed_job", "audio_configuration", "script_not_useful"]),
   );
+});
+
+it("detects when a saved TXT import never reached the analysis queue", async () => {
+  const fresh = id(5);
+  const missing = id(6);
+  await fixtureCall(call, null, "supplied", 21);
+  await fixtureCall(fresh, null, "supplied", 5);
+  await fixtureCall(missing, null, "supplied", 21);
+  await db.query(
+    "insert into public.call_transcripts values ($1, $3, 'Rep: A saved fixture'), ($2, $3, 'Buyer: A newer fixture')",
+    [call, fresh, org],
+  );
+  await db.exec("select coaching_ops.check_health()");
+  expect(
+    (
+      await db.query(
+        "select call_id from coaching_ops.alerts where resolved_at is null and reason = 'stalled'",
+      )
+    ).rows,
+  ).toEqual([{ call_id: call }]);
+  expect(await audioHealth()).toBeUndefined();
 });
