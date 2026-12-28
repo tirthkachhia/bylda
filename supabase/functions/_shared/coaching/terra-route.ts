@@ -1,3 +1,4 @@
+import { attributePractice } from "./practice-attribution.ts";
 import { scopeAssent } from "./assent-scope.ts";
 import {
   groundedRehearsal,
@@ -100,7 +101,7 @@ export function currentPacket(
   if (!Array.isArray(results) || results.length !== 1 || results[0]?.complete !== true) return null;
   const packet: Packet = results[0].terra;
   if (packet?.revision !== revision || !packet.finding) return null;
-  const { finding, practice } = packet;
+  const { finding, practice: original } = packet;
   const joint = revision === jointCoachRevision;
   if (
     typeof finding.next !== "string" ||
@@ -121,19 +122,26 @@ export function currentPacket(
     )
       return null;
     if (
-      practice &&
-      (practice.finding?.next !== finding.next ||
-        JSON.stringify(practice.finding.actionEvidence) !== JSON.stringify(action))
+      original &&
+      (original.finding?.next !== finding.next ||
+        JSON.stringify(original.finding.actionEvidence) !== JSON.stringify(action))
     )
       return null;
-  } else if (practice?.finding?.actionEvidence !== undefined) return null;
+  } else if (original?.finding?.actionEvidence !== undefined) return null;
   if (
-    practice &&
-    (source[practice.turn]?.speaker !== "customer" || !finding.evidence.includes(practice.turn))
+    original &&
+    (source[original.turn]?.speaker !== "customer" || !finding.evidence.includes(original.turn))
   )
     return null;
   const proof = finding.proofEvidence ?? finding.evidence;
   if (!Array.isArray(proof) || proof.some((id) => !finding.evidence.includes(id))) return null;
+  const practice =
+    joint &&
+    original &&
+    typeof original.scenario === "string" &&
+    typeof original.question === "string"
+      ? { ...original, ...attributePractice(source, proof, original.scenario, original.question) }
+      : original;
   const action = finding.actionEvidence ?? [];
   const next = joint
     ? scopeAssent(reviewCommercialCopy(finding.next, action, source), action, source) ||

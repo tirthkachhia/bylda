@@ -1,3 +1,4 @@
+import { attributePractice } from "./practice-attribution.ts";
 import { decisionSignals } from "./decision-signals.ts";
 import { scopeAssent } from "./assent-scope.ts";
 import { independentQuoteContext, supportedPractice, supportedTerms } from "./claim-support.ts";
@@ -630,10 +631,11 @@ export async function jointCoach(
       console.warn(JSON.stringify({ event: "joint_practice_unavailable" }));
     }
   }
-  const [scenario, question, when, follow] = spoken.map((k) => {
+  const [buyerLine, repLine, when, follow] = spoken.map((k) => {
     const value = clean(lines[k]).replace(/^(?:Buyer|Rep|Seller|Customer):\s*/i, "");
     return k === "question" || k === "follow" ? singleQuestion(value) : value;
   });
+  const { scenario, question } = attributePractice(source, proof, buyerLine, repLine);
   const practice: Practice | null =
     allowPractice &&
     buyer !== undefined &&
