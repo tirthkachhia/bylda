@@ -82,6 +82,10 @@
     button,
     a[href],
     summary,
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable="false"]),
+    [role="combobox"],
     select,
     label,
     [role="button"],
@@ -91,8 +95,7 @@
     [role="switch"],
     [role="checkbox"],
     [role="radio"],
-    [tabindex]:not([tabindex="-1"]),
-    input:is([type="button"], [type="submit"], [type="checkbox"], [type="radio"])
+    [tabindex]:not([tabindex="-1"])
   ) {
     -webkit-tap-highlight-color: transparent;
   }
@@ -106,5 +109,48 @@
   :focus-visible {
     outline: 2px solid #6b5c9f;
     outline-offset: 3px;
+  }
+}
+
+/* Browsers match :focus-visible on text fields even after a click or autofocus.
+   Keep focus on the existing border. These overrides must also win against
+   route-specific outlines and Tailwind rings in portaled dialogs. */
+@media (forced-colors: none) {
+  :is(
+    input:not(
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"],
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="file"]
+    ),
+    textarea,
+    select,
+    [contenteditable]:not([contenteditable="false"]),
+    [role="textbox"],
+    [role="searchbox"],
+    [role="combobox"],
+    [role="listbox"],
+    [role="spinbutton"]
+  ):focus {
+    outline: none !important;
+    box-shadow: none !important;
+
+    &:not([aria-invalid="true"], :user-invalid) {
+      border-color: #586572 !important;
+    }
+  }
+
+  .figma-verification-code:focus-within .is-current {
+    outline: none !important;
+  }
+
+  /* Pointer selection must not leave a utility ring on buttons or tabs. */
+  :is(button, [role="tab"], [role="option"], [role="menuitem"]):focus:not(:focus-visible) {
+    --tw-ring-shadow: 0 0 #0000 !important;
+    --tw-ring-offset-shadow: 0 0 #0000 !important;
   }
 }
