@@ -1,5 +1,30 @@
 import type { QuestionScope } from "@/lib/coaching/ask-workspace";
 import type { Role } from "./types";
+import { isAskUuid, parseAskScope } from "../../../supabase/functions/_shared/coaching/ask-context";
+
+export function storedAskScope(key: string, manager: boolean, ownRep: string | null) {
+  const [kind, record, rep, marker, id, ...rest] = key.split(":");
+  if (
+    rest.length ||
+    rep === undefined ||
+    (marker !== undefined && (marker !== "thread" || !isAskUuid(id)))
+  )
+    return;
+  try {
+    parseAskScope({ kind, id: record || undefined }, rep || undefined);
+  } catch {
+    return;
+  }
+  // Never reinterpret an unavailable thread as a broader workspace search.
+  if (kind === "personal") {
+    if (!rep || (ownRep && rep !== ownRep)) return;
+    return { scope: "personal:" + rep, id };
+  }
+  if (!manager && (rep !== ownRep || !["call", "report"].includes(kind))) return;
+  if (manager && rep && kind !== "calls") return;
+  const target = record || rep;
+  return { scope: target ? kind + ":" + target : kind, id };
+}
 export function contextScope(
   role: Role,
   personalId: string,

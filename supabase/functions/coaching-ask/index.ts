@@ -7,6 +7,9 @@ import {
 } from "../_shared/coaching/ask-openings.ts";
 import {
   retrieve,
+  archiveTerms,
+  followUpLesson,
+  selectedContactLimit,
   transcript,
   evidenceFallback,
   type Review,
@@ -26,24 +29,39 @@ import {
 import { evidenceReviewTool } from "../_shared/coaching/evidence-review.ts";
 import {
   AskContextError,
+  askScopeKey,
   authorizeAskContext,
   isAskUuid,
   parseAskScope,
 } from "../_shared/coaching/ask-context.ts";
 import { askActionKind, proposedAskAction } from "../_shared/coaching/ask-actions.ts";
+import {
+  salesAnswer,
+  salesQuestion,
+  saleLabels,
+  providerLabels,
+  meetingLabels,
+  type SalesAnswerRow,
+} from "../_shared/coaching/ask-sales.ts";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: coachingCors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const body = await req.json().catch(() => null);
+  const branching = body?.branch_from !== undefined;
   if (
     !isAskUuid(body?.organization_id) ||
-    typeof body?.question !== "string" ||
-    !body.question.trim() ||
-    body.question.length > 2000
+    (branching
+      ? !isAskUuid(body.branch_from) || body.question !== undefined || body.parent_id !== undefined
+      : typeof body?.question !== "string" || !body.question.trim() || body.question.length > 2000)
   )
     return json({ error: "Provide a workspace and question up to 2,000 characters" }, 400);
   let scope;
+  if (
+    (body.thread_id !== undefined && !isAskUuid(body.thread_id)) ||
+    (body.parent_id !== undefined && !isAskUuid(body.parent_id))
+  )
+    return json({ error: "Invalid conversation or previous answer" }, 400);
   try {
     scope = parseAskScope(body.scope, body.rep_id);
   } catch (error) {
@@ -75,17 +93,34 @@ Deno.serve(async (req: Request) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
-  const scopeKey = context.scopeKey;
-  const { data: history, error: historyError } = await client
-    .from("coaching_ask_history")
-    .select("question,answer,citations")
-    .eq("organization_id", body.organization_id)
-    .eq("user_id", user.id)
-    .eq("scope_key", scopeKey)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(5);
+  const scopeKey = askScopeKey(scope, context.repId, body.thread_id);
+  const historyId = crypto.randomUUID();
+  const recent = () =>
+    client
+      .from("coaching_ask_history")
+      .select("id,question,answer,citations,call_ids")
+      .eq("organization_id", body.organization_id)
+      .eq("user_id", user.id)
+      .eq("scope_key", scopeKey)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
+  const { data: rows, error: historyError } = await (branching
+    ? recent().eq("id", body.branch_from).limit(1)
+    : recent().limit(5));
   if (historyError) return json({ error: "Conversation history could not load" }, 503);
+  // A follow-up on an older page must use that answer, even in another open tab.
+  let history = rows ?? [];
+  if (body.parent_id) {
+    const start = history.findIndex((row) => row.id === body.parent_id);
+    if (start >= 0) history = history.slice(start);
+    else {
+      const prior = await recent().eq("id", body.parent_id).limit(1);
+      if (prior.error) return json({ error: "Conversation history could not load" }, 503);
+      if (!prior.data?.length)
+        return json({ error: "This answer is no longer available. Reopen the conversation." }, 409);
+      history = prior.data;
+    }
+  }
   let reportCalls: string[] | undefined;
   let reportRunIds: string[] | undefined;
   if (scope.kind === "report" || scope.kind === "reports") {
@@ -145,6 +180,45 @@ Deno.serve(async (req: Request) => {
       ),
     ] as string[];
   }
+  if (branching) {
+    // Only copy a server-held, still visible evidence answer, never a proposed action
+    // or a client-provided transcript. The destination stays in the same scope.
+    const source = history[0];
+    if (
+      !source?.citations?.length ||
+      !source.call_ids?.length ||
+      source.citations.some(
+        (c: AskSource) =>
+          !isAskUuid(c.call_id) ||
+          !source.call_ids.includes(c.call_id) ||
+          (scope.kind === "call" && scope.id !== c.call_id) ||
+          (reportCalls && !reportCalls.includes(c.call_id)) ||
+          (reportRunIds && !reportRunIds.includes(c.run_id)),
+      )
+    )
+      return json({ error: "Reopen an answer with available call evidence to continue." }, 409);
+    const thread = crypto.randomUUID();
+    const { error } = await admin.from("coaching_ask_history").insert({
+      id: historyId,
+      organization_id: body.organization_id,
+      user_id: user.id,
+      scope_key: askScopeKey(scope, context.repId, thread),
+      question: source.question,
+      answer: source.answer,
+      citations: source.citations,
+      call_ids: source.call_ids,
+      snapshot: {
+        id: historyId,
+        kind: "comparison",
+        title: "From a saved answer",
+        evidenceIds: source.citations.map((c: AskSource) => c.id),
+        branched: true,
+      },
+    });
+    return error
+      ? json({ error: "The new chat could not be saved." }, 503)
+      : json({ thread_id: thread });
+  }
   let searched = 0;
   const models: string[] = [];
   const abstain = async (
@@ -160,6 +234,7 @@ Deno.serve(async (req: Request) => {
       models,
     };
     const { error } = await admin.from("coaching_ask_history").insert({
+      id: historyId,
       organization_id: body.organization_id,
       user_id: user.id,
       scope_key: scopeKey,
@@ -168,7 +243,9 @@ Deno.serve(async (req: Request) => {
       citations: [],
       call_ids: [],
     });
-    return error ? json({ error: "Conversation history could not be saved" }, 503) : json(answer);
+    return error
+      ? json({ error: "Conversation history could not be saved" }, 503)
+      : json({ ...answer, history_id: historyId });
   };
   // A matching name on a later page must also count towards ambiguity.
   const loadRepresentatives = async () => {
@@ -223,6 +300,7 @@ Deno.serve(async (req: Request) => {
     const answer =
       "Review the proposed action, its participants, source limitations and window before confirming. No objective has been assigned and no monitor has been created yet.";
     const { error: saveError } = await admin.from("coaching_ask_history").insert({
+      id: historyId,
       organization_id: body.organization_id,
       user_id: user.id,
       scope_key: scopeKey,
@@ -235,7 +313,7 @@ Deno.serve(async (req: Request) => {
     });
     if (saveError)
       return json({ error: "The reviewed action could not be saved to this conversation" }, 503);
-    return json({ answer, citations: [], sources_searched: 0, action });
+    return json({ answer, citations: [], sources_searched: 0, action, history_id: historyId });
   }
   if ((reportCalls && !reportCalls.length) || (reportRunIds && !reportRunIds.length))
     return abstain();
@@ -244,9 +322,21 @@ Deno.serve(async (req: Request) => {
   // limiting, or reading transcripts. An explicit selection always wins.
   let evidenceRep = context.repId;
   let repName: string | undefined;
-  const last = history?.[0];
+  const last = history[0];
   const followUp = followsEvidence(body.question, last);
-  const priorSubject = followUp ? askSubject(history![0].question) : undefined;
+  // Carry a short chain of related questions. Only the selected answer supplies run IDs.
+  const conversation = followUp ? history.slice(0, 1) : [];
+  for (const earlier of history.slice(1, 3)) {
+    const current = conversation.at(-1);
+    if (!current || !followsEvidence(current.question, earlier)) break;
+    const runs = new Set(current.citations.map((c: AskSource) => c.run_id));
+    if (!earlier.citations.some((c: AskSource) => c.run_id && runs.has(c.run_id))) break;
+    conversation.push(earlier);
+  }
+  const subjects = conversation.map((row) => askSubject(row.question));
+  const priorSubject =
+    subjects.find((s) => s.name || (s.self && s.aboutOpening)) ??
+    subjects.find((s) => s.aboutOpening);
   // A named participant in a specific call can be a buyer.
   const targetName =
     scope.kind !== "call" || subject.aboutOpening
@@ -261,7 +351,11 @@ Deno.serve(async (req: Request) => {
     evidenceRep = match.rep.id;
     repName = match.rep.name;
   }
-  if (((subject.self && subject.aboutOpening) || priorSubject?.self) && scope.kind !== "personal") {
+  const personalSales = salesQuestion(body.question) && /\b(?:my|did i)\b/i.test(body.question);
+  if (
+    ((subject.self && subject.aboutOpening) || priorSubject?.self || personalSales) &&
+    scope.kind !== "personal"
+  ) {
     const own = await client
       .from("reps")
       .select("id,name")
@@ -290,6 +384,103 @@ Deno.serve(async (req: Request) => {
         "rep_scope",
       );
   }
+  if (salesQuestion(body.question)) {
+    const singleOutcome =
+      /\b(?:did (?:this|that|it) (?:close|convert|win)|(?:this|that|the) (?:deal|sale|opportunity|call))\b/i.test(
+        body.question,
+      );
+    let salesCall = scope.kind === "call" ? scope.id : undefined;
+    if (!salesCall && singleOutcome) {
+      const ids: string[] = (last?.call_ids ?? []).filter(isAskUuid);
+      if (ids.length !== 1 || (reportCalls && !reportCalls.includes(ids[0])))
+        return abstain(
+          "Which call do you mean? Open one call to check its CRM outcome.",
+          "sales_call",
+        );
+      salesCall = ids[0];
+    }
+    if (
+      scope.kind === "reports" ||
+      /\b(?:yesterday|today|month|quarter|year|week|last \d+ days|since|between|before|after)\b/i.test(
+        body.question,
+      )
+    )
+      return abstain(
+        "Choose a specific report or period in Intelligence to check sales outcomes.",
+        "sales_period",
+      );
+    if (
+      !evidenceRep &&
+      scope.kind !== "call" &&
+      /\b(?:he|she|his|her|they|their)\b/i.test(body.question)
+    )
+      return abstain(
+        "Whose sales outcomes should I check? Choose a rep or type their name.",
+        "rep_scope",
+      );
+    const { data, error } = await client.rpc("coaching_sales_evidence", {
+      p_org: body.organization_id,
+      p_days: 60,
+      p_rep: evidenceRep ?? null,
+      p_call: salesCall ?? null,
+      p_report: !salesCall && scope.kind === "report" ? scope.id : null,
+      p_focus: null,
+    });
+    const rows: SalesAnswerRow[] = data?.rows;
+    if (
+      error ||
+      !Array.isArray(rows) ||
+      rows.some(
+        (r) =>
+          !isAskUuid(r?.id) ||
+          typeof r.at !== "string" ||
+          !Object.hasOwn(saleLabels, r.sale) ||
+          !Object.hasOwn(meetingLabels, r.meeting) ||
+          (r.provider !== null && !Object.hasOwn(providerLabels, r.provider)) ||
+          (r.updated !== null && typeof r.updated !== "string") ||
+          [r.assigned, r.timed, r.excluded].some((flag) => typeof flag !== "boolean"),
+      ) ||
+      new Set(rows.map((r) => r.id)).size !== rows.length ||
+      (salesCall && rows.some((r) => r.id !== salesCall))
+    )
+      return json({ error: "Sales records could not be checked. Refresh and retry." }, 503);
+    const answer = salesAnswer(
+      { rows },
+      salesCall ? "call" : scope.kind === "report" ? "report" : "period",
+    );
+    const calls = rows.filter((r) => !r.excluded);
+    const salesSources = calls
+      .filter((r) => r.provider)
+      .slice(0, 5)
+      .map((r) => ({ call: r.id, label: r.at.slice(0, 10) + " · " + saleLabels[r.sale] }));
+    const snapshot = {
+      id: historyId,
+      kind: "comparison",
+      title: "Sales outcomes",
+      evidenceIds: salesSources.map((s) => s.call),
+      salesSources,
+    };
+    const { error: saveError } = await admin.from("coaching_ask_history").insert({
+      id: historyId,
+      organization_id: body.organization_id,
+      user_id: user.id,
+      scope_key: scopeKey,
+      question: body.question,
+      answer,
+      citations: [],
+      call_ids: calls.map((r) => r.id),
+      snapshot,
+    });
+    if (saveError) return json({ error: "Sales history could not be saved." }, 503);
+    return json({
+      history_id: historyId,
+      answer,
+      snapshot,
+      citations: [],
+      models,
+      sources_searched: calls.length,
+    });
+  }
   if (
     subject.descriptive &&
     !followUp &&
@@ -303,15 +494,16 @@ Deno.serve(async (req: Request) => {
     );
 
   const directOpening = subject.descriptive && (!!evidenceRep || scope.kind === "call");
-  const conversation = followUp ? history!.slice(0, 1) : [];
   // The user's RLS client authorizes every read, including report-linked calls.
   const priorRunIds = [
     ...new Set(
-      conversation.flatMap((h) =>
-        Array.isArray(h.citations)
-          ? h.citations.map((c: { run_id?: string }) => c.run_id).filter(isAskUuid)
-          : [],
-      ),
+      conversation
+        .slice(0, 1)
+        .flatMap((h) =>
+          Array.isArray(h.citations)
+            ? h.citations.map((c: { run_id?: string }) => c.run_id).filter(isAskUuid)
+            : [],
+        ),
     ),
   ]
     .filter((id) => !reportRunIds || reportRunIds.includes(id))
@@ -341,9 +533,45 @@ Deno.serve(async (req: Request) => {
   ]);
   if ([native, canonical].some((result) => result.error))
     return json({ error: "Authorized retained evidence could not load" }, 503);
+  const terms = archiveTerms(body.question);
+  const nativeRows = [...(native.data ?? [])];
+  const canonicalRows = [...(canonical.data ?? [])];
+  if (
+    !followUp &&
+    !directOpening &&
+    !reportCalls &&
+    scope.kind !== "call" &&
+    terms.length &&
+    [native, canonical].some((r) => r.data?.length === 24)
+  ) {
+    const matched = await client.rpc("coaching_ask_matches", {
+      p_org: body.organization_id,
+      p_rep: evidenceRep ?? null,
+      p_terms: terms,
+    });
+    if (matched.error || !Array.isArray(matched.data))
+      return json({ error: "The call archive could not be searched. Try again." }, 503);
+    const known = new Set([...(native.data ?? []), ...(canonical.data ?? [])].map((r) => r.id));
+    const missing = (kind: string) =>
+      matched.data
+        .filter(
+          (r: { run_id: string; run_kind: string }) =>
+            r.run_kind === kind && isAskUuid(r.run_id) && !known.has(r.run_id),
+        )
+        .slice(0, 8)
+        .map((r: { run_id: string }) => r.run_id);
+    const [olderNative, olderCanonical] = await Promise.all([
+      readArchive("coaching_analysis_runs", missing("behavior")),
+      readArchive("coaching_canonical_runs", missing("canonical")),
+    ]);
+    if (olderNative.error || olderCanonical.error)
+      return json({ error: "Matched calls could not be checked. Try again." }, 503);
+    nativeRows.push(...(olderNative.data ?? []));
+    canonicalRows.push(...(olderCanonical.data ?? []));
+  }
   const runs = [
-    ...(native.data ?? []).map((run) => ({ ...run, kind: "behavior" as const })),
-    ...(canonical.data ?? []).map((run) => ({ ...run, kind: "canonical" as const })),
+    ...nativeRows.map((run) => ({ ...run, kind: "behavior" as const })),
+    ...canonicalRows.map((run) => ({ ...run, kind: "canonical" as const })),
   ].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
   const fast = terraEnabled(body.organization_id);
   const ordered = runs.filter((r) => !evidenceRep || r.rep_id === evidenceRep);
@@ -419,6 +647,7 @@ Deno.serve(async (req: Request) => {
       subject.aboutOpening || !!priorSubject?.aboutOpening,
       priorRunIds,
       names,
+      followUp ? last.citations : [],
     ));
   }
   const saveEvidence = async (answer: { answer: string; citations: AskSource[] }) => {
@@ -439,6 +668,7 @@ Deno.serve(async (req: Request) => {
             }
           : undefined;
     const { error: saveError } = await admin.from("coaching_ask_history").insert({
+      id: historyId,
       organization_id: body.organization_id,
       user_id: user.id,
       scope_key: scopeKey,
@@ -469,6 +699,7 @@ Deno.serve(async (req: Request) => {
       saved.error ??
       json({
         ...extracted,
+        history_id: historyId,
         sources_searched: searched,
         models,
         ...(saved.snapshot ? { snapshot: saved.snapshot } : {}),
@@ -486,7 +717,14 @@ Deno.serve(async (req: Request) => {
     const saved = await saveEvidence(answer);
     return (
       saved.error ??
-      json({ ...answer, models, reason, sources_searched: searched, snapshot: saved.snapshot })
+      json({
+        ...answer,
+        history_id: historyId,
+        models,
+        reason,
+        sources_searched: searched,
+        snapshot: saved.snapshot,
+      })
     );
   };
   if (
@@ -497,10 +735,47 @@ Deno.serve(async (req: Request) => {
     !/\b(?:said|mention|ask|discuss|objection|say|asked|talk)\w*\b/i.test(body.question)
   )
     return fallback("compensation_unavailable");
+  const wantsAdvice =
+    /\b(?:instead|try|improve\w*|practice|coach\w*|feedback|suggest\w*|should|differently|better|advice|recommend\w*|rewrite|script|rephrase|change)\b/i;
   const advice =
-    /\b(?:instead|try|improve\w*|practice|coach\w*|feedback|suggest\w*|should|differently|better|advice|recommend\w*|rewrite|script|rephrase|change)\b/i.test(
-      body.question,
-    );
+    wantsAdvice.test(body.question) ||
+    (followUp &&
+      /\b(?:shorter|simpler|more direct|less salesy|tighter|more natural|less formal|shorten|another version)\b/i.test(
+        body.question,
+      ) &&
+      conversation.some((row) => wantsAdvice.test(row.question)));
+  if (advice && (scope.kind === "call" || followUp)) {
+    const limit = selectedContactLimit(pool, sources);
+    if (limit === null)
+      return abstain(
+        "The call includes a contact restriction. Review it before planning any outreach.",
+        "contact_limit",
+      );
+    if (limit) {
+      const response = {
+        answer:
+          "Respect the buyer’s contact restriction. Keep this review internal and avoid further outreach through the restricted channel. [" +
+          limit.id +
+          "]",
+        citations: [limit],
+      };
+      const saved = await saveEvidence(response);
+      return (
+        saved.error ??
+        json({
+          ...response,
+          history_id: historyId,
+          models,
+          sources_searched: searched,
+          snapshot: saved.snapshot,
+        })
+      );
+    }
+  }
+  const practiceTip =
+    advice && followUp && !subject.aboutOpening && !priorSubject?.aboutOpening
+      ? followUpLesson(pool, sources, last.citations)
+      : undefined;
   try {
     const result = await callPAL(
       {
@@ -521,11 +796,31 @@ Deno.serve(async (req: Request) => {
             : {}),
           profiles,
           saved_findings: notes,
+          ...(practiceTip
+            ? {
+                optional_rehearsal: practiceTip,
+                rehearsal_scope:
+                  "Use only for the cited buyer exchange if relevant. This is coaching guidance, never evidence or permission to contact. Preserve any refusal, channel limit or condition.",
+              }
+            : {}),
           coaching_requested: advice,
           sources: modelSources(sources),
-          prior_conversation: [...conversation]
-            .reverse()
-            .map((h) => ({ question: h.question, answer: h.answer.replace(/\[[0-9, ]+\]/g, "") })),
+          prior_conversation: [...conversation].reverse().map((h) => ({
+            question: h.question.slice(0, 500),
+            ...(h === last &&
+            h.citations.every((c: AskSource) =>
+              sources.some(
+                (s) =>
+                  s.run_id === c.run_id &&
+                  s.call_id === c.call_id &&
+                  s.turn_id === c.turn_id &&
+                  s.speaker === c.speaker &&
+                  s.text === c.text,
+              ),
+            )
+              ? { answer: h.answer.replace(/\[[0-9, ]+\]/g, "").slice(0, 1000) }
+              : {}),
+          })),
           history_scope:
             "Prior questions provide conversational context only. They are not evidence; all answer claims still require current supplied source IDs.",
         }),
@@ -574,6 +869,7 @@ Deno.serve(async (req: Request) => {
       if (usageRow) await admin.from("usage_events").insert(usageRow);
     }
     return json({
+      history_id: historyId,
       answer: answer.answer,
       citations: answer.citations,
       sources_searched: sources.length,

@@ -1,7 +1,7 @@
 import { askSubject, matchAskRep } from "../../../supabase/functions/_shared/coaching/ask-openings";
 import { loadCoachingCallsPage, type CoachingCall } from "@/lib/coaching/calls";
-import { askWorkspace, askHistoryQuery } from "@/lib/coaching/ask-workspace";
-import { questionScope } from "./ask-scope";
+import { askWorkspace, askHistoryQuery, branchWorkspaceAnswer } from "@/lib/coaching/ask-workspace";
+import { questionScope, storedAskScope } from "./ask-scope";
 import { salesQuestion, salesAnswer, salesSchema, saleLabels } from "./sales";
 import { ActionOutcomeError } from "./action-error";
 import { emptyWorkspace, type FrontendService, type Conversation } from "./types";
@@ -103,14 +103,42 @@ export function createLiveService(
         nextOffset: page.nextOffset,
       };
     },
-    async ask(messages, scope, signal) {
+    async listThreads(signal) {
+      if (!organizationId || !userId || (!manager && !representativeId)) return [];
+      const { data, error } = await db
+        .rpc("coaching_ask_threads", { p_org: organizationId })
+        .abortSignal(signal);
+      signal.throwIfAborted();
+      if (error) throw new Error("Saved chats could not load. Try again.");
+      return data.flatMap((row: { scope_key: string; title: string; updated_at: string }) => {
+        const parsed = storedAskScope(row.scope_key, manager, representativeId);
+        return parsed ? [{ ...parsed, title: row.title, updatedAt: row.updated_at }] : [];
+      });
+    },
+    async branchChat(scope, threadId, answerId, signal) {
+      if (!organizationId || !userId || (!manager && !representativeId))
+        throw new Error("Workspace access required.");
+      const context = await askContext(scope);
+      signal.throwIfAborted();
+      const id = await branchWorkspaceAnswer(
+        organizationId,
+        context.scope,
+        context.repId,
+        threadId,
+        answerId,
+        signal,
+      );
+      if (!isAskUuid(id)) throw new Error("The chat could not be opened. Check Saved chats.");
+      return id;
+    },
+    async ask(messages, scope, signal, threadId) {
       if (!organizationId || (!manager && !representativeId))
         throw new Error("Authorized workspace membership is required.");
       signal?.throwIfAborted();
       const question = messages.at(-1)?.content ?? "";
       const context = await askContext(scope);
       signal?.throwIfAborted();
-      if (salesQuestion(question)) {
+      if (!userId && !threadId && salesQuestion(question)) {
         const kind = context.scope.kind;
         const message = {
           id: crypto.randomUUID(),
@@ -177,10 +205,11 @@ export function createLiveService(
             .map((r) => ({ call: r.id, label: r.at.slice(0, 10) + " · " + saleLabels[r.sale] })),
         };
       }
+      const parentId = messages.at(-2)?.historyId;
       const response = await askWorkspace(
         organizationId,
         question,
-        context.scope,
+        { ...context.scope, ...(threadId ? { threadId } : {}), ...(parentId ? { parentId } : {}) },
         context.repId,
         signal,
       );
@@ -189,10 +218,12 @@ export function createLiveService(
         id: crypto.randomUUID(),
         role: "assistant",
         content: response.answer,
+        historyId: response.history_id,
         scope,
         evidenceIds: response.citations.map((c) => c.id),
         action: response.action,
         snapshot: response.snapshot,
+        salesSources: response.snapshot?.salesSources,
         sources: response.citations.map((c) => ({
           id: c.id,
           conversationId: c.call_id,
@@ -205,7 +236,7 @@ export function createLiveService(
         })),
       };
     },
-    async restoreConversation(scope, signal) {
+    async restoreConversation(scope, signal, threadId) {
       if (!organizationId || !userId || (!manager && !representativeId)) return [];
       signal?.throwIfAborted();
       const context = await askContext(scope);
@@ -213,7 +244,7 @@ export function createLiveService(
       const rows = await askHistoryQuery(
         organizationId,
         userId,
-        context.scope,
+        threadId ? { ...context.scope, threadId } : context.scope,
         context.repId,
       ).queryFn();
       signal?.throwIfAborted();
@@ -227,12 +258,14 @@ export function createLiveService(
         },
         {
           id: `${row.id}:answer`,
+          historyId: row.id,
           role: "assistant" as const,
           content: row.answer,
           scope,
           evidenceIds: row.citations.map((c) => c.id),
           action: row.action,
           snapshot: row.snapshot,
+          salesSources: row.snapshot?.salesSources,
           sources: row.citations.map((c) => ({
             id: c.id,
             conversationId: c.call_id,

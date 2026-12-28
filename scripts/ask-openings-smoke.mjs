@@ -7,6 +7,7 @@ const org = uuid(1),
   ben = uuid(2),
   other = uuid(3);
 let handler,
+  archiveReads = 0,
   allowed = true,
   verified = true,
   history = [],
@@ -60,6 +61,34 @@ globalThis.fakeClient = (_, key) => ({
   rpc: async (name, params) => {
     assert.equal(key, "anon");
     if (name === "coaching_session_verified") return { data: verified };
+    if (name === "coaching_ask_matches") {
+      assert.equal(params.p_org, org);
+      assert.equal(params.p_rep, other);
+      assert(params.p_terms.includes("payroll"));
+      archiveReads++;
+      return { data: [{ run_kind: "behavior", run_id: uuid(1129) }] };
+    }
+    if (name === "coaching_sales_evidence") {
+      assert.equal(params.p_org, org);
+      assert.equal(params.p_call, uuid(10));
+      return {
+        data: {
+          rows: [
+            {
+              id: uuid(10),
+              assigned: true,
+              timed: true,
+              excluded: false,
+              at: "2026-12-01T00:00:00Z",
+              provider: "salesforce",
+              sale: "won",
+              updated: "2026-12-02T00:00:00Z",
+              meeting: "held",
+            },
+          ],
+        },
+      };
+    }
     if (name === "coaching_can_view_rep") return { data: allowed && params.org === org };
     assert.equal(name, "coaching_can_view_call");
     return { data: allowed };
@@ -114,9 +143,22 @@ globalThis.fakeClient = (_, key) => ({
       then(resolve) {
         assert.equal(filters.organization_id, org);
         if (table === "coaching_ask_history")
-          return resolve({ data: history.filter((h) => h.scope_key === filters.scope_key) });
+          return resolve({
+            data: history
+              .filter(
+                (h) =>
+                  h.scope_key === filters.scope_key &&
+                  h.user_id === filters.user_id &&
+                  (!filters.id || filters.id === h.id),
+              )
+              .slice(0, limit),
+          });
         assert.ok(["coaching_analysis_runs", "coaching_canonical_runs"].includes(table));
         read++;
+        if (filters.id?.includes(uuid(1129))) {
+          assert.equal(filters.rep_id, other);
+          archiveReads++;
+        }
         const all =
           table === "coaching_analysis_runs"
             ? rows
@@ -147,11 +189,18 @@ globalThis.fakeClient = (_, key) => ({
 });
 await import("../supabase/functions/coaching-ask/index.ts");
 const exact = "how did ben answer his calls";
-async function ask(question = exact, rep_id, scope = { kind: "workspace" }, expected = 200) {
+async function ask(
+  question = exact,
+  rep_id,
+  scope = { kind: "workspace" },
+  expected = 200,
+  thread_id,
+  parent_id,
+) {
   const response = await handler(
     new Request("https://example.invalid", {
       method: "POST",
-      body: JSON.stringify({ organization_id: org, scope, question, rep_id }),
+      body: JSON.stringify({ organization_id: org, scope, question, rep_id, thread_id, parent_id }),
     }),
   );
   assert.equal(response.status, expected);
@@ -177,6 +226,93 @@ rows.unshift(run(90, ben, "New call since the previous question."));
 const follow = await ask("How did he greet his customers?");
 assert.deepEqual(follow.citations, result.citations);
 rows.shift();
+const chatA = uuid(201),
+  chatB = uuid(202);
+const first = await ask(exact, undefined, undefined, 200, chatA);
+assert.equal(history[0].scope_key, "workspace:::thread:" + chatA);
+assert.equal(history[0].id, first.history_id);
+assert.equal(
+  (await ask("How did he open his calls?", undefined, undefined, 200, chatB)).reason,
+  "rep_scope",
+);
+await ask(exact, undefined, undefined, 409, chatB, first.history_id);
+await ask(exact, undefined, { kind: "calls" }, 409, chatA, first.history_id);
+await ask(exact, undefined, undefined, 400, "invalid");
+const again = await ask(
+  "How did he open his calls?",
+  undefined,
+  undefined,
+  200,
+  chatA,
+  first.history_id,
+);
+assert.deepEqual(again.citations, first.citations);
+const third = await ask(
+  "How did he greet his customers?",
+  undefined,
+  undefined,
+  200,
+  chatA,
+  again.history_id,
+);
+assert.deepEqual(third.citations, first.citations);
+assert.equal(
+  (await ask("Did this close?", undefined, undefined, 200, chatA, third.history_id)).reason,
+  "sales_call",
+);
+const oneCall = uuid(222);
+history.unshift({
+  ...history.find((h) => h.id === first.history_id),
+  id: uuid(223),
+  scope_key: "workspace:::thread:" + oneCall,
+  call_ids: [uuid(10)],
+  citations: [first.citations[0]],
+});
+assert.match(
+  (await ask("Did this close?", undefined, undefined, 200, oneCall, uuid(223))).answer,
+  /Won/,
+);
+async function branch(thread_id, branch_from, status, extra = {}) {
+  const response = await handler(
+    new Request("https://example.invalid", {
+      method: "POST",
+      body: JSON.stringify({
+        organization_id: org,
+        scope: { kind: "workspace" },
+        thread_id,
+        branch_from,
+        ...extra,
+      }),
+    }),
+  );
+  assert.equal(response.status, status);
+  return response.json();
+}
+await branch(chatB, first.history_id, 409);
+await branch(chatA, first.history_id, 409, { scope: { kind: "calls" } });
+await branch(chatA, first.history_id, 400, { question: "injected" });
+const fork = await branch(chatA, first.history_id, 200);
+assert.ok(fork.thread_id && fork.thread_id !== chatA);
+assert.equal(history[0].scope_key, "workspace:::thread:" + fork.thread_id);
+assert.deepEqual(history[0].citations, first.citations);
+assert.equal(history[0].snapshot.branched, true);
+const branched = await ask(
+  "How did he open his calls?",
+  undefined,
+  undefined,
+  200,
+  fork.thread_id,
+  history[0].id,
+);
+assert.deepEqual(branched.citations, first.citations);
+assert.equal(history.filter((h) => h.scope_key === "workspace:::thread:" + chatA).length, 4);
+const sales = await ask("Did this close?", undefined, { kind: "call", id: uuid(10) }, 200, chatB);
+assert.match(sales.answer, /Won/);
+assert.deepEqual(sales.models, []);
+assert.deepEqual(history[0].call_ids, [uuid(10)]);
+assert.equal(history[0].snapshot.salesSources[0].call, uuid(10));
+assert.equal(history[0].scope_key, "call:" + uuid(10) + "::thread:" + chatB);
+await branch(chatB, sales.history_id, 409, { scope: { kind: "call", id: uuid(10) } });
 const originalReads = read;
 assert.equal((await ask(exact, other, { kind: "calls" })).reason, "rep_scope");
 assert.equal((await ask("How did Devon answer his calls?")).reason, "rep_scope");
@@ -206,6 +342,9 @@ verified = false;
 await ask(exact, undefined, undefined, 403);
 assert.equal(read, before);
 verified = true;
+const old = await ask("What was the exact payroll commission?", other, { kind: "calls" });
+assert.equal(old.reason, "compensation_unavailable");
+assert.equal(archiveReads, 2);
 failedSave = true;
 await ask(exact, undefined, undefined, 503);
 console.log(

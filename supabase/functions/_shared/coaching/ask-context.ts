@@ -15,8 +15,11 @@ export class AskContextError extends Error {
     super(message);
   }
 }
-export function askScopeKey(scope: AskScope, repId?: string | null) {
-  return `${scope.kind}:${scope.id?.toLowerCase() ?? ""}:${repId?.toLowerCase() ?? ""}`;
+export function askScopeKey(scope: AskScope, repId?: string | null, threadId?: string) {
+  const key = `${scope.kind}:${scope.id?.toLowerCase() ?? ""}:${repId?.toLowerCase() ?? ""}`;
+  if (threadId === undefined) return key;
+  if (!isAskUuid(threadId)) throw new AskContextError("Invalid conversation", 400);
+  return key + ":thread:" + threadId.toLowerCase();
 }
 
 /** Validate before building PostgREST filters or history keys. */

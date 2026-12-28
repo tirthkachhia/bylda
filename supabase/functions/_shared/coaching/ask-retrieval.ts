@@ -1,6 +1,8 @@
 import type { AskSource } from "./ask-evidence.ts";
 import { buyerIntent } from "./sales-ontology.ts";
 import { sourceTurns, type Evidence } from "./behavior-intelligence.ts";
+import { jointLibraryHint } from "./library-guidance.ts";
+import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 
 export type Review = {
   run_id: string;
@@ -29,6 +31,33 @@ export function transcript(run: Run) {
     : sourceTurns(snap?.structured_turns ?? null, snap?.transcript_text ?? "");
 }
 
+function lastContactLimit(turns: Evidence[]) {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (
+      t.speaker === "customer" &&
+      (requestsDoNotCallList(t.text) ||
+        (isBuyerRefusal(t.text) &&
+          /\b(?:call|email|contact|message|text|texting|calling|contacting|reach out|reaching out|list|unsubscribe|remove my number|leave me alone)s?\b/i.test(
+            t.text,
+          )))
+    )
+      return i;
+  }
+  return -1;
+}
+export function selectedContactLimit(runs: Run[], sources: AskSource[]) {
+  if (!sources.length || sources.some((s) => s.run_id !== sources[0].run_id)) return;
+  const run = runs.find((r) => r.id === sources[0].run_id && r.call_id === sources[0].call_id);
+  if (!run) return;
+  const turns = transcript(run);
+  const t = turns[lastContactLimit(turns)];
+  if (!t) return;
+  return (
+    sources.find((s) => s.turn_id === t.turn_id && s.speaker === "customer" && s.text === t.text) ??
+    null
+  );
+}
 const topics: Record<string, RegExp> = {
   discovery: /\b(?:discovery|qualif\w*|questions?|needs?|challenges?|workflow|pain)\b/i,
   clarification:
@@ -43,6 +72,15 @@ const words = (q: string) =>
   [
     ...new Set((q.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !generic.test(w))),
   ].slice(0, 14);
+// Search outside the recent window for a concrete topic, not for a generic
+// performance question. Pass only literal terms to the permission-bound RPC.
+export function archiveTerms(question: string) {
+  const common =
+    /^(?:find|search|talk\w*|discuss\w*|mention\w*|across|team|every|workspace|last|recent|through|sellers?|agents?|reps?|conversations?|examples?|evidence|performance|anything|review|earlier|older|heard|asked|handling|handled|respond\w*|explain\w*|question\w*|need\w*|most|during|month|week|clients?|prospects?|using|quote|over|before|after|ever|went|wrong|well|version|instead|someone|different|common|follow|something|change|happen\w*)$/;
+  return words(question)
+    .filter((word) => word.length <= 48 && !common.test(word))
+    .slice(0, 6);
+}
 export function retrieve(
   question: string,
   runs: Run[],
@@ -51,6 +89,7 @@ export function retrieve(
   opening: boolean,
   priorIds: string[],
   names: Map<string, string>,
+  prior: readonly AskSource[] = [],
 ) {
   const keys = Object.keys(topics).filter((k) => topics[k].test(question));
   const terms = words(question);
@@ -88,6 +127,21 @@ export function retrieve(
     const turns = transcript(run);
     if (!turns.some((t) => t.text?.trim() && t.text.length <= 28000)) continue;
     seen.add(run.call_id);
+    // Re-match against the live, authorized run before using any prior turn.
+    // An old answer can locate evidence but cannot supply a missing quotation.
+    const pinned = prior
+      .filter(
+        (s) =>
+          priorIds.includes(run.id) &&
+          s.call_id === run.call_id &&
+          s.run_id === run.id &&
+          (!s.run_kind || s.run_kind === run.kind) &&
+          turns[s.turn_id]?.turn_id === s.turn_id &&
+          turns[s.turn_id].speaker === s.speaker &&
+          turns[s.turn_id].text === s.text,
+      )
+      .map((s) => s.turn_id);
+    if (prior.length && !pinned.length) continue;
     const hints = [];
     const weights = turns.map((t, i) => {
       const cue = buyerIntent(t);
@@ -134,6 +188,7 @@ export function retrieve(
       .sort((a, b) => b.score - a.score);
     candidates.push({
       run,
+      pinned,
       turns,
       hints,
       rank,
@@ -155,7 +210,7 @@ export function retrieve(
   const notes = [];
   const profiles = [];
   let remaining = 26000;
-  for (const [idx, { run, turns, hints, rank }] of picked.entries()) {
+  for (const [idx, { run, turns, hints, rank, pinned }] of picked.entries()) {
     const cap = single ? remaining : Math.floor(remaining / (picked.length - idx));
     const full =
       single && turns.length <= 240 && turns.reduce((sum, t) => sum + t.text.length, 0) <= cap;
@@ -175,6 +230,15 @@ export function retrieve(
     };
     if (full) turns.forEach((_, i) => include(i));
     else {
+      // Keep the exact exchange for short follow-ups before filling the
+      // existing excerpt budget with matches, opening and closing context.
+      for (const i of pinned) include(i);
+      const limit = lastContactLimit(turns);
+      if (limit >= 0) include(limit);
+      for (const i of pinned) {
+        include(i + 1);
+        include(i - 1);
+      }
       if (opening) for (let i = 0; i < 8; i++) include(i);
       for (const { index, score } of rank.slice(0, 4))
         if (score > 0) for (const n of [0, -1, 1, 2, -2]) include(index + n);
@@ -215,6 +279,38 @@ export function retrieve(
       });
   }
   return { sources, notes, profiles };
+}
+
+// Only a verified buyer cue from the selected answer can nominate a drill.
+// The reviewer receives transcript evidence only, never the coaching hint.
+export function followUpLesson(runs: Run[], sources: AskSource[], previous: AskSource[]) {
+  const cues = sources.filter(
+    (s) =>
+      s.run_kind === "canonical" &&
+      s.speaker === "customer" &&
+      previous.some(
+        (p) =>
+          p.run_id === s.run_id &&
+          p.call_id === s.call_id &&
+          p.turn_id === s.turn_id &&
+          p.speaker === s.speaker &&
+          p.text === s.text,
+      ),
+  );
+  if (cues.length !== 1 || sources.some((s) => s.run_id !== cues[0].run_id)) return;
+  const cue = cues[0];
+  const run = runs.find(
+    (r) => r.id === cue.run_id && r.call_id === cue.call_id && r.kind === "canonical",
+  );
+  if (!run) return;
+  const turns = transcript(run);
+  const visible = new Set(
+    sources
+      .filter((s) => turns[s.turn_id]?.text === s.text && turns[s.turn_id]?.speaker === s.speaker)
+      .map((s) => s.turn_id),
+  );
+  const hint = jointLibraryHint(turns, [cue.turn_id], visible);
+  if (hint) return { buyer_source_id: cue.id, practice_tip: hint.move };
 }
 
 // If an interpretation cannot be verified, preserve only literal context or a precise coverage gap.

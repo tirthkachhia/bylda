@@ -78,6 +78,98 @@ it("returns from Team workspace to the selected Calls representative and resets 
   expect(restoreConversation.mock.calls[1][0]).toMatch(/^calls ·/);
   expect(host.querySelector(".ed-answer")).toBeNull();
 });
+it("opens a separate chat and restores the selected chat without mixing questions", async () => {
+  const listThreads = vi
+    .fn()
+    .mockResolvedValue([
+      { id: "previous", scope: "calls", title: "First call", updatedAt: "2026-12-12T01:00:00Z" },
+    ]);
+  const restoreConversation = vi.fn().mockResolvedValue([
+    { id: "q", role: "user", content: "First call", evidenceIds: [] },
+    {
+      id: "a",
+      historyId: "saved",
+      role: "assistant",
+      content: "Previous coaching",
+      evidenceIds: [],
+    },
+  ]);
+  const ask = vi
+    .fn()
+    .mockResolvedValue({ id: "next", role: "assistant", content: "New coaching", evidenceIds: [] });
+  await render({
+    mode: "live",
+    ask,
+    listThreads,
+    restoreConversation,
+  } as unknown as FrontendService);
+  expect(host.textContent).toContain("Previous coaching");
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="New chat"]')!.click());
+  expect(host.textContent).not.toContain("Previous coaching");
+  fill("New subject");
+  await submit();
+  expect(ask.mock.calls[0][0]).toHaveLength(1);
+  expect(ask.mock.calls[0][3]).toMatch(/^[\da-f-]{36}$/);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Saved chats"]')!.click(),
+  );
+  expect(host.querySelectorAll(".ed-chats button")).toHaveLength(2);
+  await act(async () => host.querySelectorAll<HTMLButtonElement>(".ed-chats button")[1].click());
+  expect(restoreConversation.mock.calls.at(-1)?.[2]).toBe("previous");
+  expect(host.textContent).toContain("Previous coaching");
+  expect(host.textContent).not.toContain("New coaching");
+  fill("Why?");
+  await submit();
+  expect(ask.mock.calls[1][3]).toBe("previous");
+  expect(ask.mock.calls[1][0][1].historyId).toBe("saved");
+});
+it("branches from an evidence answer and keeps the first chat intact", async () => {
+  const branchChat = vi.fn().mockResolvedValue("branch");
+  const listThreads = vi
+    .fn()
+    .mockResolvedValue([{ scope: "calls", id: "first", title: "Where?", updatedAt: "2026-12-01" }]);
+  const restoreConversation = vi.fn(async (_scope, _signal, id) => [
+    { id: "q", role: "user", content: "Where?", evidenceIds: [] },
+    {
+      id: "a",
+      role: "assistant",
+      content: "Look here",
+      historyId: id + "-answer",
+      evidenceIds: ["1"],
+      sources: [{ id: "1", text: "First line", speaker: "rep", seconds: 0 }],
+    },
+  ]);
+  const ask = vi
+    .fn()
+    .mockResolvedValue({ id: "new", role: "assistant", content: "A variation", evidenceIds: [] });
+  await render({
+    mode: "live",
+    branchChat,
+    listThreads,
+    restoreConversation,
+    ask,
+  } as unknown as FrontendService);
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((b) => b.textContent === "Start new chat from this answer")!
+      .click(),
+  );
+  expect(branchChat).toHaveBeenCalledWith(
+    "calls",
+    "first",
+    "first-answer",
+    expect.any(AbortSignal),
+  );
+  expect(restoreConversation.mock.calls.at(-1)?.[2]).toBe("branch");
+  fill("Shorter");
+  await submit();
+  expect(ask.mock.calls[0][3]).toBe("branch");
+  expect(ask.mock.calls[0][0][1].historyId).toBe("branch-answer");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Saved chats"]')!.click(),
+  );
+  expect(host.querySelectorAll(".ed-chats button")).toHaveLength(2);
+});
 it("blocks keyboard submissions until history restores, then preserves the question after failure", async () => {
   let finish!: (messages: AskMessage[]) => void;
   const ask = vi.fn().mockRejectedValue(new Error("Provider unavailable"));

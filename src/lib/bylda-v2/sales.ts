@@ -1,3 +1,4 @@
+import { salesTotals } from "../../../supabase/functions/_shared/coaching/ask-sales";
 import { z } from "zod";
 import { core } from "./coaching";
 import type { BehaviorKey } from "./types";
@@ -63,29 +64,13 @@ export const salesSchema = z
   .refine((d) => new Set(d.rows.map((x) => x.id)).size === d.rows.length);
 export type SalesData = z.infer<typeof salesSchema>;
 export type SaleRow = z.infer<typeof row>;
-export const saleLabels = {
-  won: "Won",
-  lost: "Lost",
-  open: "Open",
-  abandoned: "Abandoned",
-  unknown: "Unknown",
-  unlinked: "Unlinked",
-  check: "Check link",
-};
-export const meetingLabels = {
-  held: "Held",
-  no_show: "No-show",
-  cancelled: "Cancelled",
-  outside: "Outside 14 days",
-  pending: "Pending",
-  unknown: "Unconfirmed",
-  unlinked: "Unlinked",
-};
-export const providerLabels = {
-  gohighlevel: "GoHighLevel",
-  salesforce: "Salesforce",
-  close_io: "Close",
-};
+export {
+  saleLabels,
+  meetingLabels,
+  providerLabels,
+  salesQuestion,
+  salesAnswer,
+} from "../../../supabase/functions/_shared/coaching/ask-sales";
 const day = 86400000;
 const linked = (r: SaleRow) =>
   !!r.provider && !!r.updated && !["unlinked", "check"].includes(r.sale);
@@ -106,11 +91,7 @@ function meetingStats(rows: SaleRow[], asOf: string) {
   };
 }
 export function summarizeSales({ rows, asOf }: SalesData, behavior: BehaviorKey = "next-step") {
-  const calls = rows.filter((r) => !r.excluded);
-  const deals = calls.filter((r) => eligible(r) && linked(r));
-  const status = (key: SaleRow["sale"]) => deals.filter((r) => r.sale === key).length;
-  const won = status("won"),
-    lost = status("lost");
+  const { calls, deals, totals } = salesTotals(rows);
   const side = (observed: boolean) =>
     deals.filter((r) => {
       const s = r.signals[behavior];
@@ -132,7 +113,7 @@ export function summarizeSales({ rows, asOf }: SalesData, behavior: BehaviorKey 
   const comparable = [a, b].every((s) => s.known >= 15 && s.known >= 0.8 * s.mature);
   const opportunities = calls.filter((r) => r.signals[behavior]);
   return {
-    calls: calls.length,
+    ...totals,
     excluded: rows.length - calls.length,
     timed: calls.filter((r) => r.timed).length,
     ready: calls.filter(readyForOutcome).length,
@@ -140,16 +121,9 @@ export function summarizeSales({ rows, asOf }: SalesData, behavior: BehaviorKey 
     transcribed: calls.filter((r) => r.transcribed).length,
     reviewed: calls.filter((r) => r.review === "complete").length,
     eligible: opportunities.length,
-    linked: deals.length,
-    won,
-    lost,
-    open: status("open"),
-    unknown: status("unknown"),
-    abandoned: status("abandoned"),
-    closed: won + lost,
     confirmed: deals.filter(resolved).length,
     rescheduled: deals.filter((r) => r.rescheduled).length,
-    held: deals.filter((r) => r.meeting === "held").length,
+
     meetings: meetingStats(deals, asOf),
     sales: matchedSales(yes, no, asOf, behavior),
     comparison: { a, b, comparable, excluded: deals.length - yes.length - no.length },
@@ -281,58 +255,4 @@ export function gap(r: SaleRow) {
   if (r.sale === "unknown") return "Check CRM";
   if (!resolved(r)) return "Check meeting";
   return null;
-}
-
-export function salesQuestion(q: string) {
-  return (
-    !/\b(?:assign|send|schedule|publish|create|edit|delete|update|export)\b/i.test(q) &&
-    /\b(?:crm (?:result|outcome|status|deal)s?|sales (?:result|outcome)s?|deals? (?:did [\p{L}'-]+(?: [\p{L}'-]+)? )?(?:won|lost|closed|win|lose)|(?:win|won|lose|lost|closed|open) (?:the |this |these |that |any |a )?(?:deals?|sales?|opportunit(?:y|ies))|win rate|meetings? (?:were |actually )?(?:held|happen|take place)|held meetings?|close rate|closed[- ]won|conversion rate|did (?:this|we|it|they) (?:close|convert|win))\b/iu.test(
-      q,
-    )
-  );
-}
-export function salesAnswer(data: SalesData, scope: "call" | "report" | "period") {
-  const s = summarizeSales(data);
-  const prefix =
-    scope === "report" ? "Report calls" : scope === "call" ? "This call" : "Last 60 days";
-  if (!s.linked)
-    return (
-      prefix + " · No confirmed CRM link. A transcript or rep disposition cannot verify a sale."
-    );
-  if (scope === "call") {
-    const row = data.rows[0];
-    return (
-      providerLabels[row.provider!] +
-      " · " +
-      saleLabels[row.sale] +
-      ". Meeting within 14 days: " +
-      meetingLabels[row.meeting].toLowerCase() +
-      ". CRM updated " +
-      row.updated!.slice(0, 10) +
-      "."
-    );
-  }
-  return (
-    prefix +
-    " · " +
-    s.linked +
-    " linked deals across " +
-    s.calls +
-    " calls. " +
-    s.won +
-    " won, " +
-    s.lost +
-    " lost, " +
-    s.open +
-    " open, " +
-    s.abandoned +
-    " abandoned and " +
-    s.unknown +
-    " unknown. " +
-    s.held +
-    " meetings confirmed held within 14 days. " +
-    (s.closed >= 15
-      ? "Win rate among won and lost deals only is " + Math.round((s.won / s.closed) * 100) + "%."
-      : "Too few closed deals for a rate.")
-  );
 }
