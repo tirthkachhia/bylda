@@ -71,7 +71,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/svg+xml", href: "/bylda-mark.svg" },
+      { rel: "icon", type: "image/png", sizes: "64x64", href: "/favicon.png?v=bylda-2" },
+      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/favicon.svg?v=bylda-2" },
+      { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png?v=bylda-2" },
+      { rel: "manifest", href: "/site.webmanifest?v=bylda-2" },
     ],
   }),
   shellComponent: RootShell,
