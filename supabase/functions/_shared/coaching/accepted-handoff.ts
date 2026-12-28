@@ -22,23 +22,40 @@ const update = new RegExp(
   "i",
 );
 const updatedOrWithdrawn =
-  /\b(?:actually|instead|correction|i meant|no longer|cancel\w*|reschedul\w*|(?:don’t|don't|do not) (?:send|email|follow up))\b/i;
+  /\b(?:actually|instead|correction|i meant|make that|no longer|cancel\w*|reschedul\w*|not (?:you|me)|(?:no|only) (?:e-?mail|portal|text|sms)|(?:portal|e-?mail|text|sms) only|(?:can’t|can't|cannot|won’t|won't|will not|don’t|don't|do not|wait to|hold off on) (?:send\w*|email\w*|follow\w* up))\b/i;
 const qualified = /^(?:but\b|(?:and )?(?:only if|if|unless|provided|subject to|assuming)\b)/i;
+const newCondition =
+  /\b(?:need|require|must get|wait for)\b[^.!?]{0,50}\b(?:approval|clearance|sign[ -]?off)\b[^.!?]{0,45}\b(?:before|first)\b/i;
+const newSender =
+  /\b(?:(?:i|we)(?: will|['’]ll)|(?:our team|legal|procurement) (?:will|can)) (?:send|email) (?:it|that)\b/i;
 const weekdays = new RegExp("\\b" + weekday + "\\b", "gi");
+const namedDate = new RegExp("\\b" + calendarDayPattern + "\\b", "gi");
 
-export function acceptedHandoff(source: Evidence[], visible: ReadonlySet<number>) {
+export function acceptedHandoff(
+  source: Evidence[],
+  visible: ReadonlySet<number>,
+  cited?: ReadonlySet<number>,
+) {
   for (let index = source.length - 2; index >= Math.max(0, source.length - 20); index--) {
     const seller = source[index];
     const buyer = source[index + 1];
     if (seller.speaker !== "rep" || buyer.speaker !== "customer") continue;
+    if (cited && (!cited.has(seller.turn_id) || !cited.has(buyer.turn_id))) continue;
     const tail = source.slice(index);
     if (
       tail.some(
         (turn) =>
           !visible.has(turn.turn_id) || turn.speaker === "unknown" || !screenedField(turn.text),
       ) ||
-      tail.slice(1).some((turn) => updatedOrWithdrawn.test(turn.text)) ||
-      tail.slice(1).some((turn) => turn.speaker === "customer" && isBuyerRefusal(turn.text))
+      tail
+        .slice(1)
+        .some((turn) => updatedOrWithdrawn.test(turn.text) || newCondition.test(turn.text)) ||
+      tail
+        .slice(1)
+        .some(
+          (turn) =>
+            turn.speaker === "customer" && (isBuyerRefusal(turn.text) || newSender.test(turn.text)),
+        )
     )
       continue;
 
@@ -48,15 +65,11 @@ export function acceptedHandoff(source: Evidence[], visible: ReadonlySet<number>
     const day = delivery?.[4] ?? billing?.[2];
     const date = delivery?.[3] ?? billing?.[1];
     if (!day || !date) continue;
-    const response =
-      buyer.text
-        .trim()
-        .match(/^[^.!?]+/)?.[0]
-        .trim() ?? "";
-    const following = buyer.text
-      .trim()
-      .slice(response.length)
-      .replace(/^[.!?\s]+/, "");
+    const named = delivery?.[5] ?? billing?.[3];
+    const reply = buyer.text.trim();
+    const first = reply.match(/^([^.!?]+)([.!?]|$)/);
+    if (!first || first[2] === "?") continue;
+    const following = reply.slice(first[0].length).trim();
     const accepted = new RegExp(
       "^(?:(?:yes,? )?please (?:send|email) (?:that|it) (?:by |on )?" +
         day +
@@ -65,15 +78,20 @@ export function acceptedHandoff(source: Evidence[], visible: ReadonlySet<number>
         " (?:is fine|works(?: for (?:me|us))?))[.!]?$",
       "i",
     );
-    if (!accepted.test(response) || qualified.test(following)) continue;
+    if (!accepted.test(first[1].trim()) || qualified.test(following)) continue;
     if (
       tail.slice(2).some((turn) => {
-        const later = turn.text.trim();
+        const later = normalizeSpokenDates(turn.text.trim());
         if (qualified.test(later)) return true;
         return (
           /\b(?:send|email|get back|follow up)\b/i.test(later) &&
           (turn.speaker === "rep" || /\b(?:please|you|it|that)\b/i.test(later)) &&
-          (later.match(weekdays) ?? []).some((other) => other.toLowerCase() !== day.toLowerCase())
+          ((later.match(weekdays) ?? []).some(
+            (other) => other.toLowerCase() !== day.toLowerCase(),
+          ) ||
+            (later.match(namedDate) ?? []).some(
+              (other) => other.toLowerCase() !== named?.toLowerCase(),
+            ))
         );
       })
     )

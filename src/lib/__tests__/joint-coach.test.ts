@@ -374,15 +374,24 @@ it.each([
     const result = await jointCoach(source, "Software", { ...brief, final: [1, 2] }, ask);
     expect(ask).toHaveBeenCalledTimes(1);
     expect(result.finding).toMatchObject({ next: expected, actionEvidence: [1, 2] });
+    const read = currentPacket([{ complete: true, terra: result }], source, jointCoachRevision);
+    expect(read?.finding?.next).toBe(expected);
   },
 );
 
 it.each([
   ["Yes.", undefined],
+  ["Tuesday works?", undefined],
   ["Please send that Wednesday.", undefined],
   ["Yes, please send that Tuesday. Only if legal clears it.", undefined],
   ["Yes, please send that Tuesday. But we need legal to approve first.", undefined],
   ["Yes, please send that Tuesday.", turn(3, "rep", "Actually, make that Wednesday.")],
+  ["Tuesday works.", turn(3, "rep", "Make that Tuesday, May nineteenth.")],
+  ["Tuesday works.", turn(3, "rep", "I can't send it on Tuesday.")],
+  ["Tuesday works.", turn(3, "rep", "My manager will send it, not me.")],
+  ["Tuesday works. Our team will send it, not you.", undefined],
+  ["Tuesday works. We need legal approval before you send it.", undefined],
+  ["Tuesday works. Use the portal only, no email.", undefined],
   ["Yes, please send that Tuesday.", turn(3, "customer", "Please send it on Thursday.")],
   ["Yes, please send that Tuesday.", turn(3, "unknown", "[omitted]")],
 ])("does not recover an ambiguous or superseded commitment from %s", async (reply, tail) => {
@@ -398,4 +407,61 @@ it.each([
     next: "No next action could be verified.",
     actionEvidence: [],
   });
+});
+
+it.each([
+  "The rep agreed to email the setup checklist by Tuesday, May 12.",
+  "The buyer agreed to send the setup checklist by Tuesday, May 12.",
+  "The rep agreed to send the setup checklist by Tuesday, May 12 if legal approves.",
+])(
+  "checks the source-backed actor, channel and condition of an accepted handoff",
+  async (claim) => {
+    const source = [
+      turn(0, "customer", "We need more information before we can decide."),
+      turn(1, "rep", "I can send the setup checklist by Tuesday, May twelfth."),
+      turn(2, "customer", "Tuesday works."),
+    ];
+    const expected = "The rep agreed to send the setup checklist by Tuesday, May 12.";
+    expect(checkedClause(expected, [1, 2], source)).toBe(expected);
+    expect(checkedClause(claim, [1, 2], source)).toBe("");
+    const run = await jointCoach(
+      source,
+      "Software",
+      { ...brief, final: [1, 2] },
+      mock({ action: claim, actionIds: [1, 2], detail: "" }),
+    );
+    expect(run.finding.next).toBe(expected);
+    const canceled = [...source, turn(3, "customer", "Do not send that checklist.")];
+    const read = currentPacket([{ complete: true, terra: run }], canceled, jointCoachRevision);
+    expect((read?.practice?.finding ?? read?.finding)?.next).toBe(
+      "No next action could be verified.",
+    );
+  },
+);
+
+it("lets a later correction supersede a direct document promise", () => {
+  const source = [
+    turn(0, "rep", "I will send the setup checklist by Tuesday, May twelfth."),
+    turn(1, "customer", "Tuesday works."),
+  ];
+  const claim = "The rep agreed to send the setup checklist by Tuesday, May 12.";
+  expect(checkedClause(claim, [0, 1], source)).toBe(claim);
+  expect(
+    checkedClause(claim, [0, 1], [...source, turn(2, "rep", "Make that Tuesday, May nineteenth.")]),
+  ).toBe("");
+});
+
+it("does not recover a billing follow-up when the buyer asks to wait for approval", async () => {
+  const source = [
+    turn(0, "customer", "We need the written refund terms."),
+    turn(1, "rep", "I can get back to you by Wednesday with what billing confirms in writing."),
+    turn(2, "customer", "Wednesday is fine. Wait for my approval before following up."),
+  ];
+  const result = await jointCoach(
+    source,
+    "Software",
+    { ...brief, final: [1, 2] },
+    mock({ action: "", detail: "" }),
+  );
+  expect(result.finding.next).toBe("No next action could be verified.");
 });

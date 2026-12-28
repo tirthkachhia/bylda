@@ -1,3 +1,4 @@
+import { acceptedHandoff } from "./accepted-handoff.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import { calendarDayPattern, normalizeSpokenDates } from "./date-evidence.ts";
 import { screenedField } from "./sales-context.ts";
@@ -48,7 +49,7 @@ const actorWords =
   "legal team|support team|sales team|finance team|billing team|i|we|both|buyer|customer|client|seller|rep|representative|manager|director|specialist|accountant|owner|team|finance|legal|board|partner|vendor|provider|agent|colleague|administrator|company|supervisor|coordinator|engineer|installer|broker|underwriter|insurer";
 const actorPattern = new RegExp("\\b(" + actorWords + ")\\b", "g");
 const objectPattern =
-  /\b(?:order forms?|purchase orders?|sales orders?|service agreements?|service contracts?|signed contracts?|draft contracts?|employment contracts?|contract amendments?|contract renewals?|pricing sheets?|price lists?|license keys?|insurance policies|policy documents?|billing statements?|contracts?|agreements?|amendments?|nda|sow|statements? of work|brochures?|catalogs?|catalogues?|prototypes?|materials?|funds|incentives?|certifications?|deliverables?|deals?|enrollments?|seats?|training|bills?|balances?|prices?|price reductions?|rates?|rate sheets?|pricing|price proposals?|proposal documents?|links?|meeting links?|demo links?|access codes?|proposals?|quotes?|estimates?|invoices?|forms?|paperwork|documents?|applications?|renewals?|refunds?|deposits?|payments?|late fees?|service fees?|processing fees?|setup fees?|activation fees?|fees?|cards?|(?<!tax[ -])credits?|discounts?|trials?|subscriptions?|licenses?|software|equipment|samples?|products?|shipments?|orders?|packages?|devices?|hardware|installations?|policies|policy|onboarding|implementation|demos?|demonstrations?|receipts?|reports?|statements?|specifications?|certificates?|warranties|warranty|reimbursements?|replacements?|vouchers?|coupons?|rebates?|checks?(?![ -]in))\b/g;
+  /\b(?:setup checklists?|checklists?|updated redlines?|redlines?|written refund terms?|refund terms?|written confirmations?|order forms?|purchase orders?|sales orders?|service agreements?|service contracts?|signed contracts?|draft contracts?|employment contracts?|contract amendments?|contract renewals?|pricing sheets?|price lists?|license keys?|insurance policies|policy documents?|billing statements?|contracts?|agreements?|amendments?|nda|sow|statements? of work|brochures?|catalogs?|catalogues?|prototypes?|materials?|funds|incentives?|certifications?|deliverables?|deals?|enrollments?|seats?|training|bills?|balances?|prices?|price reductions?|rates?|rate sheets?|pricing|price proposals?|proposal documents?|links?|meeting links?|demo links?|access codes?|proposals?|quotes?|estimates?|invoices?|forms?|paperwork|documents?|applications?|renewals?|refunds?|deposits?|payments?|late fees?|service fees?|processing fees?|setup fees?|activation fees?|fees?|cards?|(?<!tax[ -])credits?|discounts?|trials?|subscriptions?|licenses?|software|equipment|samples?|products?|shipments?|orders?|packages?|devices?|hardware|installations?|policies|policy|onboarding|implementation|demos?|demonstrations?|receipts?|reports?|statements?|specifications?|certificates?|warranties|warranty|reimbursements?|replacements?|vouchers?|coupons?|rebates?|checks?(?![ -]in))\b/g;
 const marker =
   /\b(?:will|shall|guarantees? to|undertakes to|has undertaken to|is going to|going to|promise(?:d)? to|committed to|agreed to|undertook to|is set to|is scheduled to|are scheduled to|would|has|have|had)\b/g;
 const negative =
@@ -353,8 +354,15 @@ export function supportedCommitments(line: string, anchors: number[], source: Ev
   const support = anchors
     .map((i) => source[i])
     .filter((t) => t?.speaker !== "unknown" && t && screenedField(t.text));
+  const accepted = claims.some(
+    (c) => c.actor === "rep" && c.action === "send" && c.status === "promised",
+  )
+    ? acceptedHandoff(source, new Set(source.map((t) => t.turn_id)), new Set(anchors))
+    : null;
+  const acceptedClaims = accepted ? extract(accepted.text) : [];
   return claims.every(
     (c) =>
+      acceptedClaims.some((approved) => sameEvent(c, approved)) ||
       emailArrangement(c, support) ||
       support.some((t) => {
         const candidates = extract(t.text, t.speaker);
@@ -400,6 +408,21 @@ export function supportedCommitments(line: string, anchors: number[], source: Ev
         }
         return !source.slice(t.turn_id + 1).some((next) => {
           const later = normal(next.text);
+          const documentDelivery =
+            c.action === "send" &&
+            c.objects.some((object) =>
+              /\b(?:checklist|redline|contract|agreement|pricing sheet|refund term|written confirmation)\b/.test(
+                object,
+              ),
+            );
+          if (
+            documentDelivery &&
+            next.speaker !== "unknown" &&
+            /\b(?:make that (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:can't|cannot|won't|do not|don't) (?:send|email) (?:it|that)|not (?:you|me))\b/.test(
+              later,
+            )
+          )
+            return true;
           return (
             next.speaker !== "unknown" &&
             /\b(?:correction|instead|actually|no longer|cancel\w*|retracted|withdrawn|not|won't|do not|don't|reschedul\w*)\b/.test(
