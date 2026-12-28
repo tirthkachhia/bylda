@@ -383,6 +383,10 @@ Deno.serve(async (req: Request) => {
     profiles: ReturnType<typeof retrieve>["profiles"] = [];
   let sources: AskSource[] = [];
   if (directOpening) {
+    if (evidenceRep && !repName) {
+      const roster = await loadRepresentatives();
+      repName = roster.data?.find((r) => r.id === evidenceRep)?.name;
+    }
     for (const run of pool) {
       if (seen.has(run.call_id) || seen.size >= 24) continue;
       const turn = firstRepLine(transcript(run));
