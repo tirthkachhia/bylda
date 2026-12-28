@@ -41,3 +41,41 @@ it("recovers supported sections without overwriting the summary or allowing spli
   expect(r.observable_conduct).toHaveLength(1);
   expect(recoverSections(saved, result, turns)).toBe(saved);
 });
+
+const exchange = sourceTurns(
+  null,
+  "Buyer: What is the monthly charge?\nRep: Let me check the billing terms.\nBuyer: Thank you for checking.",
+);
+const paired = (evidence_quote: string) =>
+  recoverSections(
+    {},
+    {
+      coaching: { improvements: [{ point: "Clarify the billing period.", evidence_quote }] },
+      observable_conduct: [
+        {
+          metric: "question_quality",
+          observation: "The customer asked about cost.",
+          evidence_quote,
+        },
+      ],
+    },
+    exchange,
+  );
+it("keeps just the seller excerpt when every turn of a labelled exchange is verified", () => {
+  const r = paired("Buyer: “What is the monthly charge?” Rep: “Let me check the billing terms.”");
+  expect(r.coaching).toMatchObject({
+    improvements: [{ evidence_quote: "Let me check the billing terms." }],
+  });
+  expect(r.observable_conduct).toHaveLength(1);
+});
+it.each([
+  "Rep: “Let me check the billing terms.” Buyer: “What is the monthly charge?”",
+  "Rep: “What is the monthly charge?” Buyer: “Let me check the billing terms.”",
+  "Buyer: “A fabricated claim.” Rep: “Let me check the billing terms.”",
+  "Rep: “Let me check the billing terms.” and they agreed",
+  "Rep: “Let me check the billing terms.” Buyer: “Thank”",
+])("drops the whole point when any quoted support is invalid %s", (text) => {
+  const r = paired(text);
+  expect(r.coaching).toBeUndefined();
+  expect(r.observable_conduct).toEqual([]);
+});

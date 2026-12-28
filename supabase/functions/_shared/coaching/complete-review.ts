@@ -28,6 +28,39 @@ export function requestMissingSections(review: PALCallOptions, saved: Record<str
   };
 }
 
+// The report has one quote slot. For a model-labelled exchange, require
+// every excerpt to be real, uniquely attributed, nearby and in order. Show
+// one original excerpt without concatenating statements by different people.
+function oneQuote(row: unknown, source: Evidence[], seller: boolean) {
+  if (!row || typeof row !== "object" || !("evidence_quote" in row)) return row;
+  const text = row.evidence_quote;
+  if (typeof text !== "string" || !/^(?:Buyer|Rep):\s*[“"]/.test(text)) return row;
+  if (text.length > 2400) return null;
+  const part = /(Buyer|Rep):\s*(?:“([^”]+)”|"([^"]+)")\s*/gy;
+  let offset = 0,
+    first = -1,
+    last = -1;
+  let selected = "";
+  for (let n = 0; offset < text.length && n < 5; n++) {
+    const match = part.exec(text);
+    if (!match) return null;
+    offset = part.lastIndex;
+    const quote = (match[2] ?? match[3]).trim();
+    if (quote.replace(/\[[^\]]*\]/g, "").trim().length < 8) return null;
+    const speaker = match[1] === "Rep" ? "rep" : "customer";
+    const hits = source.filter(
+      (t, i) => t.turn_id === i && t.speaker === speaker && t.text.includes(quote),
+    );
+    if (hits.length !== 1 || hits[0].turn_id <= last) return null;
+    last = hits[0].turn_id;
+    if (first < 0) first = last;
+    if (last - first > 4) return null;
+    if ((!seller || speaker === "rep") && quote.length > selected.length) selected = quote;
+  }
+  if (!selected || offset !== text.length) return null;
+  return { ...row, evidence_quote: selected };
+}
+
 export function recoverSections(
   saved: Record<string, unknown>,
   result: Record<string, unknown> | undefined,
@@ -38,7 +71,13 @@ export function recoverSections(
   const recovered = { ...saved };
   const transcript = turns.join("\n");
   if (saved.coaching == null && result.coaching) {
-    const coaching = normalizeCoaching(result.coaching, transcript);
+    const raw = result.coaching as Record<string, unknown>;
+    const points = (rows: unknown) =>
+      Array.isArray(rows) ? rows.map((row) => oneQuote(row, source, true)) : [];
+    const coaching = normalizeCoaching(
+      { strengths: points(raw.strengths), improvements: points(raw.improvements) },
+      transcript,
+    );
     const cited = (point: { evidence_quote: string }) =>
       turns.some(
         (text, i) =>
@@ -55,7 +94,10 @@ export function recoverSections(
       };
   }
   if (saved.observable_conduct == null && Array.isArray(result.observable_conduct)) {
-    const conduct = normalizeConduct(result.observable_conduct, transcript);
+    const conduct = normalizeConduct(
+      result.observable_conduct.map((row) => oneQuote(row, source, false)),
+      transcript,
+    );
     recovered.observable_conduct = conduct.observations.filter((item) =>
       turns.some(
         (text, i) =>
