@@ -1,3 +1,4 @@
+import { completeBranch } from "./practice-continuation.ts";
 import { selectedTime } from "./selected-time.ts";
 import { rehearsalFocus } from "./rehearsal-focus.ts";
 import { attributePractice } from "./practice-attribution.ts";
@@ -19,8 +20,8 @@ import { screenedField } from "./sales-context.ts";
 import { isBuyerRefusal, requestsDoNotCallList } from "./refusal.ts";
 import { buyerIntent, SALES_ONTOLOGY_VERSION } from "./sales-ontology.ts";
 
-export const jointPromptRevision = "joint-v14-sequence-1";
-export const jointLibraryPromptRevision = "joint-v14-library-sequence-1";
+export const jointPromptRevision = "joint-v14-sequence-2";
+export const jointLibraryPromptRevision = "joint-v14-library-sequence-2";
 const libraryRule =
   "The optional practiceGuide is one coaching method for its numbered buyer turn. Use it only for rehearsal if that turn is part of the decisive concern, cite the actual turn in proof, and drop it when the seller already resolved it or the buyer set a boundary. It is never evidence or a source for findings, commitments, prices or policy.";
 export const jointCoachRevision = SALES_ONTOLOGY_VERSION + "-terra-evidence-14.1";
@@ -654,11 +655,33 @@ export async function jointCoach(
       console.warn(JSON.stringify({ event: "joint_practice_unavailable" }));
     }
   }
-  const [buyerLine, repLine, when, follow] = spoken.map((k) => {
+  const [buyerLine, repLine, initialWhen, initialFollow] = spoken.map((k) => {
     const value = clean(lines[k]).replace(/^(?:Buyer|Rep|Seller|Customer):\s*/i, "");
     return k === "question" || k === "follow" ? singleQuestion(value) : value;
   });
   const { scenario, question } = attributePractice(source, proof, buyerLine, repLine);
+  let when = initialWhen,
+    follow = initialFollow;
+  let completed = false;
+  if (
+    mode === "decision" &&
+    lines === raw &&
+    buyer !== undefined &&
+    proof.some((i) => source[i].speaker === "rep") &&
+    groundedRehearsal(source, [scenario, question].join(" ")) &&
+    respectsDeferral(source, question, follow)
+  ) {
+    try {
+      const result = await completeBranch(source, proof, scenario, question, when, follow, ask);
+      if (result) models.push(result.model);
+      if (result?.branch) {
+        ({ when, follow } = result.branch);
+        completed = true;
+      }
+    } catch {
+      console.warn(JSON.stringify({ event: "joint_continuation_unavailable" }));
+    }
+  }
   const practice: Practice | null =
     allowPractice &&
     buyer !== undefined &&
@@ -683,7 +706,10 @@ export async function jointCoach(
           follow,
           model: first.model,
           check:
-            (lines === raw && typeof raw.advance === "string" && checks.get(raw.advance)) ||
+            (!completed &&
+              lines === raw &&
+              typeof raw.advance === "string" &&
+              checks.get(raw.advance)) ||
             "Does the follow-up build on the buyer’s answer and respect their limits?",
           finding,
         }

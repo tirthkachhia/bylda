@@ -1,8 +1,10 @@
+import { meetingEvidence } from "./meeting-evidence.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 
 // Never promote a missing reply to an acceptance. Restrict these reductions
 // to the cited exchange, including on cached reads. Do not infer a rejection.
 export function scopeAssent(text: string, anchors: number[], source: Evidence[]) {
+  text = meetingEvidence(text, anchors, source);
   if (!/\b(?:agreed|accepted|confirmed|committed)\b/i.test(text)) return text;
   const cited = anchors.map((i) => source[i]).filter((t) => t && t.speaker !== "unknown");
   const buyer = cited.filter((t) => t.speaker === "customer");

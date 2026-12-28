@@ -708,3 +708,63 @@ it("preserves the opt-out barrier without a second pass", async () => {
   expect(result.practice).toBeNull();
   expect(ask).toHaveBeenCalledTimes(1);
 });
+
+const unsupportedHypothesis = {
+  practiceMode: "decision",
+  when: "If they mention part-time employees",
+  follow: "How do you calculate those fees?",
+};
+const continuation = {
+  when: "If they say onboarding fees vary",
+  follow: "How are onboarding fees itemized on your statement?",
+};
+it("requests only an unsupported hypothetical, then validates the new pair without altering the evidence", async () => {
+  const ask = mock(continuation).mockImplementationOnce(mock(unsupportedHypothesis));
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(ask.mock.calls.map(([o]) => o.tool?.name)).toEqual(["coach_exchange", "complete_branch"]);
+  const req = ask.mock.calls[1][0];
+  expect(req.userPrompt).not.toContain("part-time");
+  expect(req.userPrompt).not.toContain("send an estimate");
+  expect(req.singleAttempt).toBe(true);
+  expect(req.timeoutMs).toBe(18000);
+  expect(r.practice).toMatchObject(continuation);
+  expect(r.finding.next).toBe(response.action);
+  expect(r.finding.actionEvidence).toEqual([1, 2]);
+});
+it.each([
+  "Would you like me to research this?",
+  "What if I guarantee a discount?",
+  "Who is eligible?",
+  "How much is the $50 discount?",
+])("rejects %s and keeps the original verified finding", async (follow) => {
+  const ask = mock({ ...continuation, follow }).mockImplementationOnce(mock(unsupportedHypothesis));
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(r.practice).toBeNull();
+  expect(r.finding.next).toEqual(response.action);
+});
+it("never extends a stopped or deferred exercise and preserves evidence on timeout", async () => {
+  for (const mode of ["stop", "permission", "relay", "delivery"]) {
+    const ask = mock({ ...unsupportedHypothesis, practiceMode: mode });
+    await jointCoach(call, "Payroll", brief, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+  }
+  const ask = mock(continuation)
+    .mockImplementationOnce(mock(unsupportedHypothesis))
+    .mockRejectedValueOnce(Error("timeout"));
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(r.practice).toBeNull();
+  expect(r.finding.actionEvidence).toEqual([1, 2]);
+  expect(ask).toHaveBeenCalledTimes(2);
+});
+it.each([
+  ["If they say, “Our fees vary.”", true],
+  ['If they say, "Our fees vary."', true],
+  ["If they say, “Our fees vary.", false],
+  ["If they say, “We pay $900.”", false],
+])("preserves quotation boundaries for %s", async (when, expected) => {
+  const ask = mock({ ...continuation, when }).mockImplementationOnce(mock(unsupportedHypothesis));
+  const r = await jointCoach(call, "Payroll", brief, ask);
+  expect(!!r.practice).toEqual(expected);
+  if (expected) expect(r.practice?.when).toEqual(when);
+});

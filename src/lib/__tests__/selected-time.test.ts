@@ -61,3 +61,30 @@ it("preserves confirmed scheduling without inferring a format from assent to alt
   turns[2].text = "Video please.";
   expect(scopeAssent(s, [0, 1, 2], turns)).toBe(s);
 });
+it("does not import meeting topics from a profile, masked interval or unrelated turn", () => {
+  const t = sourceTurns(
+    null,
+    "Rep: We have a scheduled meeting now.\nCustomer: No link arrived.\nRep: It's about software and services.",
+  );
+  const phrase = "The buyer needs access to a scheduled software and services meeting.";
+  expect(scopeAssent(phrase, [0, 1], t)).toBe("The buyer needs access to a scheduled meeting.");
+  expect(scopeAssent(phrase, [0, 1, 2], t)).toBe(phrase);
+});
+it("distinguishes requests from completed invitation acceptance on read and write", () => {
+  const t = sourceTurns(
+    null,
+    "Rep: I'll send the invitation.\nCustomer: Send me a calendar invite and follow up later.",
+  );
+  const phrase = "The buyer accepted the invitation and requested a call.";
+  const corrected = scopeAssent(phrase, [0, 1], t);
+  expect(corrected).toBe("The buyer requested the invitation and a call.");
+  expect(scopeAssent(corrected, [0, 1], t)).toBe(corrected);
+  t[1].text = "I accepted the calendar invite and I need a call.";
+  expect(scopeAssent(phrase, [0, 1], t)).toBe(phrase);
+});
+it("requires the buyer device preference in cited evidence", () => {
+  const t = sourceTurns(null, "Rep: Can we call your mobile?\nCustomer: Call my cell.");
+  const line = "The buyer agreed to someone calling their cell tomorrow.";
+  expect(scopeAssent(line, [0], t)).toBe("The buyer agreed to someone calling them tomorrow.");
+  expect(scopeAssent(line, [0, 1], t)).toBe(line);
+});
