@@ -231,6 +231,68 @@ export const librarySources: readonly LibrarySource[] = [
     description:
       "Use curiosity and listening to help someone identify the obstacle before giving advice.",
   },
+  {
+    id: "keenan-gap",
+    title: "Gap Selling",
+    creator: "Keenan · A Sales Growth Company",
+    type: "book",
+    url: "https://salesgrowth.com/gap-selling-book/",
+    description:
+      "Problem-centered discovery that compares a verified current situation with a buyer-defined future state.",
+  },
+  {
+    id: "weinberg-new-sales",
+    title: "New Sales. Simplified.",
+    creator: "Mike Weinberg",
+    type: "book",
+    url: "https://mikeweinberg.com/new-sales-simplified/",
+    description:
+      "Target account selection, a clear sales story and an organized prospecting approach.",
+  },
+  {
+    id: "wiley-acceleration",
+    title: "The Sales Acceleration Formula",
+    creator: "Mark Roberge · Wiley",
+    type: "book",
+    url: "https://www.wiley.com/en-us/the-sales-acceleration-formula-using-data-technology-and-inbound-selling-to-go-from-%240-to-%24100-million-p-9781119047179",
+    description:
+      "Using operational data to improve hiring, training, management and demand generation.",
+  },
+  {
+    id: "rosen-champions",
+    title: "Coaching Salespeople into Sales Champions",
+    creator: "Keith Rosen",
+    type: "book",
+    url: "https://keithrosen.com/sales-coaching-book/",
+    description:
+      "Manager coaching practices that help the rep find a problem and commit to an action.",
+  },
+  {
+    id: "prh-challenger-customer",
+    title: "The Challenger Customer",
+    creator: "Brent Adamson, Matthew Dixon, Pat Spenner and Nick Toman · Penguin Random House",
+    type: "book",
+    url: "https://penguinrandomhousehighereducation.com/book/?isbn=9781591848158",
+    description: "How internal disagreement and consensus affect complex buying groups.",
+  },
+  {
+    id: "fc-helping-clients",
+    title: "Let's Get Real or Let's Not Play",
+    creator: "Mahan Khalsa and Randy Illig · FranklinCovey",
+    type: "book",
+    url: "https://ir.franklincovey.com/news-releases/news-release-details/sales-challenges-any-economy-addressed-new-book-franklincovey",
+    description:
+      "Collaborative selling built around verified needs and decisions that make sense to both parties.",
+  },
+  {
+    id: "korn-ferry-complex",
+    title: "How Sellers Can Close Deals in an Economic Downturn",
+    creator: "Korn Ferry",
+    type: "framework",
+    url: "https://www.kornferry.com/insights/featured-topics/sales-transformation/how-sellers-can-close-deals-in-an-economic-downturn",
+    description:
+      "Deal review questions about what changes for the customer and how decisions will be made.",
+  },
 ];
 
 type Drill = Pick<
@@ -1311,6 +1373,109 @@ export const libraryEntries: readonly LibraryEntry[] = [
         cue: /\b(?:send (?:me|us) (?:a|an|the) (?:calendar )?invit(?:e|ation)|put (?:it|that) on (?:my|our) calendar|(?:monday|tuesday|wednesday|thursday|friday) (?:works for me|will work|at [0-9]{1,2}(?::[0-5][0-9])?)|call me (?:on|after|at|next))\b/i,
         promptHint:
           "Keep the accepted date, timing or channel that was stated. Ask only about the missing calendar detail, and separate availability from agreement.",
+      },
+    ],
+  ),
+  ...manager(
+    "Discovery",
+    ["keenan-gap", "fc-helping-clients"],
+    [
+      {
+        id: "pro-discovery-baseline",
+        title: "Check the gap before presenting the fix",
+        objective:
+          "Define what happens today, the buyer's target state, and what currently stands in the way.",
+        useWhen: "The problem is mentioned but the source or target is still vague.",
+        drill:
+          "Ask the rep to separate three columns in an authorized transcript: buyer facts about today, buyer goals, and unknowns. Rehearse the one question that would improve the decision.",
+        check:
+          "Are the proposed benefits grounded in a buyer goal and a problem the rep confirmed?",
+        guardrail: "A reported inconvenience is not evidence of a financial loss or urgency.",
+      },
+      {
+        id: "pro-mutual-fit-check",
+        title: "Agree what makes the evaluation worth doing",
+        objective: "Identify a result that is valuable to the buyer and feasible for the seller.",
+        useWhen: "Both parties are discussing a demonstration or pilot.",
+        drill:
+          "Compare the intended outcome with the team's actual capabilities. State what the evaluation can answer and what will remain open.",
+        check: "Did both parties state their expectations and a way to decide?",
+        guardrail: "When there is a poor fit, agree to pause, revise scope or end the evaluation.",
+      },
+    ],
+  ),
+  ...manager(
+    "Prospecting",
+    ["weinberg-new-sales"],
+    [
+      {
+        id: "pro-target-account",
+        title: "Explain why this account is relevant",
+        objective: "Help reps target accounts with a credible reason to talk.",
+        useWhen: "Outbound coverage is broad and many prospects ask why they were contacted.",
+        drill:
+          "Name one verified trigger, one relevant problem it might create and a plain reason to speak. Read the line to a colleague playing the wrong account.",
+        check: "Would the buyer recognize the trigger and understand why it matters?",
+        guardrail:
+          "Do not claim knowledge of a hidden problem or imply permission that the source lacks.",
+      },
+    ],
+  ),
+  ...manager(
+    "Sales team coaching",
+    ["rosen-champions", "wiley-acceleration"],
+    [
+      {
+        id: "pro-elicited-action",
+        title: "Let the rep choose the first change they can make",
+        objective: "Turn a post-call review into an action the rep understands and can repeat.",
+        useWhen:
+          "A rep can describe the problem but relies on the manager to write every next line.",
+        drill:
+          "Pause at the key moment. Ask what the rep heard, what else they could try, and which response they would actually use.",
+        check: "Did the rep name one action and when they plan to use it?",
+        guardrail:
+          "Use the rep's own role and goals. Leave systemic team problems out of individual performance judgments.",
+      },
+      {
+        id: "pro-coaching-loop",
+        title: "Measure a repeatable coaching intervention",
+        objective:
+          "Connect a defined exercise to a later observable behavior without overstating causality.",
+        useWhen: "The team wants to know whether a revised practice session helps.",
+        drill:
+          "Freeze one skill definition and predefine the call cohort. Compare the same behavior before and after, retaining exclusions and data availability.",
+        check: "Are both periods comparable and is the outcome metric separately sourced?",
+        guardrail: "Describe results as observational unless the design supports causal inference.",
+      },
+    ],
+  ),
+  ...manager(
+    "Enterprise qualification",
+    ["prh-challenger-customer", "korn-ferry-complex"],
+    [
+      {
+        id: "pro-buyer-consensus",
+        title: "Help the buyer make an internal comparison",
+        objective: "Learn where stakeholders agree and what each group still needs to know.",
+        useWhen: "A contact says several budget holders or teams need to reach a decision.",
+        drill:
+          "Make a simple table of confirmed stakeholder concerns, criteria and evidence. Offer a shared brief only if the contact wants one.",
+        check: "Could another stakeholder understand the decision without receiving another pitch?",
+        guardrail:
+          "Do not assume the contact will champion the proposal or replace their approval process.",
+      },
+      {
+        id: "pro-economic-decision",
+        title: "Separate business approval from procurement",
+        objective: "Make it clear which decision exists and which steps remain.",
+        useWhen:
+          "The team hears positive feedback while approval or contract steps are still unresolved.",
+        drill:
+          "Write what is approved, who approved it and what procurement or implementation still needs. Leave unknowns visible.",
+        check:
+          "Can the manager distinguish favorable feedback from a commitment and a signed outcome?",
+        guardrail: "Avoid forecast upgrades based on politeness, contact title or assumed budget.",
       },
     ],
   ),
