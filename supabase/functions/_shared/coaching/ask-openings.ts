@@ -15,6 +15,9 @@ export function askSubject(question: string) {
     );
   const candidate =
     q.match(
+      /\b(?:feedback|advice|suggestions|recommendations) (?:do you have|would you give) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+    )?.[1] ??
+    q.match(
       /^(?:how many|which) (?:deals|sales|opportunities|meetings) (?:did|has) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:win|lose|close|book|hold|convert|won|lost|closed)\b/u,
     )?.[1] ??
     q.match(
@@ -33,7 +36,7 @@ export function askSubject(question: string) {
       /^(?:(?:show|give|tell|write|rewrite|draft|summarize|review|analyze|rate|evaluate|assess|improve|compare)(?: me)?(?: about)?|what (?:is|are|were|was)|how (?:is|are|was|were)|what's) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s\s/u,
     )?.[1] ??
     q.match(
-      /\b(?:script|feedback|advice|coaching|tips|suggestions|next steps?|practice|recommendations?|calls?|openings?) (?:for|by|from|on) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?:$| (?:on|about|for|to|when|based|using|if|in) )/u,
+      /\b(?:script|feedback|advice|coaching|tips|suggestions|next steps?|practice|recommendations?|calls?|openings?) (?:for|by|from) (?!one |two |three |handling |improving |dealing |asking |addressing |making |a |an |the |my |our |his |her |their |these |this |that |those |each |every )([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?:$| (?:on|about|for|to|when|based|using|if|in) )/u,
     )?.[1] ??
     q.match(
       /^(?:how(?: well)?|what|when|where|why) (?:did|does|do|is|was|should|could|can) ([\p{L}'-]+(?: [\p{L}'-]+){0,3}?) (?:improve|answer|open|begin|start|pick up|greet|respond|say|handle|address|ask|react|introduce|close|deal|perform|do|follow up|pitch|explain|discuss|qualify|overcome|manage)\b/u,
@@ -46,7 +49,7 @@ export function askSubject(question: string) {
     subject === "i" ||
     (aboutOpening && /\bmy (?:calls?|openings?|greetings?)$/.test(q) && !subject);
   const generic =
-    /^(?:i|me|us|myself|my|we|he|his|him|her|hers|she|they|them|their|you|this|that|today|tomorrow|yesterday|(?:the |my |our |this |that )?(?:rep|representative|agent|seller|caller|buyer|prospect|client|lead|contact|manager|person|other person|customer|team|reps|agents|sales rep|sales team)|everyone|people|anyone)$/;
+    /^(?:discovery|pricing|closing|prospecting|objections?|calls?|follow-up|outreach|qualification|i|me|us|myself|my|we|he|his|him|her|hers|she|they|them|their|you|this|that|today|tomorrow|yesterday|(?:the |my |our |this |that )?(?:rep|representative|agent|seller|caller|buyer|prospect|client|lead|contact|manager|person|other person|customer|team|reps|agents|sales rep|sales team)|everyone|people|anyone)$/;
   const name =
     subject &&
     !generic.test(subject) &&
@@ -150,9 +153,15 @@ export function firstRepLine(turns: Evidence[]) {
         t.text,
       ),
     ) &&
-    !before.some((t) =>
+    // Phone menus can advertise voicemail as an option. Count a live
+    // handoff only when the desk actually answers and speaks again.
+    (!before.some((t) =>
       /\b(?:leave (?:a |your )?message|after the (?:beep|tone)|voicemail)\b/i.test(t.text),
-    ) &&
+    ) ||
+      (/\b(?:my name is|how (?:can|may) i (?:help|assist))\b/i.test(pickup.text) &&
+        !/\b(?:voicemail|leave a message|after the beep)\b/i.test(pickup.text) &&
+        turns[turns.indexOf(line) + 1]?.speaker === "customer" &&
+        turns[turns.indexOf(line) + 1]?.text.includes("?"))) &&
     /^(?:hi\b|hello\b|good (?:morning|afternoon|evening)|.{1,60}speaking|[\p{L} .&'-]{2,60}[.!]?$)/iu.test(
       pickup.text.trim(),
     ) &&

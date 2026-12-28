@@ -212,3 +212,19 @@ it("does not use a common word to invent an answer about compensation", () => {
   expect(result.answer).toContain("compensation record");
   expect(result.citations).toEqual([]);
 });
+it.each([
+  "How can he make his opener clearer? Give me a script for one call.",
+  "Give me a script for handling pushback.",
+  "Any feedback on discovery?",
+  "Show me a script for the next call.",
+])("does not confuse a request with a rep name %s", (q) =>
+  expect(askSubject(q).name).toBeUndefined(),
+);
+it("recognizes a live service desk even if the menu offered voicemail", () => {
+  const turns = sourceTurns(
+    null,
+    "Unknown: Press 1 for voicemail or dial an extension\nCustomer: Good morning. My name is Alex, how may I help?\nRep: Hi, is the owner in?\nCustomer: Who is calling?",
+  ).map((t, i) => ({ ...t, start_s: [0, 126, 131, 136][i] }));
+  expect(firstRepLine(turns)?.turn_id).toBe(2);
+  expect(firstRepLine(turns.slice(0, 3))).toBeUndefined();
+});
