@@ -20,6 +20,7 @@ export type ImportInput = {
   importId?: string;
   audioUploaded?: boolean;
   onAudioUploaded?: () => void;
+  onCallSaved?: (callId: string) => void;
   organizationId: string;
   userId: string;
   repId: string;
@@ -48,6 +49,34 @@ async function failureMessage(response: InvokeResponse, fallback: string) {
   return fallback;
 }
 
+async function readTranscript(file: File) {
+  const text = (
+    typeof file.text === "function"
+      ? await file.text()
+      : await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () =>
+            reject(new Error("Could not read this transcript. Choose the file again."));
+          reader.readAsText(file);
+        })
+  ).trim();
+  if (!text || text.length > 100_000)
+    throw new Error("Provide a non-empty transcript up to 100,000 characters.");
+  if (text.includes("\0") || text.includes("\uFFFD"))
+    throw new Error("Save this transcript as UTF-8 plain text and choose it again.");
+  return text;
+}
+
+export function callTimeError(value: string) {
+  if (!value) return;
+  try {
+    originalTime(value);
+  } catch (error) {
+    return error instanceof Error ? error.message : "Check the original call time.";
+  }
+}
+
 /**
  * Runs the existing media or supplied-transcript pipeline, then analysis.
  * Dependencies are injected for local verification. One import ID is reused
@@ -65,10 +94,7 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   };
   if (input.startedAt) body.started_at = originalTime(input.startedAt);
   if (type.extension === "txt") {
-    const transcript = (await input.file.text()).trim();
-    if (!transcript || transcript.length > 100_000)
-      throw new Error("Provide a non-empty transcript up to 100,000 characters.");
-    body.transcript = transcript;
+    body.transcript = await readTranscript(input.file);
   } else {
     const path = `${input.organizationId}/${input.userId}/${importId}.${type.extension}`;
     if (!input.audioUploaded) {
@@ -96,11 +122,12 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
     throw new Error("The call save was not confirmed. Retry this file to check its status.");
   if (!imported.data.transcript_available)
     return { callId: importId, status: "saved_no_transcript" };
-  const analyzed = await deps.invoke("coaching-rescore", { call_id: importId, mode: "analyze" });
-  if (analyzed.error || analyzed.data?.error)
-    throw new Error(
-      "Saved, but analysis could not be queued. Open the call to retry its saved transcript.",
-    );
+  input.onCallSaved?.(importId);
+  const analyzed = await deps
+    .invoke("coaching-rescore", { call_id: importId, mode: "analyze" })
+    .catch(() => null);
+  if (!analyzed || analyzed.error || analyzed.data?.error || analyzed.data?.ok !== true)
+    throw new Error("Call saved. We couldn’t confirm analysis. Check the call or retry this row.");
   return { callId: importId, status: "queued_analysis" };
 }
 
@@ -125,7 +152,20 @@ export async function queueRecordings(current: UploadItem[], files: File[]): Pro
   const items = [...current];
   for (const file of files) {
     try {
-      validateImportFile(file);
+      const type = validateImportFile(file);
+      let speakerHint: string | undefined;
+      if (type.extension === "txt") {
+        const text = await readTranscript(file);
+        // Keep unlabeled transcripts usable, but never infer a speaker from a name.
+        const lines = text.split("\n").map((line) => line.trim());
+        if (
+          !lines.some((line) => /^(rep|agent):\s*\S/i.test(line)) ||
+          !lines.some((line) => /^(buyer|customer):\s*\S/i.test(line))
+        ) {
+          speakerHint =
+            "Some speakers are unclear. Label both sides with Rep: and Buyer: for more precise coaching.";
+        }
+      }
       let retry = -1;
       for (const [index, item] of items.entries()) {
         if (item.status === "failed" && item.importId && (await sameRecording(item.file, file))) {
@@ -134,10 +174,18 @@ export async function queueRecordings(current: UploadItem[], files: File[]): Pro
         }
       }
       if (retry === -1) {
-        items.push({ file, status: "queued", importId: crypto.randomUUID() });
+        items.push({ file, status: "queued", importId: crypto.randomUUID(), speakerHint });
       } else {
-        const { importId, audioUploaded, startedAt } = items[retry];
-        items[retry] = { file, status: "queued", importId, audioUploaded, startedAt };
+        const { importId, audioUploaded, startedAt, callId } = items[retry];
+        items[retry] = {
+          file,
+          status: "queued",
+          importId,
+          audioUploaded,
+          startedAt,
+          callId,
+          speakerHint,
+        };
       }
     } catch (error) {
       items.push({
@@ -152,7 +200,7 @@ export async function queueRecordings(current: UploadItem[], files: File[]): Pro
 
 /** Text imports use the supplied-transcript API, never the audio bucket. */
 export function validateImportFile(file: { name: string; size: number }) {
-  if (file.name.split(".").pop()?.toLowerCase() === "txt") {
+  if (/\.txt$/i.test(file.name)) {
     if (!file.size) throw new Error("This file is empty. Choose a transcript with text.");
     if (file.size > 400_000) throw new Error("Choose a TXT transcript up to 100,000 characters.");
     return { extension: "txt", contentType: "text/plain" };

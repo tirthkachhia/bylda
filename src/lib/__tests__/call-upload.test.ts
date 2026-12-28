@@ -10,6 +10,8 @@ describe("recording uploads", () => {
       { name: "call.mp3", size: 0 },
       { name: "call.mp4", size: 104857601 },
       { name: "call.exe", size: 5 },
+      { name: "call.constructor", size: 5 },
+      { name: "mp3", size: 5 },
     ])
       expect(() => validateCallFile(file)).toThrow();
   });

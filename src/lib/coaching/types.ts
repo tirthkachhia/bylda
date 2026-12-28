@@ -183,6 +183,8 @@ export type UploadStatus =
 /** Browser-local state for one file in a bulk upload. Not persisted. */
 export type UploadItem = {
   startedAt?: string;
+  timeError?: string;
+  speakerHint?: string;
   file: File;
   status: UploadStatus;
   importId?: string;

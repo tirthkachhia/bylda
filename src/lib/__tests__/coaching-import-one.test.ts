@@ -38,7 +38,10 @@ describe("bulk recording recovery", () => {
             if (!interrupt || committed) records.add(body.import_id);
             if (interrupt) return { error: new Error("lost receipt"), data: null };
           }
-          return { error: null, data: { transcript_available: true } };
+          return {
+            error: null,
+            data: name === "import-call" ? { transcript_available: true } : { ok: true },
+          };
         },
       });
       const batch = await queueRecordings(
@@ -101,6 +104,42 @@ describe("bulk recording recovery", () => {
 });
 
 describe("importRecording", () => {
+  it("rejects unreadable text before assigning a retry id and warns about missing speaker labels", async () => {
+    const queue = await queueRecordings(
+      [],
+      [
+        transcript("   "),
+        transcript("x".repeat(100001)),
+        transcript("\u0000invalid"),
+        transcript("\ufffd"),
+        transcript("Unlabeled line"),
+        transcript("Rep: A\nBuyer: B"),
+        transcript("Agent: A\nCustomer: B"),
+      ],
+    );
+    for (const item of queue.slice(0, 4)) {
+      expect(item.status).toBe("failed");
+      expect(item.importId).toBeUndefined();
+    }
+    expect(queue[4].speakerHint).toContain("speakers");
+    expect(queue[5].speakerHint).toBeUndefined();
+    expect(queue[6].speakerHint).toBeUndefined();
+  });
+  it.each([null, {}, { ok: false }])(
+    "distinguishes a saved call from an unconfirmed analysis response (%j)",
+    async (data) => {
+      const deps = makeDeps();
+      vi.mocked(deps.invoke)
+        .mockResolvedValueOnce({ data: { transcript_available: true }, error: null })
+        .mockResolvedValueOnce({ data, error: null });
+      const onCallSaved = vi.fn();
+      await expect(
+        importRecording({ ...input, file: transcript(), importId: "original", onCallSaved }, deps),
+      ).rejects.toThrow("Call saved");
+      expect(onCallSaved).toHaveBeenCalledWith("original");
+      expect(deps.upload).not.toHaveBeenCalled();
+    },
+  );
   it("uploads and imports, then durably queues analysis without claiming it is already complete", async () => {
     const deps = makeDeps();
     const result = await importRecording(input, deps);

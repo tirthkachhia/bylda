@@ -1,8 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { importRecording, queueRecordings, type ImportDeps } from "@/lib/coaching/import-one";
+import {
+  callTimeError,
+  importRecording,
+  queueRecordings,
+  type ImportDeps,
+} from "@/lib/coaching/import-one";
 import type { UploadItem } from "@/lib/coaching/types";
 import { UploadRows } from "./UploadRows";
 import { uploadCallAudio } from "@/lib/coaching/upload-audio";
@@ -23,6 +28,7 @@ export function BulkCallUpload({
   repId,
   repName,
   onImported,
+  onBusyChange,
   personal = false,
 }: {
   organizationId: string;
@@ -30,6 +36,7 @@ export function BulkCallUpload({
   repId: string;
   repName: string;
   onImported: () => void;
+  onBusyChange?: (busy: boolean) => void;
   personal?: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -39,6 +46,13 @@ export function BulkCallUpload({
   const [selecting, setSelecting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
+  useEffect(() => {
+    if (!running) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [running]);
+
   const updateItem = (index: number, patch: Partial<UploadItem>) =>
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
@@ -47,64 +61,81 @@ export function BulkCallUpload({
     const selection = Array.from(files);
     if (fileInput.current) fileInput.current.value = "";
     setSelecting(true);
+    onBusyChange?.(true);
+    setConsent(false);
     try {
       setItems(await queueRecordings(items, selection));
     } finally {
       setSelecting(false);
+      onBusyChange?.(false);
     }
   }
 
   async function start(retryIndex?: number) {
-    if (running || selecting || !consent) return;
+    if (running || selecting || !consent || (retryIndex === undefined && !canStart)) return;
     setRunning(true);
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (retryIndex !== undefined) {
-        if (i !== retryIndex || item.status !== "failed" || !item.importId) continue;
-      } else if (item.status !== "queued") continue;
-      updateItem(i, { status: "uploading" });
-      try {
-        const result = await importRecording(
-          {
-            file: items[i].file,
-            startedAt: items[i].startedAt,
-            importId: items[i].importId,
-            audioUploaded: items[i].audioUploaded,
-            onAudioUploaded: () => updateItem(i, { audioUploaded: true }),
-            organizationId,
-            userId,
-            repId,
-            onProgress: (uploaded, total) => {
-              if (total > 0) updateItem(i, { progress: Math.min(1, uploaded / total) });
+    onBusyChange?.(true);
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (retryIndex !== undefined) {
+          if (i !== retryIndex || item.status !== "failed" || !item.importId) continue;
+        } else if (item.status !== "queued") continue;
+        updateItem(i, { status: "uploading", progress: undefined, message: undefined });
+        try {
+          const result = await importRecording(
+            {
+              file: items[i].file,
+              startedAt: items[i].startedAt,
+              importId: items[i].importId,
+              audioUploaded: items[i].audioUploaded,
+              onAudioUploaded: () => updateItem(i, { audioUploaded: true }),
+              onCallSaved: (callId) => updateItem(i, { callId }),
+              organizationId,
+              userId,
+              repId,
+              onProgress: (uploaded, total) => {
+                if (total > 0) updateItem(i, { progress: Math.min(1, uploaded / total) });
+              },
             },
-          },
-          deps,
-        );
-        updateItem(i, {
-          status: result.status === "queued" ? "queued_transcription" : result.status,
-          callId: result.callId,
-        });
-      } catch (error) {
-        updateItem(i, {
-          status: "failed",
-          message: error instanceof Error ? error.message : "Import failed",
-        });
+            deps,
+          );
+          updateItem(i, {
+            status: result.status === "queued" ? "queued_transcription" : result.status,
+            callId: result.callId,
+          });
+        } catch (error) {
+          updateItem(i, {
+            status: "failed",
+            message: error instanceof Error ? error.message : "Import failed",
+          });
+        }
       }
+    } finally {
+      setRunning(false);
+      onBusyChange?.(false);
     }
-    setRunning(false);
     onImported();
   }
 
   const queued = items.filter((item) => item.status === "queued").length;
-  const canStart = consent && queued > 0 && !running && !selecting;
+  const saved = items.filter((item) => item.callId);
+  const completed = items.filter(
+    (item) => item.status !== "queued" && item.status !== "uploading" && item.importId,
+  ).length;
+  const canStart =
+    consent &&
+    queued > 0 &&
+    !running &&
+    !selecting &&
+    !items.some((item) => item.status === "queued" && item.timeError);
 
   return (
     <section className="page30-glass page30-setup-panel">
       <div>
-        <h2>{personal ? "Add a recording" : `Upload recordings for ${repName}`}</h2>
+        <h2>{personal ? "Add your calls" : `Upload calls for ${repName}`}</h2>
         <p className="mt-1 text-xs text-neutral-500">
-          Add as many recordings as you like (up to 100 MB each), then start. Each file is
-          transcribed and reviewed in turn; keep this tab open until all rows finish.
+          Choose one recording or TXT transcript per call. Uploading both creates two calls.
         </p>
       </div>
       <label
@@ -121,11 +152,11 @@ export function BulkCallUpload({
         }}
       >
         <Upload size={24} className="text-by-text-secondary" />
-        <span className="font-medium">
-          Drop recordings or TXT transcripts here, or choose files
-        </span>
+        <span className="font-medium">Drop files here or choose them below</span>
         <span className="text-xs text-by-text-tertiary">
-          MP3, MP4, M4A, WAV, WebM, OGG or FLAC · up to 100 MB · TXT up to 100,000 characters
+          MP3, MP4, M4A, WAV, WebM, OGG or FLAC · 100 MB each
+          <br />
+          TXT · UTF-8 · up to 100,000 characters
         </span>
         <input
           ref={fileInput}
@@ -138,15 +169,37 @@ export function BulkCallUpload({
           onChange={(event) => void choose(event.target.files)}
         />
       </label>
+      <details className="mt-3 text-xs">
+        <summary className="cursor-pointer font-medium">How to format a TXT transcript</summary>
+        <p className="mt-2">
+          Put each speaker on a new line. Use Rep: and Buyer: to show who said what.
+        </p>
+        <p className="mt-2">
+          Rep: What takes the most time today?
+          <br />
+          Buyer: We enter every order twice.
+        </p>
+      </details>
       <div className="mt-4">
         <UploadRows
           items={items}
           onRetry={(index) => void start(index)}
           retryDisabled={running || selecting || !consent}
+          onRemove={
+            running || selecting
+              ? undefined
+              : (index) => setItems((prev) => prev.filter((_, i) => i !== index))
+          }
           onTime={
             running || selecting
               ? undefined
-              : (index, startedAt) => updateItem(index, { startedAt })
+              : (index, startedAt, incomplete) =>
+                  updateItem(index, {
+                    startedAt,
+                    timeError: incomplete
+                      ? "Complete the call time or clear the field."
+                      : callTimeError(startedAt),
+                  })
           }
         />
         {queued > 0 && (
@@ -155,7 +208,18 @@ export function BulkCallUpload({
             coaching history and sales results. Leave it blank if unknown.
           </p>
         )}
-        {selecting && <p role="status">Checking selected recordings…</p>}
+        {selecting && <p role="status">Checking selected files…</p>}
+        {running && (
+          <p role="status" className="text-xs">
+            Keep this tab open. {completed} of {items.filter((item) => item.importId).length} files
+            checked.
+          </p>
+        )}
+        {items.some((item) => item.status === "failed" && !item.importId) && (
+          <p className="text-xs">
+            Invalid files are skipped. Remove them or choose corrected copies.
+          </p>
+        )}
         {items.some((item) => item.status === "failed" && item.importId) && (
           <p className="text-xs">
             Retry keeps the same call and reuses uploaded audio. Clear the list to start a separate
@@ -163,13 +227,18 @@ export function BulkCallUpload({
           </p>
         )}
       </div>
-      {!running && items.some((item) => item.callId) && (
+      {!running && saved.length > 0 && (
         <div role="status" className="page30-status-card">
           <strong>
-            {items.some((item) => item.status === "queued_transcription")
-              ? "Recording queued"
-              : "Recording saved"}
+            {saved.length} {saved.length === 1 ? "call" : "calls"} saved
           </strong>
+          {saved.some(
+            (item) => item.status === "queued_transcription" || item.status === "queued_analysis",
+          ) && (
+            <p className="text-xs">
+              Processing continues in the background. Check Calls for updates.
+            </p>
+          )}
           {items
             .filter((item) => item.callId && item.status !== "saved_no_transcript")
             .map((item) => (
@@ -188,29 +257,40 @@ export function BulkCallUpload({
           </Link>
         </div>
       )}
-      <label className="my-4 flex items-start gap-2 text-xs">
-        <input
-          type="checkbox"
-          checked={consent}
-          disabled={running}
-          onChange={(event) => setConsent(event.target.checked)}
-        />
-        I have permission to upload and process these recordings and share them with this workspace.
-      </label>
+      {(queued > 0 ||
+        items.some((item) => item.status === "failed" && item.importId) ||
+        running) && (
+        <label className="my-4 flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            checked={consent}
+            disabled={running || selecting}
+            onChange={(event) => setConsent(event.target.checked)}
+          />
+          I have permission to upload and process these files and share them with this workspace.
+        </label>
+      )}
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          disabled={!canStart}
-          onClick={() => void start()}
-          className="figma-button page30-primary"
-        >
-          <Upload className="h-4 w-4" />
-          {running
-            ? "Processing…"
-            : `Upload ${queued || ""} ${queued === 1 ? "recording" : "recordings"}`}
-        </button>
+        {(running || queued > 0) && (
+          <button
+            type="button"
+            disabled={!canStart}
+            onClick={() => void start()}
+            className="figma-button page30-primary"
+          >
+            <Upload className="h-4 w-4" />
+            {running ? "Importing…" : `Upload ${queued} ${queued === 1 ? "file" : "files"}`}
+          </button>
+        )}
         {!running && !selecting && items.length > 0 && (
-          <button type="button" className="text-sm underline" onClick={() => setItems([])}>
+          <button
+            type="button"
+            className="text-sm underline"
+            onClick={() => {
+              setConsent(false);
+              setItems([]);
+            }}
+          >
             Clear list
           </button>
         )}
