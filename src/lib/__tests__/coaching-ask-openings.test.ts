@@ -179,3 +179,36 @@ it("ranks actual exchange relevance before sample limits without losing a second
   expect(result.profiles[1].rep).toBe("Ada");
   expect(result.profiles).toHaveLength(6);
 });
+
+it("finds the first person after a phone menu without using later greetings or voicemail", () => {
+  const turns = sourceTurns(
+    null,
+    "Unknown: Please press 1\nUnknown: Please hold while I transfer you\nCustomer: Hello?\nRep: Hello?\nCustomer: Hello.\nRep: Hi, could I speak to Alex?",
+  ).map((t, i) => ({ ...t, start_s: [0, 20, 78, 79, 80, 81][i] }));
+  expect(firstRepLine(turns)?.turn_id).toBe(5);
+  expect(
+    firstRepLine(turns.map((t) => ({ ...t, text: "Ordinary conversation." }))),
+  ).toBeUndefined();
+  expect(
+    firstRepLine([{ ...turns[0], text: "Please leave a message." }, ...turns.slice(1)]),
+  ).toBeUndefined();
+});
+it("does not use a common word to invent an answer about compensation", () => {
+  const source = {
+    id: "4",
+    run_id: "r",
+    call_id: "c",
+    turn_id: 0,
+    speaker: "rep",
+    start_s: null,
+    text: "Did you need those two?",
+  };
+  const result = evidenceFallback(
+    "What was the exact commission on those calls?",
+    [source],
+    [],
+    false,
+  );
+  expect(result.answer).toContain("compensation record");
+  expect(result.citations).toEqual([]);
+});

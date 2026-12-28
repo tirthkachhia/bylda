@@ -37,7 +37,7 @@ const topics: Record<string, RegExp> = {
     /\b(?:next steps?|agreem\w*|agree\w*|book\w*|meet\w*|commit\w*|clos\w*|follow[ -]?up|end\w*|schedul\w*|callback)\b/i,
 };
 const generic =
-  /^(?:what|which|when|where|that|were|with|from|this|about|could|should|would|there|their|show|these|tell|calls?|customers?|rep|buyers?|them|they|have|does|handled?|says?|said|help|give|more|than|into|next|step|steps|doing|other|example|feedback|please|think|sales|first|practice|work|better|script|coaching|answer|differently)$/;
+  /^(?:those|exact|exactly|much|many|there|just|also|some|them|each|such|what|which|when|where|that|were|with|from|this|about|could|should|would|there|their|show|these|tell|calls?|customers?|rep|buyers?|them|they|have|does|handled?|says?|said|help|give|more|than|into|next|step|steps|doing|other|example|feedback|please|think|sales|first|practice|work|better|script|coaching|answer|differently)$/;
 const words = (q: string) =>
   [
     ...new Set((q.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !generic.test(w))),
@@ -205,21 +205,46 @@ export function evidenceFallback(
   const n = new Set(sources.map((s) => s.call_id)).size;
   const checked = n === 1 ? "one call" : n + " sampled calls";
   const hot = words(question);
+  if (/\b(?:commission|commissions|bonus|payout|quota attainment)\b/i.test(question))
+    return {
+      answer:
+        "I checked " +
+        checked +
+        ". Call transcripts don’t verify rep earnings. The amount would need a compensation record and a confirmed sale.",
+      citations: [],
+    };
   const focus = notes.find((note) => topics[note.skill]?.test(question));
   const match =
     sources.find((s) => focus?.source_ids.includes(s.id) && s.speaker === "rep") ??
-    sources.find((s) =>
-      hot.some((w) =>
-        s.text
-          .toLowerCase()
-          .split(/[^\p{L}\p{N}]+/u)
-          .includes(w),
-      ),
-    ) ??
+    // Avoid quoting a random exchange just because of one common word.
+    (hot.length
+      ? sources.find((s) =>
+          hot.every((w) =>
+            s.text
+              .toLowerCase()
+              .split(/[^\p{L}\p{N}]+/u)
+              .includes(w),
+          ),
+        )
+      : undefined) ??
     (opening
       ? sources.find((s) => s.speaker === "rep" && s.turn_id < 6 && s.text.length > 12)
       : undefined);
-  if (!match)
+  if (!match) {
+    const missing = hot
+      .filter((w) => !sources.some((s) => s.text.toLowerCase().includes(w)))
+      .slice(0, 3)
+      .join(" ");
+    if (missing)
+      return {
+        answer:
+          "I checked " +
+          checked +
+          ". The selected excerpts don’t mention “" +
+          missing +
+          "”. I can check a different call or look for another term the customer used.",
+        citations: [],
+      };
     return {
       answer:
         "I checked " +
@@ -227,6 +252,7 @@ export function evidenceFallback(
         " and couldn’t confirm that detail. I can check the buyer’s exact words, the rep’s response, or an agreed next step. Select a call to narrow the search.",
       citations: [],
     };
+  }
   const excerpt = sources.filter(
     (s) =>
       s.run_id === match.run_id &&
