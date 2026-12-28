@@ -4,7 +4,7 @@ import { screenedField, type SalesVersion } from "./sales-context.ts";
 
 // Original Bylda exercises. A method is a practice suggestion, never evidence
 // that a skill was required, missed, or responsible for an outcome.
-export const methodsRevision = "bylda-methods-1";
+export const methodsRevision = "bylda-methods-2";
 export const stageNames = {
   opening: "Opening",
   discovery: "Discovery",
@@ -40,7 +40,7 @@ export const methods: SalesMethod[] = [
     stage: "opening",
     skill: "listening",
     title: "Explain the reason for calling",
-    cue: /\b(?:who is this|what is this|why are you|calling about|what['’]s this)\b/i,
+    cue: /\b(?:who is (?:this|calling)|where did you get (?:my|our) (?:number|details)|what is this|why are you|calling about|what['’]s this)\b/i,
     move: "State the reason for calling in plain language and check whether the topic is relevant.",
     example: "I’m calling about how you handle late estimates. Is that something you work on?",
     check: "Could the buyer explain why you called in their own words?",
@@ -80,7 +80,7 @@ export const methods: SalesMethod[] = [
     stage: "qualification",
     skill: "listening",
     title: "Help the messenger",
-    cue: /\b(?:pass (?:it|this|that|along)|relay|forward|leave a message|managing members|on behalf|give (?:him|her|them) a message)\b/i,
+    cue: /\b(?:pass (?:it|this|that|along)|relay|forward|(?:(?:you (?:can|could|should|need to|have to)|you(?:'|’)ll (?:have|need) to|do you want to|please|and) (?:talk|speak) (?:to|with) (?:my |our |the )?)(?:accountant|manager|owner|director|supervisor|bookkeeper|decision maker)|leave a message|managing members|on behalf|give (?:him|her|them) a message)\b/i,
     move: "Give a short, accurate summary the contact can pass on. Ask only what would make the handoff useful.",
     example:
       "I can outline what the walkthrough covers. What would be useful to include for your manager?",
@@ -101,7 +101,7 @@ export const methods: SalesMethod[] = [
     stage: "presentation",
     skill: "listening",
     title: "Connect one capability to one need",
-    cue: /\b(?:show|demo|feature\w*|presentation|work for|integrat\w*|compatible|how (?:does|would|can)|what (?:does|can)|options)\b/i,
+    cue: /\b(?:show|demo|go live by|rollout deadline|time to (?:launch|implement|see results)|case stud(?:y|ies)|customer references?|proof that it works|feature\w*|presentation|work for|integrat\w*|compatible|how (?:does|would|can)|what (?:does|can)|options)\b/i,
     move: "Connect one confirmed capability to a stated need. Check whether it solves the right part of the problem.",
     example: "You wanted fewer handoffs. Which part of that process would you like to see first?",
     check: "Did you connect the explanation to a need the buyer actually named?",
@@ -131,7 +131,7 @@ export const methods: SalesMethod[] = [
     stage: "objections",
     skill: "clarification",
     title: "Isolate switching effort",
-    cue: /\b(?:switch\w*|setup|implementation|transition|migrat\w*|training|disrupt\w*|onboarding|start over)\b/i,
+    cue: /\b(?:switch\w*|setup|implementation|rollout|retrain|transition|migrat\w*|training|disrupt\w*|onboarding|start over)\b/i,
     move: "Clarify which part of changing the process creates risk. Avoid promising an easy transition.",
     example: "Which part of the change would be hardest for your team?",
     check: "Did you isolate the source of friction before offering a workaround?",

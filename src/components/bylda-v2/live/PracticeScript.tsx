@@ -1,3 +1,4 @@
+import { PracticeReferences } from "./PracticeReferences";
 import { methods } from "../../../../supabase/functions/_shared/coaching/sales-methods";
 import { useState } from "react";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
@@ -68,6 +69,7 @@ export function PracticeScript({
         <details className="b2-handoff-evidence">
           <summary>Practice focus · {method.title}</summary>
           <p>{method.move}</p>
+          {practice.method && <PracticeReferences method={practice.method} />}
         </details>
       )}
       {buyer && (

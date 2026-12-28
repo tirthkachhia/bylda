@@ -197,3 +197,101 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.sales-methods .sales-catalog {
+  border-top: 1px solid var(--sales-rule);
+  padding-top: 14px;
+}
+.sales-catalog summary span,
+.sales-catalog article > span,
+.sales-catalog-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sales-muted);
+}
+.sales-catalog p,
+.sales-catalog .sales-pair {
+  margin-top: 8px;
+}
+.sales-catalog .sales-catalog-count,
+.sales-catalog .sales-catalog-picks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.sales-catalog .sales-catalog-count {
+  justify-content: space-between;
+  padding-bottom: 6px;
+}
+.sales-catalog article {
+  padding-block: 14px;
+  border-top: 1px solid var(--sales-rule);
+}
+.sales-catalog h4 {
+  margin: 4px 0;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.sales-methods .sales-catalog button {
+  color: inherit;
+  background: transparent;
+  padding: 6px 9px;
+}
+.sales-catalog a,
+.sales-references a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--sales-muted);
+}
+.sales-catalog button:hover,
+.sales-catalog button:focus-visible {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.sales-catalog small {
+  display: block;
+  margin-top: 10px;
+}
+.sales-methods select:focus-visible,
+.sales-methods button:focus-visible,
+.sales-methods a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.sales-catalog .sales-lesson {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.sales-catalog .sales-lesson summary {
+  align-items: baseline;
+  font-size: 13px;
+}
+.sales-catalog .sales-lesson dl {
+  display: grid;
+  grid-template-columns: minmax(86px, 1fr) 3fr;
+  margin: 12px 0 0;
+  gap: 9px;
+}
+.sales-catalog .sales-lesson dt {
+  font-weight: 600;
+}
+.sales-catalog .sales-lesson dd {
+  margin: 0;
+}
+.sales-catalog article > span {
+  text-transform: capitalize;
+}
+.sales-catalog > summary {
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .sales-catalog .sales-lesson dl {
+    display: block;
+  }
+  .sales-catalog .sales-lesson dt:not(:first-child) {
+    margin-top: 8px;
+  }
+}

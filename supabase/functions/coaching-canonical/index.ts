@@ -1,5 +1,6 @@
 import { progressiveCoach, progressiveRevision } from "../_shared/coaching/progressive-coach.ts";
 import { tailorPractice } from "../_shared/coaching/coaching-plan.ts";
+import { libraryRevision } from "../_shared/coaching/sales-library-data.ts";
 import { methodsRevision } from "../_shared/coaching/sales-methods.ts";
 import { assignedPlaybook } from "../_shared/coaching/assigned-playbook.ts";
 import { learningContext } from "../_shared/coaching/learning-context.ts";
@@ -216,7 +217,11 @@ Deno.serve(async (req: Request) => {
       : null;
     const snapshot = {
       ...(useMethods
-        ? { methods_revision: methodsRevision, assigned_version: assigned?.id ?? null }
+        ? {
+            methods_revision: methodsRevision,
+            library_revision: libraryRevision,
+            assigned_version: assigned?.id ?? null,
+          }
         : {}),
       ...(brief ? { shared_evidence: brief } : {}),
       ...(context ? { terra_context: context.key } : {}),

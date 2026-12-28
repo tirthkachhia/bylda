@@ -1,4 +1,8 @@
-import { useId, useState } from "react";
+import { libraryEntries } from "../../../../supabase/functions/_shared/coaching/sales-library-data";
+import { entries } from "./catalog-search";
+import { CoachingCatalog, ReferenceLink } from "./CoachingCatalog";
+import { matchLibrary } from "../../../../supabase/functions/_shared/coaching/library-guidance";
+import { useId, useState, useRef } from "react";
 import {
   bestNote,
   methods,
@@ -19,6 +23,7 @@ export function MethodLibrary({
   change: (update: (previous: SalesContext) => SalesContext) => void;
 }) {
   const uid = useId();
+  const selector = useRef<HTMLSelectElement>(null);
   const [stage, setStage] = useState<CoachingStage>("discovery");
   const [cue, setCue] = useState("");
   const [choice, setChoice] = useState("");
@@ -27,13 +32,16 @@ export function MethodLibrary({
   const match = cue.trim() ? selectMethod(cue) : null;
   const note =
     match && value.enabled ? bestNote(value.playbook, match.stage, cue, true, match) : null;
+  const guide = match && matchLibrary(match, cue);
   const line = stageNames[stage] + ": " + selected.move;
   const added = value.playbook.split(/\r?\n/).some((t) => t.trim() === line);
   const append = (text: string) => [text.trimEnd(), line].filter(Boolean).join("\n");
   const tooLong = append(value.playbook).length > salesLimits.playbook;
   return (
     <details className="sales-methods">
-      <summary>Browse {methods.length} Bylda coaching exercises</summary>
+      <summary>
+        Coaching library · {methods.length} exercises and {libraryEntries.length} lessons
+      </summary>
       <p>
         Choose an exercise to add its guidance to your draft. Edit it for your team before saving.
       </p>
@@ -41,6 +49,7 @@ export function MethodLibrary({
         <label>
           Conversation stage
           <select
+            ref={selector}
             value={stage}
             onChange={(e) => {
               setStage(e.target.value as CoachingStage);
@@ -90,6 +99,9 @@ export function MethodLibrary({
         value={cue}
         autoComplete="off"
         maxLength={260}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
         onChange={(e) => setCue(e.target.value)}
         placeholder="That’s above our budget."
       />
@@ -107,11 +119,31 @@ export function MethodLibrary({
               <p>
                 {note ? "Your draft" : "Bylda guidance"} · {note ?? match.move}
               </p>
+              {guide && (
+                <p className="sales-references">
+                  Related reading ·{" "}
+                  {entries
+                    .filter((e) => guide.receipt.sourceIds.includes(e.id))
+                    .map((e) => (
+                      <span key={e.id}>
+                        {" "}
+                        <ReferenceLink entry={e} />{" "}
+                      </span>
+                    ))}
+                </p>
+              )}
             </>
           ) : (
             <p>No exercise selected. Keep the buyer’s limits intact.</p>
           ))}
       </div>
+      <CoachingCatalog
+        choose={(m) => {
+          setStage(m.stage);
+          setChoice(m.id);
+          selector.current?.focus();
+        }}
+      />
     </details>
   );
 }

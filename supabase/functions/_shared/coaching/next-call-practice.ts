@@ -1,3 +1,4 @@
+import type { LibraryMatch } from "./library-guidance.ts";
 import { planPractice } from "./practice-brief.ts";
 import { practiceTasks, practiceAngle } from "./practice-context.ts";
 import { skillPractice } from "./skill-practice.ts";
@@ -12,7 +13,7 @@ import type { PALCallOptions, PALResult } from "../pal/types.ts";
 // It cannot justify an in-call reply, a missed opportunity or a grade.
 export const practiceRevision = "rep-question-v24";
 export type Practice = {
-  method?: { id: string; tailored: boolean };
+  method?: { id: string; tailored: boolean; library?: LibraryMatch };
   source?: "buyer";
   scenario?: string;
   finding?: {
