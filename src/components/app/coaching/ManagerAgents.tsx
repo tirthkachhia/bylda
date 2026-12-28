@@ -73,10 +73,11 @@ export function ManagerAgents({
           );
         }
         // Keep the new team on delivery failures so retry never creates a second team.
-        setCreated(team);
-        setTeamId(team.id);
+        const savedTeam = team;
+        setCreated(savedTeam);
+        setTeamId(savedTeam.id);
         qc.setQueryData<Team[]>(["coaching-teams", organizationId], (old) =>
-          old?.some((t) => t.id === team.id) ? old : [...(old ?? []), team],
+          old?.some((t) => t.id === savedTeam.id) ? old : [...(old ?? []), savedTeam],
         );
       }
       const result = await invokeEdge<{ status: string; email_status?: string }>(
