@@ -31,7 +31,8 @@ const buyer = (i: number) => ({
 });
 const seller = (i: number) => ({ speaker: "rep", text: "Tell me more " + i, turn_id: 2 * i + 1 });
 const source = {
-  transcript_text: "Customer: We still use paper\nRep: Tell me more",
+  transcript_text:
+    "Customer: We still use paper 0\nRep: Tell me more 0\nBuyer: We still use paper 1\nAgent: Tell me more 1",
   structured_turns: null,
   resolved_turns: [buyer(0), seller(0), buyer(1), seller(1)],
 };
@@ -283,5 +284,22 @@ it("does not reuse removed speaker labels or apply history to a do-not-call requ
     "update call_transcripts set transcript_text='Buyer: Put us on the do-not-call list.' where call_id=$1",
     [target],
   );
+  expect(await read()).toBeNull();
+});
+
+it("matches the complete fallback transcript when legacy segments are removed", async () => {
+  const flipped = source.transcript_text
+    .replace("Customer:", "Rep:")
+    .replace("Rep: Tell me more 0", "Customer: Tell me more 0");
+  await db.query(
+    "update call_transcripts set transcript_text=$1,speaker_segments=$2 where call_id=$3",
+    [flipped, JSON.stringify(source.resolved_turns), id(11)],
+  );
+  await db.query(
+    "update coaching_canonical_runs set source_snapshot=jsonb_set(source_snapshot,'{transcript_text}',to_jsonb($1::text)) where call_id=$2",
+    [flipped, id(11)],
+  );
+  expect(await read()).toEqual(expected);
+  await db.query("update call_transcripts set speaker_segments=null where call_id=$1", [id(11)]);
   expect(await read()).toBeNull();
 });

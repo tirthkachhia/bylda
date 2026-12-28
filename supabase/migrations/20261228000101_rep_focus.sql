@@ -16,6 +16,28 @@ returns jsonb language sql immutable set search_path=pg_catalog,pg_temp as $$
 $$;
 revoke all on function public.coaching_rep_segments(jsonb) from public,anon,authenticated;
 
+-- A legacy import can retain labelled text after role corrections or
+-- segment deletion. Recreate the ordered speaker and text projection of
+-- sourceTurns, including unknown lines. Labels alone do not prove a match.
+create function public.coaching_rep_lines(transcript text)
+returns jsonb language sql immutable set search_path=pg_catalog,pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'speaker',case when role in ('rep','agent') then 'rep'
+                   when role in ('buyer','customer') then 'customer' else 'unknown' end,
+    'text',phrase
+  ) order by seq),'[]'::jsonb)
+  from (
+    select seq,lower(substring(trimmed from '(?i)^(rep|agent|buyer|customer|unknown):')) role,
+      regexp_replace(trimmed,'^(rep|agent|buyer|customer|unknown):[[:space:]]*','','i') phrase
+    from (
+      select seq,regexp_replace(line,'^[[:space:]]+|[[:space:]]+$','','g') trimmed
+      from regexp_split_to_table(transcript,E'\\n+') with ordinality as f(line,seq)
+      where line<>''
+    ) lines
+  ) parsed
+$$;
+revoke all on function public.coaching_rep_lines(text) from public,anon,authenticated;
+
 -- Keep buyer language inside Postgres. Check the whole call, including turns
 -- that did not produce observations. Do not treat a standalone "no" as DNC.
 create function public.coaching_rep_stop_contact(flags jsonb, disposition text, turns jsonb, transcript text)
@@ -79,8 +101,7 @@ with target as materialized (
     -- Without segments, sourceTurns can only derive roles from labelled lines.
     -- Never carry old speaker assignments forward from a now unlabelled source.
     when t.speaker_segments is null or t.speaker_segments in ('null'::jsonb,'[]'::jsonb)
-      then t.transcript_text ~* '(?n)^[[:blank:]]*(rep|agent):[[:blank:]]*[^[:space:]]'
-       and t.transcript_text ~* '(?n)^[[:blank:]]*(customer|buyer):[[:blank:]]*[^[:space:]]'
+      then public.coaching_rep_lines(t.transcript_text)=public.coaching_rep_segments(r.source_snapshot->'resolved_turns')
     else public.coaching_rep_segments(t.speaker_segments)=public.coaching_rep_segments(r.source_snapshot->'resolved_turns')
   end)
     and not public.coaching_rep_stop_contact('{}',null,public.coaching_rep_segments(t.speaker_segments),'')
