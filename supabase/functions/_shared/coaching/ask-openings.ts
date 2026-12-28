@@ -134,14 +134,40 @@ export function matchAskRep(name: string, reps: Rep[], selected?: string) {
 // Use the first identifiable rep line near the beginning. Never promote a
 // later turn to the opening because it happens to contain a greeting.
 export function firstRepLine(turns: Evidence[]) {
-  const line = turns.slice(0, 4).find((t) => t.speaker === "rep" && t.text.trim());
+  const line = turns.slice(0, 13).find((t) => t.speaker === "rep" && t.text.trim());
+  if (!line) return;
+  // Some calls have a phone tree before a live person picks up. Only reset
+  // the opening clock after explicit menu/transfer cues and a labeled pickup.
+  const before = turns.slice(0, turns.indexOf(line));
+  const pickup = before.at(-1);
+  const menu = before.slice(0, -1);
+  const transferred =
+    pickup?.speaker === "customer" &&
+    menu.length > 0 &&
+    menu.every((t) => t.speaker !== "rep") &&
+    menu.some((t) =>
+      /\b(?:please press|dial|extension|first in line|valid response|please enter|call is transferred|hold while|your call will be|stay on the line)\b/i.test(
+        t.text,
+      ),
+    ) &&
+    !before.some((t) =>
+      /\b(?:leave (?:a |your )?message|after the (?:beep|tone)|voicemail)\b/i.test(t.text),
+    ) &&
+    /^(?:hi\b|hello\b|good (?:morning|afternoon|evening)|.{1,60}speaking|[\p{L} .&'-]{2,60}[.!]?$)/iu.test(
+      pickup.text.trim(),
+    ) &&
+    line.start_s != null &&
+    pickup.start_s != null &&
+    line.start_s >= pickup.start_s &&
+    line.start_s <= pickup.start_s + 30;
+  const start = transferred ? pickup.start_s! : 0;
+  const offset = transferred ? pickup.turn_id : 0;
   if (
-    !line ||
     !Number.isSafeInteger(line.turn_id) ||
     line.turn_id < 0 ||
-    line.turn_id > 3 ||
+    line.turn_id > offset + 3 ||
     (line.start_s != null &&
-      (!Number.isFinite(line.start_s) || line.start_s < 0 || line.start_s > 30)) ||
+      (!Number.isFinite(line.start_s) || line.start_s < 0 || line.start_s > start + 30)) ||
     !/\p{L}/u.test(line.text) ||
     /^\s*\[[^\]]+\]\s*$/.test(line.text) ||
     /\b(?:leave (?:your |a )?message|after the (?:tone|beep)|voice ?mailbox)\b/i.test(line.text)
@@ -150,14 +176,14 @@ export function firstRepLine(turns: Evidence[]) {
   // A connection check is often followed immediately by the real introduction.
   if (/^\s*(?:hello|hi|hey|yes|yeah|okay|can you hear me)[?.,!\s]*$/i.test(line.text)) {
     const next = turns
-      .slice(0, 6)
+      .slice(0, offset + 6)
       .find(
         (t) =>
           t.turn_id > line.turn_id &&
           t.speaker === "rep" &&
           Number.isSafeInteger(t.turn_id) &&
-          t.turn_id <= 5 &&
-          (t.start_s == null || (t.start_s >= 0 && t.start_s <= 30)) &&
+          t.turn_id <= offset + 5 &&
+          (t.start_s == null || (t.start_s >= 0 && t.start_s <= start + 30)) &&
           /\b(?:is (?:this|[a-z]+)|speak|speaking|calling|this is|i am|i'm|looking for|help|assist|my name|available)\b/i.test(
             t.text,
           ) &&
@@ -217,9 +243,22 @@ export function openingAnswer(lines: AskSource[], repName?: string) {
     offers && `${offers} ${offers === 1 ? "offer" : "offers"} to help`,
   ].filter(Boolean);
   const summary =
-    n > 1 && details.length
-      ? lead + " The opening lines included " + details.join(" and ") + "."
-      : lead;
+    requested > n / 2 && n >= 3
+      ? who +
+        " asked for someone or checked who was on the line in " +
+        requested +
+        " of " +
+        n +
+        " sampled openings." +
+        (greetings ? " " + greetings + " began with a greeting" : "") +
+        (named
+          ? (greetings ? " and " : " ") + named + " included a self-introduction."
+          : greetings
+            ? "."
+            : "")
+      : n > 1 && details.length
+        ? lead + " The opening lines included " + details.join(" and ") + "."
+        : lead;
   const used = new Set<string>();
   const examples: string[] = [];
   for (const line of [...lines].sort(
