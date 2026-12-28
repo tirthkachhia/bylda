@@ -263,6 +263,57 @@ it("can add one attributed coaching move to the existing request on a specific b
 });
 
 it.each([
+  [
+    "The manager will send the contract today.",
+    "Since the manager will send the contract today, what should it cover?",
+  ],
+  [
+    "The buyer needs the contract the manager will send today.",
+    "What would you review first in the contract that the manager will send today?",
+  ],
+])(
+  "checks commitment premises in primary findings and rehearsal questions",
+  async (claim, question) => {
+    const ask = mock({
+      need: "The buyer wants to compare costs. " + claim,
+      coaching: "Clarify which charges to include. " + claim,
+      question,
+    });
+    const result = await jointCoach(call, "Payroll", brief, ask);
+    expect(result.finding.need).toBe("The buyer wants to compare costs.");
+    expect(result.finding.coaching).toBe("Clarify which charges to include.");
+    expect(result.practice).toBeNull();
+    expect(result.finding.next).toBe(response.action);
+  },
+);
+
+it("keeps an accepted callback and rejects a workaround after a buyer says to wait", async () => {
+  const source = [
+    turn(0, "customer", "We need a read-only pilot."),
+    turn(1, "rep", "I can call Friday. Should we use a different machine list?"),
+    turn(2, "customer", "Friday works for the call. No, wait for the cleared sample."),
+  ];
+  const ask = mock({
+    coaching: "Confirm the pilot scope. Ask what cleared information can be used while waiting.",
+    action: "Both agreed to a Friday callback.",
+    detail: "",
+    question: "What cleared information can we use while the sample is pending?",
+  });
+  const result = await jointCoach(source, "Pilot", brief, ask);
+  expect(result.finding.coaching).toBe("Confirm the pilot scope.");
+  expect(result.finding.next).toBe("Both agreed to a Friday callback.");
+  expect(result.practice).toBeNull();
+  expect(respectsDeferral(source, "Who lets us know when it is cleared?", "")).toBe(true);
+  expect(
+    respectsDeferral(
+      [...source, turn(3, "customer", "Actually, you can use the approved spreadsheet.")],
+      "What can we use while the sample is pending?",
+      "",
+    ),
+  ).toBe(true);
+});
+
+it.each([
   ["old cue without a native anchor", [1], []],
   ["later do-not-call", [0], [turn(2, "customer", "Please add us to your do-not-call list.")]],
   ["masked ending", [0], [turn(2, "unknown", "[omitted]")]],

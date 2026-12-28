@@ -1,4 +1,5 @@
 import { independentQuoteContext, supportedPractice, supportedTerms } from "./claim-support.ts";
+import { reviewCommercialCopy } from "./commercial-commitments.ts";
 import type { Evidence } from "./behavior-intelligence.ts";
 import type { Brief } from "./progressive-analysis.ts";
 import type { Practice } from "./next-call-practice.ts";
@@ -200,9 +201,37 @@ export function respectsDeferral(source: Evidence[], question: string, follow: s
       deferred = false;
   }
   return (
-    !deferred ||
-    !/\b(?:switch(?:ing)?|savings|save money|compar(?:e|ing|ison)|quotes?|reconsider|evaluat\w*|chang(?:e|ing) providers?|mov(?:e|ing) (?:forward|ahead|to (?:a |another |a different |a new )?provider)|transition|replac(?:e|ing))\b/i.test(
-      question + " " + follow,
+    respectsMaterialHold(source, question + " " + follow) &&
+    (!deferred ||
+      !/\b(?:switch(?:ing)?|savings|save money|compar(?:e|ing|ison)|quotes?|reconsider|evaluat\w*|chang(?:e|ing) providers?|mov(?:e|ing) (?:forward|ahead|to (?:a |another |a different |a new )?provider)|transition|replac(?:e|ing))\b/i.test(
+        question + " " + follow,
+      ))
+  );
+}
+
+function respectsMaterialHold(source: Evidence[], text: string) {
+  let hold = false;
+  for (const turn of source) {
+    if (turn.speaker !== "customer") continue;
+    if (
+      /\b(?:wait|hold) (?:for|until)\b[^.!?]{0,70}\b(?:cleared|approved|redacted)\b[^.!?]{0,30}\b(?:sample|logs?|data|documents?|files?|list)\b/i.test(
+        turn.text,
+      )
+    ) {
+      hold = true;
+    } else if (
+      /\b(?:actually|instead|in the meantime)\b[^.!?]{0,75}\b(?:you can|go ahead and|please) (?:use|send|share)\b/i.test(
+        turn.text,
+      ) &&
+      !/\b(?:don't|do not|cannot|can't|if|unless)\b/i.test(turn.text)
+    ) {
+      hold = false;
+    }
+  }
+  return (
+    !hold ||
+    !/\b(?:what|which|any|other|alternative|substitute)\b[^.!?]{0,50}\b(?:use[ds]?|send|share[ds]?|work with|provide[ds]?)\b[^.!?]{0,45}\b(?:while|instead|before|in the meantime)\b/i.test(
+      text,
     )
   );
 }
@@ -293,6 +322,24 @@ function concreteObstacle(source: Evidence[], proof: number[]) {
       ),
   );
 }
+
+export function reviewCoachingFinding(
+  finding: { need: string; coaching: string },
+  proof: number[],
+  source: Evidence[],
+) {
+  const coaching = reviewCommercialCopy(finding.coaching, proof, source)
+    .split(/(?<=[.!?])\s+(?=[A-Z])/)
+    .filter((line) => respectsMaterialHold(source, line))
+    .join(" ");
+  return {
+    need:
+      reviewCommercialCopy(finding.need, proof, source) ||
+      "Review the cited exchange for the buyer’s stated requirements.",
+    coaching: coaching || "Use the cited exchange to confirm any sales commitment.",
+  };
+}
+
 export async function jointCoach(
   source: Evidence[],
   offer: string,
@@ -351,9 +398,14 @@ export async function jointCoach(
   const buyer = proof.find((i) => source[i].speaker === "customer");
   // If a second clause mentions a protected identifier, discard it in full.
   // No characters from the rejected clause enter the saved card.
-  const need = clean(neutralFinding(raw.need)) || safePriority(raw.need),
-    coaching = clean(raw.coaching);
-  if (!need || !coaching || !proof.length) throw Error("Incomplete coaching evidence");
+  const rawNeed = clean(neutralFinding(raw.need)) || safePriority(raw.need);
+  const rawCoaching = clean(raw.coaching);
+  if (!rawNeed || !rawCoaching || !proof.length) throw Error("Incomplete coaching evidence");
+  const { need, coaching } = reviewCoachingFinding(
+    { need: rawNeed, coaching: rawCoaching },
+    proof,
+    source,
+  );
   // A date may be established in the terms and referenced in the action.
   // Allow only already cited turns to provide that missing timing evidence.
   const supportingIds = d.filter((i) =>
@@ -368,7 +420,7 @@ export async function jointCoach(
   const next = [action, detail].filter(Boolean).join(" ") || "No next action could be verified.";
   const actionEvidence = [...new Set([...(action ? used : []), ...(detail ? d : [])])];
   const evidence = [...new Set([...proof, ...actionEvidence])];
-  const finding = { need, coaching, next, evidence, actionEvidence };
+  const finding = { need, coaching, next, evidence, actionEvidence, proofEvidence: proof };
   let lines = raw;
   const models = [first.model];
   // A narrowly scoped second request is possible only for a completely

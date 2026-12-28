@@ -139,7 +139,7 @@ const act = new RegExp("\\b(" + actionWords + ")\\b", "g");
 const splitActions = new RegExp(
   "(?:,? (?:and|then|but|instead|however|while|yet|so) (?:then )?|, )(?=(?:(?:the|our|your|a|my|his|her) )?(?:(?:" +
     actorWords +
-    ") )?(?:will|shall|promised|agreed|committed|has|had|would|call|meet|speak|talk|" +
+    "|they|he|she) )?(?:will|shall|promised|agreed|committed|has|had|would|call|meet|speak|talk|reports?|reported|mentions?|mentioned|" +
     actionWords +
     ")\\b)",
 );
@@ -155,9 +155,31 @@ type Commitment = {
   money: string[];
   recipients: string[];
 };
+const relativeCommitment = new RegExp(
+  "^(?: (?:that|which))? ((?:the |our |your |my |a )?(?:" +
+    actorWords +
+    ")) (will|shall) (" +
+    actionWords +
+    ")\\b([^,.!?;]*)",
+);
+function expandRelativeCommitments(text: string) {
+  return [...text.matchAll(objectPattern)].flatMap((object) => {
+    const relative = text.slice(object.index + object[0].length).match(relativeCommitment);
+    return relative
+      ? [relative[1] + " " + relative[2] + " " + relative[3] + " the " + object[0] + relative[4]]
+      : [];
+  });
+}
 function extract(line: string, speaker?: Evidence["speaker"]) {
   const claims: Commitment[] = [];
-  for (const sentence of normal(line).split(/(?<=[.!?;])\s+/)) {
+  const segments = normal(line).split(/(?<=[.!?;])\s+/);
+  const expanded = segments.flatMap((segment) =>
+    speaker && segment.endsWith("?") ? [] : expandRelativeCommitments(segment),
+  );
+  for (const segment of [...segments, ...expanded]) {
+    const premise = segment.match(/^(?:since|given that|now that) ([^,?]+),\s*.+\?$/)?.[1];
+    if (premise && speaker) continue;
+    const sentence = premise ?? segment;
     if (sentence.endsWith("?") && !/^(?:i|we|the|our)\b/.test(sentence)) continue;
     if (speaker && sentence.endsWith("?")) continue;
     let previous: Commitment | undefined;
@@ -384,4 +406,12 @@ export function supportedCommitments(line: string, anchors: number[], source: Ev
         });
       }),
   );
+}
+
+export function reviewCommercialCopy(text: string, anchors: number[], source: Evidence[]) {
+  if (supportedCommitments(text, anchors, source)) return text;
+  return text
+    .split(/(?<=[.!?])\s+(?=[A-Z])/)
+    .filter((sentence) => supportedCommitments(sentence, anchors, source))
+    .join(" ");
 }

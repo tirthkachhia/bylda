@@ -207,3 +207,41 @@ it("requires geographic evidence throughout both fresh and stored follow-ups", a
   expect(packet?.state).toBe("withheld");
   expect(packet?.finding).toEqual(q.finding);
 });
+
+it("removes unsupported saved commitments everywhere and keeps the verified callback", () => {
+  const source = sourceTurns(
+    null,
+    "Buyer: Our legal team needs the current agreement. Thursday works for a call.\nRep: I will check which agreement applies. I will call on Thursday.",
+  );
+  const practice = exercise(
+    "We need the current agreement.",
+    "What does legal need to review first?",
+    "What detail would help them decide?",
+  );
+  const claim = "The manager will send the contract today.";
+  const finding = {
+    ...practice.finding!,
+    need: "The buyer needs the agreement.",
+    coaching: "Clarify the version. " + claim,
+    next: "Both agreed to a Thursday callback. " + claim,
+  };
+  practice.finding = { ...finding, need: claim };
+  practice.alternate = {
+    when: "If they need to see the terms",
+    follow: "Since the manager will send the contract today, what happens next?",
+  };
+  const packet = currentPacket(
+    [{ complete: true, terra: { revision: jointCoachRevision, practice, finding } }],
+    source,
+    jointCoachRevision,
+  );
+  expect(packet?.state).toBe("available");
+  expect(packet?.canGenerate).toBe(false);
+  expect(packet?.practice?.finding).toMatchObject({
+    need: "The buyer needs the agreement.",
+    coaching: "Clarify the version.",
+    next: "Both agreed to a Thursday callback.",
+  });
+  expect(packet?.practice?.alternate).toBeUndefined();
+  expect(practice.finding.need).toBe(claim);
+});
