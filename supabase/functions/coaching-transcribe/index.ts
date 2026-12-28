@@ -1,3 +1,4 @@
+import { shortSignal } from "../_shared/coaching/mp3-signal.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import {
   extensions,
@@ -79,7 +80,7 @@ Deno.serve(async (req) => {
       provider_name: "openai",
       actual_cost_usd: r.actualCostUsd,
       routing_reason: "coaching_transcriber",
-      metadata: { call_id },
+      metadata: { call_id, billed_seconds: r.billedSeconds },
     });
     if (error) console.error("Transcription receipt unavailable", error.code);
   };
@@ -103,11 +104,17 @@ Deno.serve(async (req) => {
           );
         }
         const blob = await response.blob();
+        const signal =
+          Deno.env.get("BYLDA_DISABLE_TIMED_AUDIO") === "true"
+            ? undefined
+            : await shortSignal(blob, ext).catch(() => undefined);
         const row = await transcribeOpenAI(
           blob.slice(0, blob.size, extensions[ext]),
           ext,
           key,
           meter,
+          fetch,
+          signal,
         );
         const { error: save } = await db
           .from("call_transcripts")

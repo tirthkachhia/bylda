@@ -72,12 +72,33 @@ export async function setCoachingStage(
 ): Promise<void> {
   const metadata = await getCallMetadata(env, callId, fetchImpl);
   let guard = "";
-  if (stage === "analysis_failed") {
+  if (stage === "analysis_failed" || stage === "failed") {
     // The analysis owner handles failures after it has claimed the call. A
     // late delivery can mark only an unchanged, still queued transcript.
-    if (!["queued", "transcribed"].includes(String(metadata.coaching_stage))) return;
-    guard = "&metadata->>coaching_stage=eq." + metadata.coaching_stage;
-    for (const key of ["behavior_attempt_id", "behavior_request_id", "coaching_updated_at"]) {
+    const previous = metadata.coaching_stage;
+    if (stage === "analysis_failed" && !["queued", "transcribed"].includes(String(previous)))
+      return;
+    // A late audio or score failure must never replace an analysis owner's progress.
+    if (
+      stage === "failed" &&
+      previous != null &&
+      !["queued", "transcribing", "scoring", "transcribed"].includes(String(previous))
+    )
+      return;
+    if (
+      stage === "failed" &&
+      extra.transcription_status === "failed" &&
+      (metadata.transcription_status === "completed" ||
+        previous === "scoring" ||
+        previous === "transcribed")
+    )
+      return;
+    for (const key of [
+      "coaching_stage",
+      "behavior_attempt_id",
+      "behavior_request_id",
+      "coaching_updated_at",
+    ]) {
       const value = metadata[key];
       guard +=
         "&metadata->>" +
@@ -105,6 +126,46 @@ export async function setCoachingStage(
   if (!res.ok) throw new Error(`Could not update call stage (${res.status})`);
 }
 
+const TRANSCRIPT_TIMEOUT_MS = 350_000;
+
+/** A dropped stream does not prove that the remote model stopped processing. */
+export class TranscriptReceiptUnknown extends Error {
+  readonly delaySeconds: number;
+  constructor(started: number) {
+    super("Transcription interrupted. Retry the saved recording.");
+    this.delaySeconds = Math.max(
+      30,
+      Math.ceil((started + TRANSCRIPT_TIMEOUT_MS - Date.now()) / 1000) + 10,
+    );
+  }
+}
+
+/** Only after a lost receipt. Read the row ID, never the transcript content. */
+export async function hasSavedTranscript(
+  env: Env,
+  callId: string,
+  organizationId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<boolean> {
+  const query = new URLSearchParams({
+    call_id: "eq." + callId,
+    organization_id: "eq." + organizationId,
+    select: "id",
+    limit: "1",
+  });
+  try {
+    const response = await fetchImpl(env.SUPABASE_URL + "/rest/v1/call_transcripts?" + query, {
+      headers: headers(env),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return false;
+    const rows: unknown = await response.json();
+    return Array.isArray(rows) && typeof rows[0]?.id === "string" && !!rows[0].id;
+  } catch {
+    return false;
+  }
+}
+
 // Raw audio and the OpenAI credential stay on the storage side of this bridge.
 // Receipts are returned only after the validated transcript is durable.
 export async function requestTranscript(
@@ -113,24 +174,32 @@ export async function requestTranscript(
   delivery: string,
   send: FetchLike = fetch,
 ): Promise<string | null> {
+  const started = Date.now();
   try {
     const response = await send(env.SUPABASE_URL + "/functions/v1/coaching-transcribe", {
       method: "POST",
       redirect: "manual",
-      signal: AbortSignal.timeout(350000),
+      signal: AbortSignal.timeout(TRANSCRIPT_TIMEOUT_MS),
       headers: {
         Authorization: "Bearer " + env.COACHING_WORKER_SECRET,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ call_id: callId, delivery }),
     });
+    if ([408, 502, 504, 524].includes(response.status)) throw new TranscriptReceiptUnknown(started);
     if (response.ok) {
-      const result = (await response.json()) as { saved?: boolean; error?: string };
+      const result = (await response.json()) as {
+        saved?: boolean;
+        error?: string;
+        retry?: boolean;
+      };
       if (result.saved === true) return null;
       if (typeof result.error === "string" && result.error) return result.error;
+      if (result.retry !== true) throw new TranscriptReceiptUnknown(started);
     }
   } catch {
     /* Never include request details or raw provider responses in persisted errors. */
+    throw new TranscriptReceiptUnknown(started);
   }
   throw new Error("Transcription interrupted. Retry the saved recording.");
 }

@@ -6,11 +6,13 @@
 // Chunking keeps every invocation under Cloudflare's per-invocation subrequest cap.
 import type { BaseEnv, MessageBatchLike, QueueLike } from "./env.ts";
 import {
+  hasSavedTranscript,
   requestTranscript,
   setCoachingStage,
   triggerAnalysis,
   triggerCanonicalAnalysis,
   transcriptionClaim,
+  TranscriptReceiptUnknown,
 } from "./supabase.ts";
 import { scoreChunk, type ScoreChunk } from "./score.ts";
 
@@ -40,7 +42,20 @@ export type TranscribeMessage = {
 };
 
 export const MAX_ENQUEUE_ITEMS = 50;
-const MAX_ATTEMPTS = 3; // keep in step with wrangler.jsonc consumers[].max_retries
+const MAX_ATTEMPTS = 3;
+// The queues permit three retries after the initial delivery. Only preparations
+// before model work can use the spare attempt. Keep the 90s recovery window.
+const PREPARATION_RETRIES = [2, 8, 80];
+
+class PreparationError extends Error {}
+
+async function prepare<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch {
+    throw new PreparationError("Could not prepare the saved call for processing. Retry the call.");
+  }
+}
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -180,7 +195,8 @@ async function enqueueScoring(msg: TranscribeMessage, env: Env): Promise<void> {
 
 /** One scoring chunk; enqueues the next or finishes with analysis. Scoring problems never block analysis. */
 async function processScoreMessage(msg: TranscribeMessage, env: Env): Promise<void> {
-  if (!msg.chunk) await setCoachingStage(env, msg.call_id, "scoring", { scoring_error: null });
+  if (!msg.chunk)
+    await prepare(() => setCoachingStage(env, msg.call_id, "scoring", { scoring_error: null }));
   let outcome: Awaited<ReturnType<typeof scoreChunk>>;
   try {
     outcome = await scoreChunk(env, msg.call_id, msg.chunk);
@@ -260,24 +276,36 @@ export async function processMessage(
     await processScoreMessage(msg, env);
     return "done";
   }
-  const state = await transcriptionClaim(env, {
-    p_call: msg.call_id,
-    p_org: msg.organization_id,
-    p_user: msg.user_id,
-    p_path: msg.audio_path,
-    p_delivery: deliveryId,
-  });
-  if (state === "busy" || state === "complete") return "done";
-  if (state === "saved") {
-    await enqueueScoring(msg, env);
-    return "done";
-  }
+  const state = await prepare(() =>
+    transcriptionClaim(env, {
+      p_call: msg.call_id,
+      p_org: msg.organization_id,
+      p_user: msg.user_id,
+      p_path: msg.audio_path,
+      p_delivery: deliveryId,
+    }),
+  );
+  if (state === "busy") return "done";
+  let release = true;
   try {
+    // Also release an earlier delivery lease after recovering a lost receipt.
+    // The release RPC is conditional on the exact delivery ID.
+    if (state === "complete") return "done";
+    if (state === "saved") {
+      await enqueueScoring(msg, env);
+      return "done";
+    }
     return await transcribeRecording(msg, env, deliveryId);
+  } catch (error) {
+    // The same queue ID can reclaim a reservation. Keep competing deliveries
+    // out while waiting for an uncertain response to become a durable transcript.
+    if (error instanceof TranscriptReceiptUnknown && !lastAttempt) release = false;
+    throw error;
   } finally {
-    await transcriptionClaim(env, { p_call: msg.call_id, p_delivery: deliveryId }, true).catch(
-      (error) => console.error("[transcriber] release reservation", String(error)),
-    );
+    if (release)
+      await transcriptionClaim(env, { p_call: msg.call_id, p_delivery: deliveryId }, true).catch(
+        (error) => console.error("[transcriber] release reservation", String(error)),
+      );
   }
 }
 
@@ -286,8 +314,15 @@ async function transcribeRecording(
   env: Env,
   delivery: string,
 ): Promise<"done" | "failed"> {
-  await setCoachingStage(env, msg.call_id, "transcribing", { coaching_error: null });
-  const failure = await requestTranscript(env, msg.call_id, delivery);
+  await prepare(() => setCoachingStage(env, msg.call_id, "transcribing", { coaching_error: null }));
+  const failure = await requestTranscript(env, msg.call_id, delivery).catch(async (error) => {
+    if (
+      error instanceof TranscriptReceiptUnknown &&
+      (await hasSavedTranscript(env, msg.call_id, msg.organization_id))
+    )
+      return null;
+    throw error;
+  });
   if (failure) {
     await setCoachingStage(env, msg.call_id, "failed", {
       coaching_error: failure,
@@ -319,6 +354,13 @@ export default {
   async queue(batch: MessageBatchLike<TranscribeMessage>, env: Env): Promise<void> {
     for (const message of batch.messages) {
       const msg = message.body;
+      const started = Date.now();
+      const sent =
+        "timestamp" in message && message.timestamp instanceof Date
+          ? message.timestamp.getTime()
+          : NaN;
+      let result = "failed";
+      let delaySeconds = 0;
       try {
         const outcome = await processMessage(
           msg,
@@ -326,10 +368,11 @@ export default {
           message.id,
           message.attempts >= MAX_ATTEMPTS,
         );
+        result = outcome;
         if (outcome === "waiting") {
           // Native leases expire after four minutes. Retry this delivery instead
           // of starting a second chain. Queue retry limits and the DLQ still apply.
-          message.retry({ delaySeconds: 245 });
+          delaySeconds = 245;
         } else message.ack();
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
@@ -338,20 +381,48 @@ export default {
         if (error instanceof AnalysisContinuationError) {
           // A checkpoint exists. Even at exhaustion retain the message for the
           // queue's dead-letter handling instead of silently losing the next step.
-          message.retry({ delaySeconds: 30 * message.attempts });
+          delaySeconds = 30 * message.attempts;
+          result = "continuation_retry";
+        } else if (
+          error instanceof PreparationError &&
+          message.attempts <= PREPARATION_RETRIES.length
+        ) {
+          delaySeconds = PREPARATION_RETRIES[message.attempts - 1];
+          result = "preparation_retry";
         } else if (exhausted) {
           if (msg.kind !== "canonical")
             await setCoachingStage(
               env,
               msg.call_id,
               msg.kind === "analyze" ? "analysis_failed" : "failed",
-              { coaching_error: text },
+              {
+                coaching_error: text,
+                ...((!msg.kind || msg.kind === "transcribe") &&
+                (error instanceof PreparationError || error instanceof TranscriptReceiptUnknown)
+                  ? { transcription_status: "failed" }
+                  : {}),
+              },
             ).catch(() => undefined);
           message.ack();
         } else {
-          message.retry({ delaySeconds: 30 * message.attempts });
+          const uncertain =
+            (msg.kind === "transcribe" || !msg.kind) && error instanceof TranscriptReceiptUnknown;
+          delaySeconds = uncertain
+            ? Math.max(error.delaySeconds, 30 * message.attempts)
+            : 30 * message.attempts;
+          result = uncertain ? "receipt_pending" : "retry";
         }
       }
+      if (delaySeconds) message.retry({ delaySeconds });
+      console.info({
+        event: "coaching_queue_delivery",
+        kind: msg.kind ?? "transcribe",
+        attempt: message.attempts,
+        age_ms: Number.isFinite(sent) ? Math.max(0, started - sent) : null,
+        work_ms: Date.now() - started,
+        result,
+        delay_seconds: delaySeconds,
+      });
     }
   },
 };

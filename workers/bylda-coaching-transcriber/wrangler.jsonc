@@ -23,12 +23,14 @@
       {
         "queue": "coaching-transcribe-queue",
         "binding": "TRANSCRIBE_QUEUE",
+        "delivery_delay": 0,
       },
       {
         // Scoring chunks take seconds; on their own queue they never wait behind
         // ten-minute transcriptions.
         "queue": "coaching-score-queue",
         "binding": "SCORE_QUEUE",
+        "delivery_delay": 0,
       },
     ],
     "consumers": [
@@ -36,6 +38,7 @@
         "queue": "coaching-transcribe-queue",
         // One leased recording per invocation.
         "max_batch_size": 1,
+        "max_batch_timeout": 0,
         "max_retries": 3,
         "dead_letter_queue": "coaching-transcribe-dlq",
       },
@@ -43,6 +46,7 @@
         "queue": "coaching-score-queue",
         // One chunk per invocation: each chunk already uses most of the 50-subrequest cap.
         "max_batch_size": 1,
+        "max_batch_timeout": 0,
         "max_retries": 3,
         "dead_letter_queue": "coaching-transcribe-dlq",
       },

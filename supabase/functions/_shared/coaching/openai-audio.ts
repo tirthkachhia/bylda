@@ -1,3 +1,5 @@
+import { timedSpeech, timedModel, failedRole } from "./timed-audio.ts";
+import type { Signal } from "./audio-check.ts";
 import { coachingResponse, reviewModel } from "../pal/coaching-responses.ts";
 import { validateStructuredTranscript } from "./transcript-parse.ts";
 import { flattenTranscript, toSpeakerSegments } from "./transcript-flatten.ts";
@@ -15,6 +17,7 @@ export const extensions: Record<string, string> = {
   flac: "audio/flac",
 };
 export type Receipt = {
+  billedSeconds?: number;
   model: string;
   tokensIn: number | null;
   tokensOut: number | null;
@@ -84,9 +87,15 @@ export async function transcribeOpenAI(
   key: string,
   meter: (r: Receipt) => Promise<void>,
   send: typeof fetch = fetch,
+  signal?: Signal,
 ) {
   if (!audio.size || audio.size > maxAudioBytes || !Object.hasOwn(extensions, ext))
     throw new RecordingError("Choose a valid recording up to 25 MB or upload a TXT transcript.");
+  if (signal && ext === "mp3") {
+    const quick = await timedSpeech(audio, signal, key, meter, send);
+    if (quick)
+      return buildTranscript(quick.turns, "R", "C", timedModel, quick.role_model, quick.usage);
+  }
   const form = new FormData();
   form.set("model", audioModel);
   form.set("response_format", "diarized_json");
@@ -133,6 +142,7 @@ export async function transcribeOpenAI(
   const labels = [...new Set(turns.map((t) => t.speaker))];
   const sample = turns.length > 40 ? [...turns.slice(0, 28), ...turns.slice(-12)] : turns;
   const role = { type: "integer", enum: [-1, ...labels.map((_, i) => i)] };
+  const roleStart = Date.now();
   const result = await coachingResponse(
     {
       model: reviewModel,
@@ -156,7 +166,10 @@ export async function transcribeOpenAI(
     },
     key,
     send,
-  );
+  ).catch(async (err) => {
+    await meter(failedRole(err, roleStart));
+    throw err;
+  });
   const rep = result.toolResult?.rep,
     customer = result.toolResult?.customer;
   const valid = (n: unknown): n is number =>
@@ -171,14 +184,23 @@ export async function transcribeOpenAI(
     status: identified ? "succeeded" : "failed",
   });
   if (!identified) throw new RecordingError(unclear);
+  return buildTranscript(turns, labels[rep], labels[customer], audioModel, result.model, usage);
+}
+function buildTranscript(
+  turns: Segment[],
+  rep: string,
+  customer: string,
+  model: string,
+  roleModel: string,
+  usage: unknown,
+) {
   const parsed = validateStructuredTranscript({
     language: "und",
     turns: turns.map((t, i) => ({
       text: t.text,
       start: stamp(t.start),
       end: stamp(t.end),
-      speaker:
-        t.speaker === labels[rep] ? "rep" : t.speaker === labels[customer] ? "customer" : "unknown",
+      speaker: t.speaker === rep ? "rep" : t.speaker === customer ? "customer" : "unknown",
       overlap: i > 0 && turns[i - 1].end > t.start,
     })),
   });
@@ -190,9 +212,9 @@ export async function transcribeOpenAI(
     structured_turns: verified,
     structured_meta: {
       schema_version: parsed.transcript.schema_version,
-      model: audioModel,
+      model,
       provider: "openai",
-      role_model: result.model,
+      role_model: roleModel,
       generated_at: new Date().toISOString(),
       usage,
     },

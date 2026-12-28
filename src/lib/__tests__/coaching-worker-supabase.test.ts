@@ -71,6 +71,26 @@ const requestOf = (f: ReturnType<typeof vi.fn>, call: number) =>
   f.mock.calls[call] as unknown as [string, RequestInit];
 
 describe("getCallMetadata / setCoachingStage", () => {
+  it.each(["scoring", "transcribed", "analyzing", "analyzed", "analysis_failed"])(
+    "does not replace %s with a stale recording error",
+    async (coaching_stage) => {
+      const f = fetchSequence([json([{ metadata: { coaching_stage } }])]);
+      await setCoachingStage(env, "c", "failed", { transcription_status: "failed" }, f);
+      expect(f).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("guards terminal failures against a newer stage or heartbeat", async () => {
+    const f = fetchSequence([
+      json([{ metadata: { coaching_stage: "scoring", coaching_updated_at: "start" } }]),
+      json([]),
+    ]);
+    await setCoachingStage(env, "c", "failed", { coaching_error: "Score queue unavailable" }, f);
+    const query = new URL(requestOf(f, 1)[0]).searchParams;
+    expect(query.get("metadata->>coaching_stage")).toBe("eq.scoring");
+    expect(query.get("metadata->>coaching_updated_at")).toBe("eq.start");
+    expect(query.get("metadata->>behavior_attempt_id")).toBe("is.null");
+  });
   it("merges existing metadata and writes the stage", async () => {
     const f = fetchSequence([
       json([{ metadata: { audio_path: "a.mp3", transcription_status: "queued" } }]),

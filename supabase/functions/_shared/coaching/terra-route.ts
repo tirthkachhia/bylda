@@ -1,3 +1,4 @@
+import { reviewAppointment } from "./appointment.ts";
 import { attributePractice } from "./practice-attribution.ts";
 import { scopeAssent } from "./assent-scope.ts";
 import {
@@ -153,8 +154,20 @@ export function currentPacket(
     ? scopeAssent(reviewCommercialCopy(finding.next, action, source), action, source) ||
       "No next action could be verified."
     : finding.next;
+  const appointment = joint ? reviewAppointment(next, source) : undefined;
   const reviewed = joint
-    ? { ...finding, ...reviewCoachingFinding(finding, proof, source), next }
+    ? {
+        ...finding,
+        ...reviewCoachingFinding(finding, proof, source),
+        next,
+        ...(appointment
+          ? {
+              next: appointment.text || "No next action could be verified.",
+              actionEvidence: appointment.evidence,
+              evidence: [...new Set([...proof, ...appointment.evidence])],
+            }
+          : {}),
+      }
     : finding;
   const alternate = practice?.alternate;
   const validAlternate =

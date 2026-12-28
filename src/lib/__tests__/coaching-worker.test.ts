@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, {
   parseEnqueueItems,
   processMessage,
@@ -70,6 +70,164 @@ describe("parseEnqueueItems", () => {
     expect(parseEnqueueItems({ items: [{ ...item, user_id: undefined }] })).toBeNull();
     expect(parseEnqueueItems({ items: Array(51).fill(item) })).toBeNull();
     expect(parseEnqueueItems(null)).toBeNull();
+  });
+});
+
+describe("queue delivery and retry safety", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function delivery(attempts: number, body = item) {
+    return {
+      id: "delivery",
+      body,
+      timestamp: new Date(Date.now() - 500),
+      attempts,
+      ack: vi.fn(),
+      retry: vi.fn(),
+    };
+  }
+
+  it.each([
+    ["transcribe", 1, 2],
+    ["score", 1, 2],
+    ["transcribe", 2, 8],
+    ["score", 3, 80],
+  ] as const)(
+    "retries %s preparation attempt %d after %ds without starting model work",
+    async (kind, attempts, delaySeconds) => {
+      const { env, sendScore } = makeEnv();
+      const fetcher = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => new Response(null, { status: 503 }));
+      const info = vi.spyOn(console, "info").mockImplementation(() => {});
+      const message = delivery(attempts, { ...item, kind });
+      await worker.queue({ messages: [message] }, env);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(String(fetcher.mock.calls[0][0])).toContain("/rest/v1/");
+      expect(sendScore).not.toHaveBeenCalled();
+      expect(message.retry).toHaveBeenCalledWith({ delaySeconds });
+      expect(message.ack).not.toHaveBeenCalled();
+      const report = info.mock.calls[0][0];
+      expect(report).toMatchObject({
+        event: "coaching_queue_delivery",
+        kind,
+        attempt: attempts,
+        result: "preparation_retry",
+        delay_seconds: delaySeconds,
+      });
+      expect(report.age_ms).toBeGreaterThanOrEqual(500);
+      expect(report.work_ms).toBeGreaterThanOrEqual(0);
+      expect(Object.keys(report).sort()).toEqual([
+        "age_ms",
+        "attempt",
+        "delay_seconds",
+        "event",
+        "kind",
+        "result",
+        "work_ms",
+      ]);
+    },
+  );
+
+  function bridge(receipt: () => Response, savedAtDisconnect = false) {
+    let saved = false;
+    const transcribe = vi.fn(receipt);
+    const release = vi.fn();
+    const patches: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/call_transcripts"))
+        return Response.json(savedAtDisconnect ? [{ id: "receipt" }] : []);
+      if (path.endsWith("/claim_coaching_transcription"))
+        return Response.json(saved ? "saved" : "claimed");
+      if (path.endsWith("/release_coaching_transcription")) {
+        release(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 204 });
+      }
+      if (path.endsWith("/calls")) {
+        if (init?.method !== "PATCH")
+          return Response.json([{ metadata: { coaching_stage: "transcribing" } }]);
+        patches.push(JSON.parse(String(init.body)).metadata);
+        return new Response(null, { status: 204 });
+      }
+      if (path.endsWith("/coaching-transcribe")) return transcribe();
+      throw new Error("Unexpected fixture request");
+    });
+    return {
+      transcribe,
+      release,
+      patches,
+      save: () => {
+        saved = true;
+      },
+    };
+  }
+
+  it("holds the reservation after a torn stream, then recovers one saved transcript without another provider call", async () => {
+    const { env, sendScore } = makeEnv();
+    env.BYLDA_COACHING_MODE = "joint-v14";
+    const { transcribe, release, save } = bridge(() => new Response('{"saved":'));
+    const first = delivery(1);
+    await worker.queue({ messages: [first] }, env);
+    expect(first.retry.mock.calls[0][0].delaySeconds).toBeGreaterThanOrEqual(350);
+    expect(first.ack).not.toHaveBeenCalled();
+    expect(release).not.toHaveBeenCalled();
+    expect(sendScore).not.toHaveBeenCalled();
+    save();
+    const second = delivery(2);
+    await worker.queue({ messages: [second] }, env);
+    expect(second.ack).toHaveBeenCalledOnce();
+    expect(second.retry).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledWith({ p_call: item.call_id, p_delivery: "delivery" });
+    expect(transcribe).toHaveBeenCalledOnce();
+    expect(sendScore).toHaveBeenCalledOnce();
+    expect(sendScore).toHaveBeenCalledWith([{ body: expect.objectContaining({ kind: "score" }) }]);
+  });
+
+  it("recovers a committed transcript immediately after a lost response", async () => {
+    const { env, sendScore } = makeEnv();
+    const { release, transcribe, patches } = bridge(
+      () => new Response(null, { status: 504 }),
+      true,
+    );
+    const message = delivery(1);
+    await worker.queue({ messages: [message] }, env);
+    expect(patches.at(-1)).toMatchObject({
+      coaching_stage: "scoring",
+      transcription_status: "completed",
+    });
+    expect(transcribe).toHaveBeenCalledOnce();
+    expect(sendScore).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
+
+  it("keeps ordinary backoff for an explicit transient bridge failure", async () => {
+    const { env, sendScore } = makeEnv();
+    const { release } = bridge(() => Response.json({ retry: true }));
+    const message = delivery(2);
+    await worker.queue({ messages: [message] }, env);
+    expect(release).toHaveBeenCalledOnce();
+    expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 });
+    expect(message.ack).not.toHaveBeenCalled();
+    expect(sendScore).not.toHaveBeenCalled();
+  });
+
+  it("records a definitive recording error without retrying or scoring", async () => {
+    const { env, sendScore } = makeEnv();
+    const { release, patches } = bridge(() => Response.json({ error: "Upload TXT" }));
+    const message = delivery(1);
+    await worker.queue({ messages: [message] }, env);
+    expect(patches.at(-1)).toMatchObject({
+      coaching_stage: "failed",
+      transcription_status: "failed",
+      coaching_error: "Upload TXT",
+    });
+    expect(release).toHaveBeenCalledOnce();
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+    expect(sendScore).not.toHaveBeenCalled();
   });
 });
 

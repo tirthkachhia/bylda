@@ -1,3 +1,4 @@
+import { reviewAppointment } from "./appointment.ts";
 import { completeBranch } from "./practice-continuation.ts";
 import { selectedTime } from "./selected-time.ts";
 import { rehearsalFocus } from "./rehearsal-focus.ts";
@@ -592,16 +593,24 @@ export async function jointCoach(
   );
   const primary = checkedClause(raw.action, a, source);
   const used = !primary && a.length ? [...new Set([...a, ...supportingIds])] : a;
-  const action = primary || checkedClause(raw.action, used, source),
-    detail = checkedClause(raw.detail, d, source);
+  const action = primary || checkedClause(raw.action, used, source);
+  const checkedDetail = checkedClause(raw.detail, d, source);
+  // A duplicated appointment in detail must not reintroduce a superseded slot.
+  const detail =
+    checkedDetail && !reviewAppointment(checkedDetail, source, visible) ? checkedDetail : "";
   const recovered = action
     ? null
     : (selectedTime(raw.action, a, source, visible) ?? acceptedHandoff(source, visible));
+  const initial = action || recovered?.text || "";
+  const appointment = reviewAppointment(initial, source, visible);
   const next =
-    [action || recovered?.text, detail].filter(Boolean).join(" ") ||
+    [appointment?.text ?? initial, detail].filter(Boolean).join(" ") ||
     "No next action could be verified.";
   const actionEvidence = [
-    ...new Set([...(action ? used : (recovered?.evidence ?? [])), ...(detail ? d : [])]),
+    ...new Set([
+      ...(appointment?.evidence ?? (action ? used : (recovered?.evidence ?? []))),
+      ...(detail ? d : []),
+    ]),
   ];
   const evidence = [...new Set([...proof, ...actionEvidence])];
   const finding = { need, coaching, next, evidence, actionEvidence, proofEvidence: proof };
