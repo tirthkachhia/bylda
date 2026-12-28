@@ -26,6 +26,39 @@ export function meetingEvidence(text: string, anchors: number[], source: Evidenc
       return topics.every((w) => available.has(w)) ? all : prefix + noun;
     },
   );
+  // A conflict can rule out one proposal without explaining a subsequent
+  // move to a third slot. Require the buyer to link the reason to that change.
+  result = result
+    .replace(
+      /\b(because of|due to|owing to) (?:an? |the |their |his |her )?(?:(?:earlier|scheduling|calendar|work|meeting|appointment|time|schedule) |\d{1,2}:\d{2} ){0,3}(?:conflict|overlap|clash)(?=[.!?;]|$)/gi,
+      (claim, _, at: number) => {
+        const prior =
+          result
+            .slice(0, at)
+            .split(/[!?;]|\.(?:\s|$)/)
+            .at(-1) ?? "";
+        const slots = prior.match(/\b\d{1,2}:\d{2}\b/g) ?? [];
+        if (
+          !slots.length ||
+          !/\b(?:chang\w*|mov\w*|reschedul\w*|switch\w*|instead|replac\w*)\b/i.test(prior)
+        )
+          return claim;
+        const reasonTime = claim.match(/\b\d{1,2}:\d{2}\b/)?.[0];
+        const linked = buyer.some((t) => {
+          const times = t.text.match(/\b\d{1,2}:\d{2}\b/g) ?? [];
+          return (
+            slots.every((slot) => times.some((x) => x === slot)) &&
+            (!reasonTime || times.some((x) => x === reasonTime)) &&
+            /\b(?:because|due to|owing to)\b[^.?!]{0,55}\b(?:conflict|clash|overlap)\b/i.test(
+              t.text,
+            ) &&
+            !/\b(?:not|never|maybe|possibly|if|no)\b|\?/i.test(t.text)
+          );
+        });
+        return linked ? claim : "";
+      },
+    )
+    .replace(/ +([.!?;])/g, "$1");
   // Strip an uncited device type even when the phone conversation is agreed.
   if (!buyer.some((t) => /\b(?:cell(?:phone)?|mobile)\b/i.test(t.text))) {
     result = result.replace(

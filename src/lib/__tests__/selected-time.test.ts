@@ -88,3 +88,15 @@ it("requires the buyer device preference in cited evidence", () => {
   expect(scopeAssent(line, [0], t)).toBe("The buyer agreed to someone calling them tomorrow.");
   expect(scopeAssent(line, [0, 1], t)).toBe(line);
 });
+it("does not carry the reason for turning down one time into a later change", () => {
+  const t = sourceTurns(
+    null,
+    "Customer: I have a call at 8:00 so could we do 9:00?\nRep: We can offer 10:00.\nCustomer: That works.",
+  );
+  const claim = "The buyer agreed to 10:00, moving from 9:00 because of an 8:00 conflict.";
+  expect(scopeAssent(claim, [0, 1, 2], t)).toBe("The buyer agreed to 10:00, moving from 9:00.");
+  t[2].text = "Let's move from 9:00 to 10:00 because of an 8:00 conflict.";
+  expect(scopeAssent(claim, [0, 1, 2], t)).toBe(claim);
+  t[2].text = "It was not because of an 8:00 conflict that we moved from 9:00 to 10:00.";
+  expect(scopeAssent(claim, [0, 1, 2], t)).toBe("The buyer agreed to 10:00, moving from 9:00.");
+});
