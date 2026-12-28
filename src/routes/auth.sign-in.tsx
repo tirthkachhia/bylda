@@ -62,6 +62,7 @@ export function SignIn() {
   };
   return (
     <AuthShell
+      screen="sign-in"
       title="Sign in"
       action={
         <>
