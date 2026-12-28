@@ -51,7 +51,24 @@ export function askSubject(question: string) {
     /\b(?:(?:answer|open|begin|start|pick up) (?:(?:his|her|their|my|our|the|those|these|that|this|a) )?(?:phone|calls?|conversations?)|greet (?:the |his |her |their )?(?:caller|customer|buyer|prospect)s?|(?:call )?(?:openings?|openers?|opening lines?|greetings?))$/.test(
       q,
     );
+  // Rep-owned questions can include a topic before the name. Match only
+  // explicit rep roles and call ownership, never arbitrary names in dialogue.
   const candidate =
+    q.match(
+      /^(?:(?:can|could|would) you )?(?:coach|train|give feedback to|give advice to) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?: (?:on|about|with|for) .+)?$/u,
+    )?.[1] ??
+    q.match(
+      /^what (?:should|could|can) (?:i|we) (?:tell|teach|show) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:about|regarding|to improve) (?:his|her|their) (?:calls?|pitch|intro|discovery|closing|openers?|follow[ -]?ups?|performance)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:what|which|where|how|look|find|show|summarize|identify|spot|analyze) [^"“”'?]{0,100}\b(?:in|from|across|throughout|on) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s (?:calls?|conversations?|meetings?|demos?|pitches|recordings?)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:which|what) (?:objections?|concerns?|questions?|patterns?|issues?|challenges?|mistakes?) (?:keep |kept |are |were )?(?:coming up|come up|recurring|repeating|most common|common) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+    )?.[1] ??
+    q.match(
+      /^what (?:are|were|do|did) (?:prospects|buyers|customers|leads) (?:push(?:ing)? back on|ask(?:ing)? about|object(?:ing)? to) (?:with|when talking to) ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
+    )?.[1] ??
     q.match(
       /\b(?:feedback|advice|suggestions|recommendations) (?:do you have|would you give) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2})$/u,
     )?.[1] ??
@@ -136,14 +153,22 @@ export function followsEvidence(
     /^(?:and |what about |how about |any |show me |give me |more on )/,
     "",
   );
+  const reference =
+    /^(?:(?:what|which) (?:happened|came|was said) (?:next|before|after|right after|just before)(?: that| this)?|what (?:did (?:the )?(?:rep|buyer|prospect|customer|caller|seller) (?:say|ask|do) (?:next|in response|after that)|was (?:the )?(?:buyer|prospect|customer|caller|seller|rep)'s (?:response|reply|reaction))|(?:show me |give me |where (?:is|are) )?(?:the )?(?:exact |original |supporting )?(?:quotes?|evidence|timestamp|source|transcript|wording)(?: for (?:that|this))?)$/.test(
+      q,
+    ) ||
+    /^(?:(?:write|give me|show me|draft) (?:a |an |the )?(?:\w+ )?(?:version|follow[ -]?up email|email|response|reply|script)(?: (?:based on|for|to) (?:that|this|it))?|make (?:it|that|this) sound (?:more |less )?(?:like me|natural|formal|professional|pushy|friendly)|how (?:could|should|can|would) (?:i|we|you) (?:respond|reply|react) to (?:that|this|it))$/.test(
+      q,
+    );
   const continuation =
+    reference ||
     topic.test(fragment) ||
     /^(?:why(?: not| so| is that)?|how (?:so|come)|what (?:else|next|now|went wrong|worked|would you say|should i say(?: instead)?)|where exactly|go (?:on|deeper)|be (?:specific|more specific)|expand|elaborate|explain(?: that)?|keep going|show me|prove it|back (?:it|that) up|which (?:one|calls?)|give me (?:one|more|another(?: example)?)|try again|say that again|shorter|simpler|less (?:salesy|formal|pushy)|more (?:direct|natural|specific|casual|concise)|(?:make|keep) (?:it|that|this) (?:shorter|simpler|tighter|clearer|(?:more|less) [a-z]+)|(?:rewrite|rephrase|fix|shorten|tighten|simplify|expand on) (?:that|this|it)|(?:write|draft|give me|show me) (?:a |an |another |the )?(?:better |shorter |stronger |new |exact )?(?:version|one|line|script|reply|response|follow[ -]?up|example|opener)|turn (?:that|it|this) into (?:a |an )?(?:script|email|text))$/.test(
       q,
     );
   return (
     !subject.name &&
-    (!subject.self || /^what should i say(?: instead)?$/.test(q)) &&
+    (!subject.self || reference || /^what should i say(?: instead)?$/.test(q)) &&
     !/\b(?:team|everyone|(?:all|other|across|new|different|every) (?:the |my |our )?(?:calls?|reps?|sellers?|agents?)|my (?:calls?|performance|pipeline|numbers)|workspace|leaderboard|company[ -]wide|compare|versus|vs|(?:the|this|selected) (?:rep|agent|representative|seller))\b/.test(
       q,
     ) &&

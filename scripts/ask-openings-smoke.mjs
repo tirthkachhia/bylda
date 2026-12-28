@@ -28,6 +28,11 @@ registerHooks({
         url: "data:text/javascript,export const createClient=globalThis.fakeClient",
         shortCircuit: true,
       };
+    if (spec.endsWith("/pal/index.ts") && ctx.parentURL?.endsWith("/coaching-ask/index.ts"))
+      return {
+        url: "data:text/javascript,export const callPAL=(r)=>globalThis.mockAskModel(r),buildUsageRows=()=>({creditRow:{}})",
+        shortCircuit: true,
+      };
     return next(spec, ctx);
   },
 });
@@ -135,6 +140,7 @@ globalThis.fakeClient = (_, key) => ({
       },
       async insert(entry) {
         assert.equal(key, "service");
+        if (table === "credit_ledger") return { error: null };
         assert.equal(table, "coaching_ask_history");
         if (failedSave) return { error: true };
         history.unshift(entry);
@@ -350,3 +356,55 @@ await ask(exact, undefined, undefined, 503);
 console.log(
   "Passed multi-call, pagination, selection, personal, membership, history and storage checks.",
 );
+
+// A bad second claim cannot suppress a separately verified observation.
+// Exercise the real handler, including its history and citation projection.
+failedSave = false;
+let attempts = 0;
+const discovery = "What discovery questions did the rep ask?";
+const line = "What do you use for payroll?";
+rows.unshift(run(91, ben, line));
+globalThis.mockAskModel = async (req) => {
+  attempts++;
+  const input = JSON.parse(req.userPrompt);
+  assert.equal(input.question, discovery);
+  const source = input.sources.find((s) => s.text === line);
+  assert(source);
+  if (attempts === 1)
+    return {
+      model: "fixture",
+      toolResult: {
+        segments: [
+          { text: "The rep asked what the buyer uses for payroll.", source_ids: [source.id] },
+          {
+            text: "The buyer approved the budget.",
+            source_ids: [input.sources.find((s) => s.id !== source.id).id],
+          },
+        ],
+      },
+    };
+  assert(req.tool.parameters.properties.reviews.items.required.includes("standalone_example"));
+  return {
+    model: "fixture",
+    toolResult: {
+      reviews: [
+        {
+          claim_id: "answer-0",
+          verdict: "supported",
+          standalone_example: true,
+          quotes: [{ turn_id: source.turn_id, quote: line }],
+        },
+        { claim_id: "answer-1", verdict: "insufficient", standalone_example: false, quotes: [] },
+      ],
+    },
+  };
+};
+const partial = await ask(discovery, undefined, { kind: "call", id: uuid(91) });
+assert.equal(attempts, 2);
+assert.match(partial.answer, /asked what the buyer uses for payroll/);
+assert.doesNotMatch(partial.answer, /budget/);
+assert.equal(partial.citations.length, 1);
+assert.equal(partial.citations[0].text, line);
+assert.deepEqual(history[0].citations, partial.citations);
+assert.equal(history[0].answer, partial.answer);
+console.log("Passed partial evidence and history checks.");

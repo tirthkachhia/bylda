@@ -328,3 +328,36 @@ it.each([
   expect(sources.map((t) => t.turn_id)).toEqual(expect.arrayContaining([26, 27, 28]));
   expect(evidenceFallback(q, sources, [], false).citations).toEqual([]);
 });
+
+it.each([
+  "What happened after that?",
+  "Show me the exact quote",
+  "What did the buyer say next?",
+  "Where is the evidence?",
+  "What was the buyer's response?",
+  "Give me a sharper version",
+  "Make it sound more like me",
+  "How could I respond to that?",
+  "Draft a follow-up email based on that",
+])("anchors a continuation to the selected answer for %s", (q) => {
+  expect(followsEvidence(q, lastAnswer)).toBe(true);
+  expect(followsEvidence(q)).toBe(false);
+});
+it.each([
+  "What patterns do you notice in Ben's calls?",
+  "What are prospects pushing back on with Ben?",
+  "Which objections keep coming up for Ben?",
+  "Could you coach Ben on price?",
+  "What should I tell Ben about his calls?",
+])("prefers an explicit rep to old context for %s", (q) => {
+  expect(askSubject(q).name).toBe("ben");
+  expect(followsEvidence(q, lastAnswer)).toBe(false);
+});
+it.each([
+  "What did the caller mean by “coach Ben on price”?",
+  "Did the buyer mention Ben?",
+  "Show me an email from Ben",
+  "How did the rep respond to Ben?",
+])("keeps names in buyer context out of rep selection for %s", (q) => {
+  expect(askSubject(q).name).toBeUndefined();
+});
