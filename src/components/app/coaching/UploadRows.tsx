@@ -17,8 +17,12 @@ function formatSize(bytes: number) {
 export function UploadRows({
   items,
   onTime,
+  onRetry,
+  retryDisabled,
 }: {
   items: UploadItem[];
+  onRetry: (index: number) => void;
+  retryDisabled: boolean;
   onTime?: (index: number, value: string) => void;
 }) {
   if (!items.length) return null;
@@ -53,6 +57,17 @@ export function UploadRows({
                 ? "Uploading recording"
                 : LABEL[item.status]}
           </span>
+          {item.status === "failed" && item.importId && (
+            <button
+              type="button"
+              className="justify-self-start text-sm underline disabled:opacity-50"
+              aria-label={`Retry ${item.file.name}`}
+              disabled={retryDisabled}
+              onClick={() => onRetry(index)}
+            >
+              Retry
+            </button>
+          )}
           {item.status === "uploading" && item.progress !== undefined && item.progress < 1 && (
             <div
               className="page30-upload-progress col-span-2"

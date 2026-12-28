@@ -28,7 +28,7 @@ export type ImportInput = {
 export type ImportResult = {
   callId: string;
   /** "queued" means the Gemini worker owns the rest; the list refreshes as it progresses. */
-  status: "queued_analysis" | "saved_no_transcript" | "queued";
+  status: "queued_analysis" | "saved_no_transcript" | "queued" | "analyzed";
 };
 
 async function failureMessage(response: InvokeResponse, fallback: string) {
@@ -89,8 +89,16 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   const imported = await deps.invoke("import-call", body);
   if (imported.error || imported.data?.error)
     throw new Error(await failureMessage(imported, "Import failed"));
-  if (imported.data?.coaching_stage === "queued") return { callId: importId, status: "queued" };
-  if (!imported.data?.transcript_available)
+  const stage = imported.data?.coaching_stage;
+  if (stage === "queued" || stage === "transcribing") return { callId: importId, status: "queued" };
+  if (imported.data?.already_imported) {
+    if (stage === "analyzed") return { callId: importId, status: "analyzed" };
+    if (stage === "transcribed" || stage === "scoring" || stage === "analyzing")
+      return { callId: importId, status: "queued_analysis" };
+  }
+  if (typeof imported.data?.transcript_available !== "boolean")
+    throw new Error("The call save was not confirmed. Retry this file to check its status.");
+  if (!imported.data.transcript_available)
     return { callId: importId, status: "saved_no_transcript" };
   const analyzed = await deps.invoke("coaching-rescore", { call_id: importId, mode: "analyze" });
   if (analyzed.error || analyzed.data?.error)

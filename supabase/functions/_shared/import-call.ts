@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
+import { coachingProcessingState } from "./coaching/processing-state.ts";
 
 export const importHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,7 +50,8 @@ async function enqueueTranscription(item: {
     body: JSON.stringify({ items: [item] }),
     signal: AbortSignal.timeout(15000),
   });
-  if (!res.ok) throw new Error(`Transcription queue returned ${res.status}`);
+  if (!res.ok || (await res.json())?.queued !== 1)
+    throw new Error("Missing transcription queue receipt");
 }
 
 /** Caller authenticates the user before entering this shared import pipeline. */
@@ -165,17 +167,77 @@ export async function importCall(
     content_type: contentType,
   };
   // Retries use a stable import id, scoped to its creator and workspace.
-  const { data: existing } = await client
+  const { data: existing, error: lookupError } = await client
     .from("calls")
-    .select("id,user_id,organization_id,metadata")
+    .select("id,user_id,organization_id,rep_id,metadata")
     .eq("id", callId)
     .maybeSingle();
+  if (lookupError) return json({ error: "Could not check this import. Retry." }, 503);
   if (
     existing &&
     (existing.user_id !== user.id || existing.organization_id !== body.organization_id)
   )
     return json({ error: "Import ID already in use" }, 409);
+  // Reserve before sending. A lost receipt must never reset a worker that
+  // advanced while /enqueue was in flight. A crash before dispatch leaves a
+  // short recoverable reservation, distinct from an acknowledged queue job.
+  const reservation = useGemini
+    ? {
+        coaching_stage: "queued",
+        coaching_updated_at: new Date().toISOString(),
+        coaching_error: null,
+        coaching_enqueue_id: crypto.randomUUID(),
+      }
+    : {};
+  const replaceMetadata = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+    client
+      .from("calls")
+      .update({ metadata: after })
+      .eq("id", callId)
+      .eq("user_id", user.id)
+      .eq("organization_id", queueItem.organization_id)
+      .eq("metadata", JSON.stringify(before))
+      .select("id")
+      .maybeSingle();
+  async function dispatch(reserved: Record<string, unknown>, retry: boolean) {
+    const settled = { ...reserved };
+    delete settled.coaching_enqueue_id;
+    const accepted = await enqueueTranscription(queueItem).then(
+      () => true,
+      () => false,
+    );
+    const failure =
+      "Call saved. We could not confirm transcription was queued. Retry this recording.";
+    const result = await replaceMetadata(
+      reserved,
+      accepted
+        ? settled
+        : {
+            ...settled,
+            coaching_stage: "failed",
+            coaching_error: failure,
+          },
+    );
+    // No matching row means the worker or another writer already advanced.
+    // Never restore the old snapshot or dispatch again inside this request.
+    if (!accepted) return json({ error: failure }, 502);
+    if (result.error)
+      return json({ error: "Recording queued. Check the call before retrying." }, 503);
+    return json({
+      call_id: callId,
+      ...(retry ? { already_imported: true } : {}),
+      transcript_available: false,
+      transcription_status: "queued",
+      coaching_stage: "queued",
+    });
+  }
   if (existing) {
+    if (
+      useGemini &&
+      (existing.metadata?.audio_path !== audioPath ||
+        (!source && existing.rep_id !== (repId ?? null)))
+    )
+      return json({ error: "This import belongs to a different recording or rep." }, 409);
     const { data: saved, error: readError } = await client
       .from("call_transcripts")
       .select("id")
@@ -183,6 +245,30 @@ export async function importCall(
       .limit(1)
       .maybeSingle();
     if (readError) return json({ error: "Could not check saved transcript" }, 500);
+    const stage = existing.metadata?.coaching_stage;
+    const updated = existing.metadata?.coaching_updated_at;
+    const pending = stage === "queued" && existing.metadata?.coaching_enqueue_id;
+    if (useGemini && pending && Date.now() - Date.parse(updated) < 60000)
+      return json(
+        { error: "Still confirming the upload. Check the call or retry in a minute." },
+        409,
+      );
+    const resuming = saved ? !source : useGemini;
+    if (
+      resuming &&
+      !pending &&
+      (stage === "analyzed" || !coachingProcessingState(stage, updated).canRetry)
+    ) {
+      // Return an existing receipt, even if the transcript arrived while
+      // the first response was lost. The client must not queue a rescore.
+      return json({
+        call_id: callId,
+        already_imported: true,
+        transcript_available: !!saved,
+        transcription_status: existing.metadata.transcription_status,
+        coaching_stage: stage,
+      });
+    }
     if (!saved && transcript) {
       const { error } = await client.from("call_transcripts").insert({
         call_id: callId,
@@ -205,29 +291,18 @@ export async function importCall(
         );
     }
     if (useGemini && !saved) {
-      // Re-queue a retried import whose transcript never arrived; the worker's write is idempotent.
-      try {
-        await enqueueTranscription(queueItem);
-        await client
-          .from("calls")
-          .update({
-            metadata: { ...existing.metadata, coaching_stage: "queued", coaching_error: null },
-          })
-          .eq("id", callId)
-          .eq("user_id", user.id);
-      } catch (error) {
-        return json(
-          { error: error instanceof Error ? error.message : "Transcription could not be queued" },
-          502,
-        );
-      }
+      const reserved = { ...existing.metadata, ...reservation };
+      const { data: claimed, error } = await replaceMetadata(existing.metadata, reserved);
+      if (error) return json({ error: "Could not prepare transcription. Retry." }, 503);
+      if (!claimed)
+        return json({ error: "Processing changed. Check the call before retrying." }, 409);
+      return dispatch(reserved, true);
     }
     return json({
       call_id: callId,
       already_imported: true,
       transcript_available: !!saved || !!transcript,
       transcription_status: transcriptionStatus,
-      coaching_stage: useGemini && !saved ? "queued" : undefined,
     });
   }
   const metadata = {
@@ -238,7 +313,7 @@ export async function importCall(
     supplied_details: details,
     transcription_status: transcriptionStatus,
     permission_confirmed_at: new Date().toISOString(),
-    ...(useGemini ? { coaching_stage: "queued" } : {}),
+    ...reservation,
   };
   const { error: callError } = await client.from("calls").insert({
     id: callId,
@@ -261,30 +336,7 @@ export async function importCall(
     metadata,
   });
   if (callError) return json({ error: "Could not save call; your audio remains uploaded" }, 500);
-  if (useGemini) {
-    try {
-      await enqueueTranscription(queueItem);
-    } catch (error) {
-      await client
-        .from("calls")
-        .update({
-          metadata: {
-            ...metadata,
-            coaching_stage: "failed",
-            coaching_error: error instanceof Error ? error.message : "queue failed",
-          },
-        })
-        .eq("id", callId)
-        .eq("user_id", user.id);
-      return json({ error: "Call saved, but transcription could not be queued. Retry." }, 502);
-    }
-    return json({
-      call_id: callId,
-      transcript_available: false,
-      transcription_status: "queued",
-      coaching_stage: "queued",
-    });
-  }
+  if (useGemini) return dispatch(metadata, false);
   if (transcript) {
     const { error } = await client.from("call_transcripts").insert({
       call_id: callId,

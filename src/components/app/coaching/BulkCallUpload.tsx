@@ -54,11 +54,14 @@ export function BulkCallUpload({
     }
   }
 
-  async function start() {
+  async function start(retryIndex?: number) {
     if (running || selecting || !consent) return;
     setRunning(true);
     for (let i = 0; i < items.length; i++) {
-      if (items[i].status !== "queued") continue;
+      const item = items[i];
+      if (retryIndex !== undefined) {
+        if (i !== retryIndex || item.status !== "failed" || !item.importId) continue;
+      } else if (item.status !== "queued") continue;
       updateItem(i, { status: "uploading" });
       try {
         const result = await importRecording(
@@ -138,6 +141,8 @@ export function BulkCallUpload({
       <div className="mt-4">
         <UploadRows
           items={items}
+          onRetry={(index) => void start(index)}
+          retryDisabled={running || selecting || !consent}
           onTime={
             running || selecting
               ? undefined
@@ -153,7 +158,8 @@ export function BulkCallUpload({
         {selecting && <p role="status">Checking selected recordings…</p>}
         {items.some((item) => item.status === "failed" && item.importId) && (
           <p className="text-xs">
-            Choose a failed file again to retry it. Clear the list first to start a separate import.
+            Retry keeps the same call and reuses uploaded audio. Clear the list to start a separate
+            import.
           </p>
         )}
       </div>
