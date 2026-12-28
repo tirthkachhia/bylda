@@ -155,7 +155,7 @@ describe("OpenAI recording bridge", () => {
       expect.objectContaining({
         body: JSON.stringify({ call_id: "c", delivery: "d" }),
         headers: { Authorization: "Bearer worker", "Content-Type": "application/json" },
-        redirect: "error",
+        redirect: "manual",
       }),
     );
   });
@@ -165,6 +165,7 @@ describe("OpenAI recording bridge", () => {
     ).resolves.toBe("Use TXT");
     for (const result of [
       Response.json({ retry: true }),
+      Response.redirect("https://other.invalid"),
       new Response("private", { status: 503 }),
       Response.json({}),
     ]) {

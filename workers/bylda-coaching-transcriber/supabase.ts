@@ -116,7 +116,7 @@ export async function requestTranscript(
   try {
     const response = await send(env.SUPABASE_URL + "/functions/v1/coaching-transcribe", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(350000),
       headers: {
         Authorization: "Bearer " + env.COACHING_WORKER_SECRET,
