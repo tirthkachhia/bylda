@@ -149,3 +149,22 @@
   background: #242521;
   color: #fff;
 }
+
+.b2-script-reason {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+}
+
+.b2-script-reason select {
+  min-height: 36px;
+  max-width: 100%;
+  padding-inline: 0.55rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 0.45rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}

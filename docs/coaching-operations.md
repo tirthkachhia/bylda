@@ -28,6 +28,11 @@ If the new worker switch is active, revert that worker first. Set the Supabase s
 
 The call review asks “Would you use this script?” on shared rehearsals. Each viewer can change their own answer. A negative answer opens a review item at the next check. Read the current counts with `select * from coaching_ops.feedback`. Ratings apply to the specific analysis version and never trigger regeneration. Treat missing votes as unknown.
 
+Negative ratings can include an optional predefined reason. An administrator can group
+first-use feedback in `coaching_ops.feedback_reasons` by workspace and run. The view contains
+reason counts rather than free-text comments or user IDs. Apply the feedback-reason migration
+before releasing the updated practice endpoint and frontend.
+
 The recorded spend view combines native and canonical receipts with worker audio and scoring usage by call. It counts optional Ask and practice requests separately. Costs on a recording accumulate over a rolling 24 hours, including retries or repeated tests. Null categories mean no recorded charge in that category. Check for missing receipts before drawing conclusions. Repeated questions can take the optional total over one cent without exceeding the core analysis target. Workspace-wide requests with no single call are only in the stage breakdown.
 
 ## Fresh audio

@@ -2,6 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invokeEdge } from "@/lib/invokeEdge";
 import type { Practice } from "../../../../supabase/functions/_shared/coaching/next-call-practice";
+import {
+  isScriptFeedbackReason,
+  scriptFeedbackReasons,
+  type ScriptFeedbackReason,
+} from "../../../../supabase/functions/_shared/coaching/script-feedback";
 import { Action, Go } from "../primitives";
 import { useWorkspace } from "../context";
 import { HandoffEvidence, PracticeScript } from "./PracticeScript";
@@ -17,6 +22,7 @@ type Result = {
   version?: number;
   shared?: boolean;
   useful?: boolean;
+  reason?: ScriptFeedbackReason | null;
   canGenerate?: boolean;
   practice?: Practice;
   finding?: Practice["finding"];
@@ -71,20 +77,33 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
     onSettled: () => cache.invalidateQueries({ queryKey }),
   });
   const rate = useMutation({
-    mutationFn: async (useful: boolean) => {
-      const r = await invokeEdge<{ state: string }>(
+    mutationFn: async (feedback: { useful: boolean; reason?: ScriptFeedbackReason | null }) => {
+      const r = await invokeEdge<{
+        state: string;
+        useful?: boolean;
+        reason?: ScriptFeedbackReason | null;
+      }>(
         "coaching-practice",
-        { call_id: call, run_id: run, action: "rate", useful },
+        { call_id: call, run_id: run, action: "rate", ...feedback },
         { retries: 0, timeoutMs: 15000 },
       );
       if (r.state !== "rated") throw Error("Refresh this review");
-      return useful;
+      return {
+        useful: r.useful ?? feedback.useful,
+        reason: r.reason === undefined ? feedback.reason : r.reason,
+      };
     },
     retry: false,
-    onSuccess: (useful) =>
-      cache.setQueryData<Result>(queryKey, (old) => (old ? { ...old, useful } : old)),
+    onSuccess: (feedback) =>
+      cache.setQueryData<Result>(queryKey, (old) => (old ? { ...old, ...feedback } : old)),
   });
   const data = q.data;
+  if (q.isPending)
+    return (
+      <p role="status" className="b2-meta">
+        Checking for next-call practice…
+      </p>
+    );
   if (q.isError)
     return (
       <p className="b2-meta">
@@ -123,12 +142,37 @@ export function NextCallPractice({ call, run }: { call: string; run: string }) {
                   type="button"
                   disabled={rate.isPending}
                   aria-pressed={data.useful === useful}
-                  onClick={() => rate.mutate(useful)}
+                  onClick={() => rate.mutate({ useful, ...(useful ? { reason: null } : {}) })}
                 >
                   {useful ? "Yes" : "No"}
                 </button>
               ))}
-              {rate.isError ? (
+              {data.useful === false && (
+                <label className="b2-script-reason">
+                  <span>
+                    What didn’t work? <span className="b2-meta">(optional)</span>
+                  </span>
+                  <select
+                    disabled={rate.isPending}
+                    value={data.reason ?? ""}
+                    onChange={(event) => {
+                      const reason = event.currentTarget.value;
+                      if (reason === "" || isScriptFeedbackReason(reason))
+                        rate.mutate({ useful: false, reason: reason || null });
+                    }}
+                  >
+                    <option value="">Choose a reason</option>
+                    {Object.entries(scriptFeedbackReasons).map(([reason, label]) => (
+                      <option key={reason} value={reason}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {rate.isPending ? (
+                <span role="status">Saving…</span>
+              ) : rate.isError ? (
                 <span role="alert">Couldn’t save. Try again.</span>
               ) : (
                 rate.isSuccess && <span role="status">Saved</span>

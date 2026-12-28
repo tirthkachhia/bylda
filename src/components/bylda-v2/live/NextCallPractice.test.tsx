@@ -202,3 +202,50 @@ it("rates the authorized shared script without generating it again", async () =>
   expect(no.getAttribute("aria-pressed")).toBe("true");
   expect(edge).toHaveBeenCalledTimes(1);
 });
+
+it("restores, updates, and clears an optional reason without fetching another rehearsal", async () => {
+  edge.mockResolvedValueOnce({
+    shared: true,
+    state: "available",
+    useful: false,
+    reason: "wrong_context",
+    practice: {
+      question: "Which deadline matters?",
+      when: "If they answer",
+      follow: "What comes next?",
+      turn: 1,
+    },
+  });
+  await render(true);
+  edge.mockReset();
+  const select = host.querySelector("select")!;
+  expect(select.value).toBe("wrong_context");
+  edge.mockResolvedValueOnce({ state: "rated", useful: false, reason: "unsupported_claim" });
+  await act(async () => {
+    select.value = "unsupported_claim";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await settle();
+  expect(edge.mock.calls[0][1]).toEqual({
+    call_id: "call",
+    run_id: "run",
+    action: "rate",
+    useful: false,
+    reason: "unsupported_claim",
+  });
+  expect(select.value).toBe("unsupported_claim");
+  edge.mockResolvedValueOnce({ state: "rated", useful: true, reason: null });
+  const yes = [...host.querySelectorAll("button")].find((button) => button.textContent === "Yes")!;
+  await act(async () => yes.click());
+  await settle();
+  expect(edge.mock.calls[1][1]).toEqual({
+    call_id: "call",
+    run_id: "run",
+    action: "rate",
+    useful: true,
+    reason: null,
+  });
+  expect(yes.getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector("select")).toBeNull();
+  expect(edge).toHaveBeenCalledTimes(2);
+});

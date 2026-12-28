@@ -45,6 +45,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { coachingCors, coachingJson as json } from "../_shared/coaching/admin-access.ts";
 import { isAskUuid } from "../_shared/coaching/ask-context.ts";
 import { previewContext } from "../_shared/coaching/practice-preview.ts";
+import { isScriptRating } from "../_shared/coaching/script-feedback.ts";
 import { loadSalesContext } from "../_shared/coaching/load-sales-context.ts";
 import {
   generatePractice,
@@ -67,7 +68,8 @@ Deno.serve(async (req: Request) => {
     !isAskUuid(input?.call_id) ||
     !isAskUuid(input?.run_id) ||
     !["read", "generate", "preview", "rate"].includes(input?.action) ||
-    (input?.action === "rate" && (typeof input.useful !== "boolean" || input.kind !== undefined)) ||
+    (input?.action === "rate" &&
+      (input.kind !== undefined || !isScriptRating(input.useful, input.reason))) ||
     (input?.action === "preview" && input.kind === "correction")
   )
     return json({ error: "Select a reviewed call." }, 400);
@@ -296,29 +298,43 @@ Deno.serve(async (req: Request) => {
       const packet = currentPacket(job.data.results, info.source, src.review_protocol);
       if (!packet) return unavailable();
       if (packet.practice && input.action === "rate") {
-        const { error } = await db.from("coaching_script_ratings").upsert(
-          {
-            run_id: info.run.id,
-            user_id: user.id,
-            useful: input.useful,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "run_id,user_id" },
-        );
-        return error
+        const { data: saved, error } = await db
+          .from("coaching_script_ratings")
+          .upsert(
+            {
+              run_id: info.run.id,
+              user_id: user.id,
+              useful: input.useful,
+              ...(input.useful
+                ? { reason: null }
+                : input.reason === undefined
+                  ? {}
+                  : { reason: input.reason }),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "run_id,user_id" },
+          )
+          .select("useful,reason")
+          .single();
+        return error || !saved
           ? json({ error: "Rating could not be saved." }, 503)
-          : json({ state: "rated", useful: input.useful });
+          : json({ state: "rated", useful: saved.useful, reason: saved.reason });
       }
       if (input.action === "rate") return unavailable();
       const rating = packet.practice
         ? await db
             .from("coaching_script_ratings")
-            .select("useful")
+            .select("useful,reason")
             .eq("run_id", info.run.id)
             .eq("user_id", user.id)
             .maybeSingle()
         : null;
-      return json({ ...packet, version: info.sales?.version, useful: rating?.data?.useful });
+      return json({
+        ...packet,
+        version: info.sales?.version,
+        useful: rating?.data?.useful,
+        reason: rating?.data?.reason,
+      });
     }
     if (input.action === "rate") return unavailable();
     const pilot =
