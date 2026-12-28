@@ -1308,7 +1308,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
         guardrail:
           "Avoid sending an invite, choosing a contact channel or restarting a pitch without permission.",
         methodIds: ["handoff"],
-        cue: /\b(?:send (?:me|us) (?:a|an|the) (?:calendar )?invit(?:e|ation)|put (?:it|that) on (?:my|our) calendar|(?:monday|tuesday|wednesday|thursday|friday) (?:works for me|will work|at [0-9])|call me (?:on|after|at|next))\b/i,
+        cue: /\b(?:send (?:me|us) (?:a|an|the) (?:calendar )?invit(?:e|ation)|put (?:it|that) on (?:my|our) calendar|(?:monday|tuesday|wednesday|thursday|friday) (?:works for me|will work|at [0-9]{1,2}(?::[0-5][0-9])?)|call me (?:on|after|at|next))\b/i,
         promptHint:
           "Keep the accepted date, timing or channel that was stated. Ask only about the missing calendar detail, and separate availability from agreement.",
       },
