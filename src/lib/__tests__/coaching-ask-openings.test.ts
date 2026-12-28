@@ -87,3 +87,95 @@ it("keeps coaching follow-ups on the cited openings and recognizes a new subject
   );
   expect(askSubject("How did the buyer answer the phone?").descriptive).toBe(false);
 });
+import {
+  retrieve,
+  evidenceFallback,
+} from "../../../supabase/functions/_shared/coaching/ask-retrieval";
+it.each([
+  "Which objections did Ben face?",
+  "What should Ben practice?",
+  "What is Ben’s win rate?",
+  "How many deals did Ben win?",
+  "Give me feedback for Ben",
+  "Rewrite Ben’s pitch",
+  "How was Ben doing?",
+  "What did Ben miss?",
+  "Does Ben listen?",
+])("resolves authorized subject for %s", (q) => expect(askSubject(q).name).toBe("ben"));
+it("skips connection checks but does not invent a rep", () => {
+  const turns = sourceTurns(
+    null,
+    "Customer: Hello?\nRep: Hello?\nCustomer: Hello.\nRep: Hi, this is Alex from the office.",
+  );
+  expect(firstRepLine(turns)?.turn_id).toBe(3);
+  expect(firstRepLine(turns.slice(0, 2))?.turn_id).toBe(1);
+});
+it("retrieves saved analysis only for intact and undisputed evidence", () => {
+  const turns = sourceTurns(null, "Customer: It won't fit.\nRep: What would need to change?");
+  const run = {
+    id: "r",
+    kind: "canonical" as const,
+    rep_id: "b",
+    call_id: "c",
+    source_snapshot: { resolved_turns: turns },
+  };
+  const hint = {
+    run_id: "r",
+    call_id: "c",
+    behavior_key: "clarification",
+    observed: true,
+    explanation: "Asked about fit",
+    evidence: { rep: [turns[1]], buyer: [turns[0]] },
+    coaching_canonical_disputes: [],
+  };
+  const { sources, notes } = retrieve(
+    "How did the rep handle objections?",
+    [run, run],
+    [
+      hint,
+      { ...hint, coaching_canonical_disputes: [{ status: "open" }] },
+      { ...hint, run_id: "stale" },
+      { ...hint, evidence: { rep: [{ ...turns[1], text: "Something else." }] } },
+    ],
+    false,
+    false,
+    [],
+    new Map(),
+  );
+  expect(notes).toHaveLength(1);
+  expect(notes[0].source_ids).toEqual(["2", "1"]);
+  expect(sources).toHaveLength(2);
+  const gap = evidenceFallback("Did the rep clarify?", sources, notes, false);
+  expect(gap.answer).toContain(turns[1].text);
+  expect(gap.answer).not.toContain(hint.explanation);
+  expect(evidenceFallback("What about the budget?", sources, notes, false).citations).toEqual([]);
+});
+it("ranks actual exchange relevance before sample limits without losing a second rep", () => {
+  const runs = Array.from({ length: 16 }, (_, i) => ({
+    id: "r" + i,
+    kind: "canonical" as const,
+    rep_id: i === 14 ? "a" : "b",
+    call_id: "c" + i,
+    source_snapshot: {
+      resolved_turns: sourceTurns(
+        null,
+        i === 15 ? "Customer: We have a renewal in May." : "Rep: Hello.",
+      ),
+    },
+  }));
+  const result = retrieve(
+    "What about renewal?",
+    runs,
+    [],
+    false,
+    false,
+    [],
+    new Map([
+      ["a", "Ada"],
+      ["b", "Ben"],
+    ]),
+  );
+  expect(result.sources[0].call_id).toBe("c15");
+  expect(result.profiles[1].rep).toBe("Ada");
+  expect(result.profiles).toHaveLength(6);
+});

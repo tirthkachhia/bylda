@@ -286,7 +286,7 @@ export function gap(r: SaleRow) {
 export function salesQuestion(q: string) {
   return (
     !/\b(?:assign|send|schedule|publish|create|edit|delete|update|export)\b/i.test(q) &&
-    /\b(?:crm (?:result|outcome|status|deal)s?|sales (?:result|outcome)s?|deals? (?:did we )?(?:won|lost|closed|win|lose)|(?:win|won|lose|lost|closed|open) (?:the |this |these |that |any |a )?(?:deals?|sales?|opportunit(?:y|ies))|win rate|meetings? (?:were |actually )?(?:held|happen|take place)|held meetings?|close rate|closed[- ]won|conversion rate|did (?:this|we|it|they) (?:close|convert|win))\b/i.test(
+    /\b(?:crm (?:result|outcome|status|deal)s?|sales (?:result|outcome)s?|deals? (?:did [\p{L}'-]+(?: [\p{L}'-]+)? )?(?:won|lost|closed|win|lose)|(?:win|won|lose|lost|closed|open) (?:the |this |these |that |any |a )?(?:deals?|sales?|opportunit(?:y|ies))|win rate|meetings? (?:were |actually )?(?:held|happen|take place)|held meetings?|close rate|closed[- ]won|conversion rate|did (?:this|we|it|they) (?:close|convert|win))\b/iu.test(
       q,
     )
   );

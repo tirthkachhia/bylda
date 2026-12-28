@@ -13,20 +13,46 @@ export function askSubject(question: string) {
     /\b(?:(?:answer|open|begin|start|pick up) (?:(?:his|her|their|my|our|the|those|these|that|this|a) )?(?:phone|calls?|conversations?)|greet (?:the |his |her |their )?(?:caller|customer|buyer|prospect)s?|(?:call )?(?:openings?|openers?|opening lines?|greetings?))$/.test(
       q,
     );
-  const subject =
+  const candidate =
+    q.match(
+      /^(?:how many|which) (?:deals|sales|opportunities|meetings) (?:did|has) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:win|lose|close|book|hold|convert|won|lost|closed)\b/u,
+    )?.[1] ??
+    q.match(
+      /\b(?:win rate|sales outcomes?|crm outcomes?|close rate|conversion rate|closed deals?|lost deals?|won deals?) for ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)$/u,
+    )?.[1] ??
+    q.match(
+      /^(?:what|which) (?:[\p{L}-]+ ){1,4}?(?:did|does|should|could|can) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|hear|handle|face|miss|get|improve|make|work|try|use|encounter|receive|raise|address|discuss|do|say|set|agree|book|commit|win|lose|close)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:did|does|could|should|can|has|is|was) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:ask|handle|improve|make|try|use|address|set|agree|book|commit|win|lose|close|confirm|follow|identify|explain|listen|doing|getting|able|ever|mention|say|secure|schedule|introduce)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:how(?: well)?|what|where|why) (?:is|was|did|does|can|should|could) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?) (?:doing|handling|performing|struggling|improving|need|struggle|miss|try|work|focus|change|practice|use|book|secure|listen|set|confirm|win|lose|end|sound|get|respond|say|ask)\b/u,
+    )?.[1] ??
+    q.match(
+      /^(?:(?:show|give|tell|write|rewrite|draft|summarize|review|analyze|rate|evaluate|assess|improve|compare)(?: me)?(?: about)?|what (?:is|are|were|was)|how (?:is|are|was|were)|what's) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)'s\s/u,
+    )?.[1] ??
+    q.match(
+      /\b(?:script|feedback|advice|coaching|tips|suggestions|next steps?|practice|recommendations?|calls?|openings?) (?:for|by|from|on) ([\p{L}'-]+(?: [\p{L}'-]+){0,2}?)(?:$| (?:on|about|for|to|when|based|using|if|in) )/u,
+    )?.[1] ??
     q.match(
       /^(?:how(?: well)?|what|when|where|why) (?:did|does|do|is|was|should|could|can) ([\p{L}'-]+(?: [\p{L}'-]+){0,3}?) (?:improve|answer|open|begin|start|pick up|greet|respond|say|handle|address|ask|react|introduce|close|deal|perform|do|follow up|pitch|explain|discuss|qualify|overcome|manage)\b/u,
     )?.[1] ??
     q.match(
       /^(?:(?:show|give|tell)(?: me)?(?: about)?|what (?:are|were|was)|summarize|review|analyze|compare) ([\p{L}'-]+(?: [\p{L}'-]+){0,3}?)'s (?:call|opening|greeting|opener|performance|objection|conversation|pitch|response|follow-up)/u,
     )?.[1];
+  const subject = candidate?.replace(/'s$/, "");
   const self =
     subject === "i" ||
     (aboutOpening && /\bmy (?:calls?|openings?|greetings?)$/.test(q) && !subject);
   const generic =
-    /^(?:i|we|he|she|they|you|(?:the |my |our |this |that )?(?:rep|representative|agent|seller|caller|buyer|prospect|client|lead|contact|manager|person|other person|customer|team|reps|agents|sales rep|sales team)|everyone|people|anyone)$/;
+    /^(?:i|me|us|myself|my|we|he|his|him|her|hers|she|they|them|their|you|this|that|today|tomorrow|yesterday|(?:the |my |our |this |that )?(?:rep|representative|agent|seller|caller|buyer|prospect|client|lead|contact|manager|person|other person|customer|team|reps|agents|sales rep|sales team)|everyone|people|anyone)$/;
   const name =
-    subject && !generic.test(subject) && !/^(?:the|that|this|my|our|a|an|your) /.test(subject)
+    subject &&
+    !generic.test(subject) &&
+    !/^(?:the|that|this|my|our|a|an|your|his|her|their|me|us|he|she|i|we|they|you|next|last|these|those|all|each|every) /.test(
+      subject,
+    )
       ? subject
       : undefined;
   // Only a plain descriptive request can be answered by direct extraction.
@@ -43,7 +69,16 @@ export function askSubject(question: string) {
     !/\b(?:and|compare|versus|vs|should|well|better|today|yesterday|last|first|before|after|why|improve|rate)\b/.test(
       q,
     );
-  return { name, self, aboutOpening, descriptive };
+  return {
+    name,
+    self,
+    aboutOpening:
+      aboutOpening ||
+      /\b(?:openers?|opening|openings|greetings?|answer (?:his|her|their|the|my) calls?|start (?:his|her|the|their) calls?|introduc(?:e|tion))\b/.test(
+        q,
+      ),
+    descriptive,
+  };
 }
 
 // A follow-up about the same openings must use the same retained calls.
@@ -112,6 +147,24 @@ export function firstRepLine(turns: Evidence[]) {
     /\b(?:leave (?:your |a )?message|after the (?:tone|beep)|voice ?mailbox)\b/i.test(line.text)
   )
     return;
+  // A connection check is often followed immediately by the real introduction.
+  if (/^\s*(?:hello|hi|hey|yes|yeah|okay|can you hear me)[?.,!\s]*$/i.test(line.text)) {
+    const next = turns
+      .slice(0, 6)
+      .find(
+        (t) =>
+          t.turn_id > line.turn_id &&
+          t.speaker === "rep" &&
+          Number.isSafeInteger(t.turn_id) &&
+          t.turn_id <= 5 &&
+          (t.start_s == null || (t.start_s >= 0 && t.start_s <= 30)) &&
+          /\b(?:is (?:this|[a-z]+)|speak|speaking|calling|this is|i am|i'm|looking for|help|assist|my name|available)\b/i.test(
+            t.text,
+          ) &&
+          !/\b(?:message|voicemail|beep|tone)\b/i.test(t.text),
+      );
+    if (next) return next;
+  }
   return line;
 }
 
@@ -132,6 +185,11 @@ export function openingAnswer(lines: AskSource[], repName?: string) {
   const n = lines.length;
   const texts = lines.map((line) => normalized(line.text));
   const greetings = texts.filter((t) => hello.test(t)).length;
+  const requested = texts.filter((t) =>
+    /\b(?:is this|(?:speak|talk) (?:to|with)|is (?:he|she|[a-z]+) (?:in|available)|are (?:they|either of them) in|is (?:um )?[a-z]+[?,. ]+(?:is )?(?:he|she|they|in|available))\b/i.test(
+      t,
+    ),
+  ).length;
   const offers = texts.filter((t) => help.test(t)).length;
   const named = repName
     ? texts.filter((t) => {
@@ -148,9 +206,13 @@ export function openingAnswer(lines: AskSource[], repName?: string) {
     n === 1
       ? `I found one recorded opening for ${repName ? who : "the rep"}.`
       : greetings
-        ? `${who} opened ${count(greetings)} sampled calls with a greeting.`
+        ? `${who} used a greeting in ${count(greetings)} sampled calls.`
         : `I checked ${n} recorded openings from ${repName ? who : "the rep"}.`;
   const details = [
+    requested &&
+      (requested === 1
+        ? "1 check for the intended contact"
+        : requested + " checks for the intended contact"),
     named && `${named} ${named === 1 ? "introduction" : "introductions"} by name`,
     offers && `${offers} ${offers === 1 ? "offer" : "offers"} to help`,
   ].filter(Boolean);
@@ -160,7 +222,9 @@ export function openingAnswer(lines: AskSource[], repName?: string) {
       : lead;
   const used = new Set<string>();
   const examples: string[] = [];
-  for (const line of lines) {
+  for (const line of [...lines].sort(
+    (a, b) => Number(b.text.length > 12) - Number(a.text.length > 12),
+  )) {
     const snippet = quote(line.text);
     if (!snippet || used.has(normalized(snippet))) continue;
     used.add(normalized(snippet));

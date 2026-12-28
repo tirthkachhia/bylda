@@ -1,3 +1,4 @@
+import { askSubject, matchAskRep } from "../../../supabase/functions/_shared/coaching/ask-openings";
 import { loadCoachingCallsPage, type CoachingCall } from "@/lib/coaching/calls";
 import { askWorkspace, askHistoryQuery } from "@/lib/coaching/ask-workspace";
 import { questionScope } from "./ask-scope";
@@ -134,11 +135,31 @@ export function createLiveService(
             ...message,
             content: "Choose the period in Intelligence to review sales outcomes for those dates.",
           };
+        const name = askSubject(question).name;
+        let salesRep = context.repId;
+        if (name) {
+          const roster: { id: string; name: string }[] = [];
+          for (let page = 0; ; page += 500) {
+            const { data, error } = await db
+              .from("reps")
+              .select("id,name")
+              .eq("organization_id", organizationId)
+              .eq("status", "active")
+              .order("id")
+              .range(page, page + 499);
+            if (error || !data) throw new Error("Representative access could not be checked.");
+            roster.push(...data);
+            if (data.length < 500) break;
+          }
+          const matched = matchAskRep(name, roster, salesRep);
+          if (!matched.rep) return { ...message, content: matched.message };
+          salesRep = matched.rep.id;
+        }
         const { data, error } = await db
           .rpc("coaching_sales_evidence", {
             p_org: organizationId,
             p_days: 60,
-            p_rep: context.repId ?? null,
+            p_rep: salesRep ?? null,
             p_call: kind === "call" ? context.scope.id : null,
             p_report: kind === "report" ? context.scope.id : null,
             p_focus: null,
