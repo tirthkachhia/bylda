@@ -1,3 +1,4 @@
+import { completeInsightsPrefix } from "./complete-insights.ts";
 import type { PALCallOptions, PALResult } from "./types.ts";
 
 // Scope the paid pilot to one explicitly configured organization. A missing
@@ -87,6 +88,30 @@ export async function coachingResponse(
     } catch {
       /* never echo provider data */
     }
+  }
+  // The progressive step persists the finished insights and requests only
+  // missing behavior evidence on its next lease. No partial verdicts survive.
+  if (
+    data.status === "incomplete" &&
+    model === reviewModel &&
+    tool.name === "analyze_once" &&
+    tokensOut === options.maxTokens &&
+    calls.length === 1 &&
+    calls[0].name === tool.name &&
+    typeof calls[0].arguments === "string" &&
+    (data.incomplete_details?.reason === "max_output_tokens" ||
+      (data.incomplete_details == null && /\s{1024}$/.test(calls[0].arguments)))
+  ) {
+    toolResult = completeInsightsPrefix(calls[0].arguments, tool.parameters);
+    if (toolResult)
+      console.info(
+        JSON.stringify({
+          event: "coaching_saved_partial_insights",
+          model,
+          tokensOut,
+          actualCostUsd,
+        }),
+      );
   }
   if (!toolResult || typeof toolResult !== "object" || Array.isArray(toolResult)) {
     console.warn(
