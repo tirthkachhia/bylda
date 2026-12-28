@@ -3,6 +3,7 @@ import { salesDb } from "@/lib/bylda-v2/sales-service";
 import { ReportArchiveRow } from "../ReportArchiveRow";
 import { ReportCallCount, StoredPublication } from "./StoredPublication";
 import { useRef, useState } from "react";
+import type { RepReport } from "@/lib/coaching/types";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Empty, Field, Go, Modal, Notice } from "../primitives";
@@ -46,7 +47,7 @@ export function LiveReports() {
   });
   const generationKey = useRef(crypto.randomUUID());
   const q = useInfiniteQuery({
-    queryKey: ["v2-reports", c.organizationId, rep],
+    queryKey: ["v2-reports", c.organizationId, rep, c.userId, c.manager],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) =>
       loadReportPage(c.organizationId, rep || null, pageParam, signal),
@@ -59,6 +60,11 @@ export function LiveReports() {
   const rows = [
     ...new Map((q.data?.pages.flatMap((p) => p.reports) ?? []).map((r) => [r.id, r])).values(),
   ];
+  const prepare = (id: string) => {
+    void qc.prefetchQuery(
+      liveReportQuery(c.organizationId, id, c.manager ? null : c.representativeId, c.userId),
+    );
+  };
   async function create() {
     if (!rep) return;
     setBusy(true);
@@ -205,14 +211,23 @@ export function LiveReports() {
                     .join(" · ")}
                   calls={r.call_count}
                   headline={
-                    r.report?.headline ??
-                    (r.status === "failed" ? "Report generation failed" : "Report processing")
+                    r.headline ??
+                    (r.status === "failed"
+                      ? "Report generation failed"
+                      : r.status === "completed"
+                        ? "Saved coaching report"
+                        : "Report processing")
                   }
                 >
-                  {r.status === "completed" && r.report ? (
-                    <Go area="report" id={r.id}>
-                      Read report
-                    </Go>
+                  {r.status === "completed" ? (
+                    <button
+                      className="b2-link"
+                      onMouseEnter={() => prepare(r.id)}
+                      onFocus={() => prepare(r.id)}
+                      onClick={() => go("report", undefined, r.id)}
+                    >
+                      Read report <span aria-hidden="true">›</span>
+                    </button>
                   ) : r.status === "failed" ? (
                     <p role="alert">{r.error_message ?? "Report generation failed."}</p>
                   ) : (
@@ -300,11 +315,58 @@ export function LiveReports() {
   );
 }
 
+function ReportContents({ id, report }: { id: string; report: RepReport }) {
+  const root = "publication-" + id;
+  const sections = [{ id: root, title: "Summary" }];
+  if (report.measures?.length)
+    sections.push({ id: root + "-coverage", title: "Skills across calls" });
+  if (Array.isArray(report.patterns))
+    report.patterns.forEach((p, i) => {
+      if (typeof p?.title === "string")
+        sections.push({ id: root + "-pattern-" + i, title: p.title });
+    });
+  if (typeof report.strength?.title === "string")
+    sections.push({ id: root + "-strength", title: report.strength.title });
+  sections.push({ id: root + "-focus", title: "Practice this week" });
+  if (report.call_reviews?.length) sections.push({ id: root + "-calls", title: "Call by call" });
+  return (
+    <nav className="b2-report-contents b2-no-print" aria-label="Report contents">
+      <strong>CONTENTS</strong>
+      {sections.map((section) => (
+        <a key={section.id} href={"#" + section.id}>
+          {section.title}
+        </a>
+      ))}
+      <select
+        aria-label="Jump to report section"
+        value=""
+        onChange={(event) => {
+          document.getElementById(event.currentTarget.value)?.scrollIntoView({ block: "start" });
+        }}
+      >
+        <option disabled value="">
+          Jump to section
+        </option>
+        {sections.map((section) => (
+          <option key={section.id} value={section.id}>
+            {section.title}
+          </option>
+        ))}
+      </select>
+    </nav>
+  );
+}
+
 export function LiveReportReader() {
   const { service, location } = useWorkspace(),
     c = service.context!;
   const q = useQuery(
-    liveReportQuery(c.organizationId, location.id ?? "", c.manager ? null : c.representativeId),
+    liveReportQuery(
+      c.organizationId,
+      location.id ?? "",
+      c.manager ? null : c.representativeId,
+      c.userId,
+    ),
   );
   const [format, setFormat] = useState(
     location.view === "email" ? "email" : location.view === "print" ? "print" : "reader",
@@ -334,56 +396,40 @@ export function LiveReportReader() {
       </div>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data?.status === "completed" && q.data.report ? (
-          <div className={`b2-report-layout b2-format-${format}`}>
+          <div className="b2-report-reader">
             {format === "reader" && (
-              <nav className="b2-report-contents" aria-label="Report contents">
-                <strong>CONTENTS</strong>
-                <a href={`#publication-${q.data.id}`}>Summary</a>
-                {!!q.data.report.measures?.length && (
-                  <a href={"#publication-" + q.data.id + "-coverage"}>Skills across calls</a>
-                )}
-                {(Array.isArray(q.data.report.patterns) ? q.data.report.patterns : []).map(
-                  (p, i) => (
-                    <a key={i} href={`#publication-${q.data!.id}-pattern-${i}`}>
-                      {p.title}
-                    </a>
-                  ),
-                )}
-                {q.data.report.strength && (
-                  <a href={"#publication-" + q.data.id + "-strength"}>
-                    {q.data.report.strength.title}
-                  </a>
-                )}
-                <a href={`#publication-${q.data.id}-focus`}>Practice this week</a>
-                {!!q.data.report.call_reviews?.length && (
-                  <a href={"#publication-" + q.data.id + "-calls"}>Call by call</a>
-                )}
-              </nav>
+              <div className="b2-report-sales b2-no-print">
+                <SalesEvidence report={q.data.id} />
+              </div>
             )}
-            {format === "reader" && <SalesEvidence report={q.data.id} />}
             {format === "recipient" && (
-              <p className="b2-meta">Saved publication only · Live manager notes hidden</p>
+              <p className="b2-meta b2-no-print">
+                Saved publication only · Live manager notes hidden
+              </p>
             )}
-            <StoredPublication
-              row={q.data}
-              org={c.organizationId}
-              format={format === "recipient" ? "reader" : format}
-            />
-            {format === "reader" && (
-              <aside className="b2-inspector">
-                <p className="b2-meta">SAVED REPORT</p>
-                <h2>Coverage and sources</h2>
-                <p>
-                  <ReportCallCount count={q.data.call_count} /> · {q.data.period_start} –{" "}
-                  {q.data.period_end}
-                </p>
-                <Notice>
-                  Every source link opens the retained evidence behind this publication. A newer
-                  analysis never replaces its saved narrative.
-                </Notice>
-                <Go area="development">Review coaching focus</Go>
-              </aside>
-            )}
+            <div className={`b2-report-layout b2-format-${format}`}>
+              {format === "reader" && <ReportContents id={q.data.id} report={q.data.report} />}
+              <StoredPublication
+                row={q.data}
+                org={c.organizationId}
+                format={format === "recipient" ? "reader" : format}
+              />
+              {format === "reader" && (
+                <aside className="b2-inspector b2-no-print">
+                  <p className="b2-meta">SAVED REPORT</p>
+                  <h2>Coverage and sources</h2>
+                  <p>
+                    <ReportCallCount count={q.data.call_count} /> · {q.data.period_start} –{" "}
+                    {q.data.period_end}
+                  </p>
+                  <Notice>
+                    Every source link opens the retained evidence behind this publication. A newer
+                    analysis never replaces its saved narrative.
+                  </Notice>
+                  <Go area="development">Review coaching focus</Go>
+                </aside>
+              )}
+            </div>
           </div>
         ) : c.manager ? (
           <LiveTeamReportReader />

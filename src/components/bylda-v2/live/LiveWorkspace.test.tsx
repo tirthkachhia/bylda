@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   go: vi.fn(),
   refetch: vi.fn(),
   reportCalls: 1,
+  prefetch: vi.fn(),
+  loadingSales: false,
   emptyHome: false,
   hasSchedule: false,
   jobActive: false,
@@ -125,6 +127,14 @@ vi.mock("@tanstack/react-query", async () => {
           enabled: true,
         },
       ];
+    if (key === "sales-evidence" && state.loadingSales)
+      return {
+        data: undefined,
+        isPending: true,
+        error: null,
+        isError: false,
+        refetch: state.refetch,
+      };
     if (key === "v2-report")
       data = {
         ...report,
@@ -266,7 +276,7 @@ vi.mock("@tanstack/react-query", async () => {
     useQuery: query,
     useQueries: ({ queries }: { queries: Array<{ queryKey: readonly unknown[] }> }) =>
       queries.map(query),
-    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+    useQueryClient: () => ({ invalidateQueries: vi.fn(), prefetchQuery: state.prefetch }),
     useInfiniteQuery: (opts: { queryKey: readonly unknown[] }) => {
       const key = opts.queryKey[0];
       const scope = opts.queryKey[2] as { repId?: string; behavior?: string } | undefined;
@@ -287,7 +297,23 @@ vi.mock("@tanstack/react-query", async () => {
               },
             ]
           : key === "v2-reports"
-            ? [{ reports: [report], total: 1, nextOffset: null }]
+            ? [
+                {
+                  reports: [
+                    {
+                      id: report.id,
+                      rep_id: report.rep_id,
+                      status: report.status,
+                      period_start: report.period_start,
+                      period_end: report.period_end,
+                      call_count: report.call_count,
+                      headline: report.report.headline,
+                    },
+                  ],
+                  total: 1,
+                  nextOffset: null,
+                },
+              ]
             : key === "v2-objectives"
               ? [[objective]]
               : key === "v2-knowledge"
@@ -578,6 +604,53 @@ describe("PR #11 layout with the live backend", () => {
       );
     }
   });
+  it.each([true, false])(
+    "keeps the publication in place as sales data resolves for manager=%s",
+    (manager) => {
+      state.loadingSales = true;
+      render("report", manager, undefined, report.id);
+      const article = host.querySelector(".b2-publication");
+      const layout = host.querySelector(".b2-report-layout")!;
+      expect(host.querySelector(".b2-report-sales")?.textContent).toContain(
+        "Checking sales records",
+      );
+      expect([...layout.children].map((n) => n.tagName)).toEqual(["NAV", "ARTICLE", "ASIDE"]);
+      state.loadingSales = false;
+      render("report", manager, undefined, report.id);
+      expect(layout.children[1]).toBe(article);
+      expect(layout.querySelector(".b2-report-sales")).toBeNull();
+      const jump = layout.querySelector<HTMLSelectElement>(
+        'select[aria-label="Jump to report section"]',
+      )!;
+      for (const option of Array.from(jump.options).slice(1))
+        expect(document.getElementById(option.value)).toBeTruthy();
+      const select = host.querySelector<HTMLSelectElement>('[aria-label="Report presentation"]')!;
+      for (const format of manager ? ["recipient", "email", "print"] : ["email", "print"]) {
+        act(() => {
+          select.value = format;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        expect(layout.children).toHaveLength(1);
+        expect(layout.firstElementChild?.tagName).toBe("ARTICLE");
+        expect(host.querySelector(".b2-report-sales")).toBeNull();
+      }
+    },
+  );
+  it.each([true, false])(
+    "preloads only the chosen report under the same identity as the reader for manager=%s",
+    (manager) => {
+      render("reports", manager);
+      const read = host.querySelector<HTMLButtonElement>(".b2-archive-row button")!;
+      expect(state.prefetch).not.toHaveBeenCalled();
+      act(() => read.focus());
+      const key = ["v2-report", "org", report.id, manager ? null : "rep", "actor"];
+      expect(state.prefetch).toHaveBeenCalledWith(expect.objectContaining({ queryKey: key }));
+      act(() => read.click());
+      expect(state.go).toHaveBeenCalledWith("report", undefined, report.id);
+      render("report", manager, undefined, report.id);
+      expect(state.scopes).toContainEqual(key);
+    },
+  );
   it("shows one review with transcript evidence, a practice line and a check", () => {
     render("call", true, undefined, call.id);
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;

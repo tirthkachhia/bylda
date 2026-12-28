@@ -4217,3 +4217,91 @@
     min-height: 40px;
   }
 }
+
+/* The saved narrative owns the middle track. CRM loading, errors and expansion
+   stay in their own row and never participate in publication placement. */
+@media screen {
+  .b2-live .b2-surface > :is(.b2-report-reader, .b2-team-reader) {
+    animation: none;
+    max-width: 1308px;
+  }
+  .b2-report-reader .b2-format-reader {
+    grid-template-columns: 220px minmax(0, 820px) 220px;
+    grid-template-areas: "contents publication coverage";
+  }
+  .b2-report-reader .b2-report-contents {
+    grid-area: contents;
+    overflow-wrap: anywhere;
+    max-height: calc(100dvh - 200px);
+    overflow-y: auto;
+  }
+  .b2-report-reader .b2-report-contents select {
+    display: none;
+  }
+  .b2-report-reader .b2-format-reader > .b2-publication {
+    grid-area: publication;
+  }
+  .b2-report-reader .b2-inspector {
+    grid-area: coverage;
+    overflow-wrap: anywhere;
+  }
+  .b2-report-reader .b2-format-recipient,
+  .b2-report-reader > .b2-meta,
+  .b2-live .b2-surface > .b2-team-reader {
+    display: block;
+    max-width: 820px;
+    margin-inline: auto;
+  }
+  .b2-live .b2-surface > .b2-team-reader.b2-format-email {
+    max-width: 600px;
+  }
+  .b2-report-reader > .b2-meta {
+    margin-bottom: 12px;
+  }
+  .b2-report-sales {
+    container-type: inline-size;
+    margin-block: 12px 20px;
+  }
+  .b2-report-sales > :is(.sales-panel, p) {
+    margin: 0;
+    min-height: 60px;
+  }
+  .b2-report-sales > p {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--b2-secondary);
+  }
+  @container (max-width: 620px) {
+    .b2-report-sales > :is(.sales-panel, p) {
+      min-height: 87px;
+    }
+  }
+}
+@media screen and (max-width: 1279px) {
+  .b2-report-reader .b2-format-reader {
+    display: block;
+    margin-inline: auto;
+    max-width: 820px;
+  }
+  .b2-report-reader .b2-report-contents {
+    display: block;
+    position: static;
+    margin-bottom: 12px;
+    max-height: none;
+    overflow: visible;
+  }
+  .b2-report-reader .b2-report-contents :is(strong, a) {
+    display: none;
+  }
+  .b2-report-reader .b2-report-contents select {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    text-overflow: ellipsis;
+    border: 1px solid var(--b2-line);
+    border-radius: 5px;
+    background: var(--b2-white);
+  }
+}

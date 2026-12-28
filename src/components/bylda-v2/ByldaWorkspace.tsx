@@ -89,6 +89,12 @@ export function ByldaWorkspace({
       : location;
   const callView = useRef<CallViewMemory | null>(null);
   const scrollMemory = useRef<Record<string, number>>({});
+  // A cached report can render immediately. Never land halfway down a
+  // different publication just because the last reader was scrolled.
+  const scrollKey =
+    effectiveLocation.area === "report"
+      ? `report:${effectiveLocation.id ?? ""}`
+      : effectiveLocation.area;
   useEffect(() => {
     callView.current = null;
     scrollMemory.current = {};
@@ -106,7 +112,7 @@ export function ByldaWorkspace({
       setAccount(false);
       setNotifications(false);
       if (live) setAskOpen(false);
-      scrollMemory.current[effectiveLocation.area] = content.current?.scrollTop ?? 0;
+      scrollMemory.current[scrollKey] = content.current?.scrollTop ?? 0;
       onNavigate({
         area,
         view,
@@ -124,15 +130,7 @@ export function ByldaWorkspace({
           : {}),
       });
     },
-    [
-      onNavigate,
-      effectiveLocation.area,
-      live,
-      sourceDays,
-      sourceRep,
-      location.area,
-      location.behavior,
-    ],
+    [onNavigate, scrollKey, live, sourceDays, sourceRep, location.area, location.behavior],
   );
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -174,8 +172,8 @@ export function ByldaWorkspace({
   }, [service, revision]);
   useEffect(() => {
     content.current?.focus({ preventScroll: true });
-    content.current?.scrollTo(0, scrollMemory.current[effectiveLocation.area] ?? 0);
-  }, [effectiveLocation.area, effectiveLocation.view, effectiveLocation.id]);
+    content.current?.scrollTo(0, scrollMemory.current[scrollKey] ?? 0);
+  }, [scrollKey, effectiveLocation.view, effectiveLocation.id]);
   const closeAsk = useCallback(() => {
     setAskOpen(false);
     requestAnimationFrame(() => askTrigger.current?.focus());

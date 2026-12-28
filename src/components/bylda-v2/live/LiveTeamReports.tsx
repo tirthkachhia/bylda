@@ -39,7 +39,7 @@ export function LiveTeamReports() {
     c = service.context!,
     teams = useQuery(teamsQuery(c.organizationId));
   const q = useInfiniteQuery({
-    queryKey: ["v2-team-publications", c.organizationId],
+    queryKey: ["v2-team-publications", c.organizationId, c.userId],
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }): Promise<TeamPublication[]> => {
       const { data, error } = await db
@@ -174,7 +174,7 @@ export function LiveTeamReportReader() {
   const { service, location } = useWorkspace(),
     c = service.context!;
   const q = useQuery({
-    queryKey: ["v2-team-publication", c.organizationId, location.id],
+    queryKey: ["v2-team-publication", c.organizationId, location.id, c.userId],
     queryFn: async ({ signal }): Promise<TeamPublication | null> => {
       const { data, error } = await db
         .rpc("coaching_team_publication", { p_org: c.organizationId, p_id: location.id })
@@ -210,7 +210,10 @@ export function LiveTeamReportReader() {
         {!q.data?.available ? (
           <Empty title="Team publication unavailable" />
         ) : (
-          <article className="b2-live-publication" data-team-publication-id={q.data.id}>
+          <article
+            className={`b2-live-publication b2-team-reader b2-format-${format}`}
+            data-team-publication-id={q.data.id}
+          >
             <h1>{q.data.title}</h1>
             <p>
               {q.data.periodStart} – {q.data.periodEnd} · v{q.data.version} · published{" "}
@@ -220,7 +223,11 @@ export function LiveTeamReportReader() {
               {q.data.callCount} distinct calls · {q.data.missingRepIds.length} members without a
               completed source report.
             </p>
-            {format === "reader" && <SalesEvidence report={q.data.id} />}
+            {format === "reader" && (
+              <div className="b2-report-sales b2-no-print">
+                <SalesEvidence report={q.data.id} />
+              </div>
+            )}
             <Notice>{q.data.limitation}</Notice>
             {!q.data.alignedWindows && (
               <Notice tone="warning">
