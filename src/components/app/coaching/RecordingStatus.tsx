@@ -52,12 +52,12 @@ export function RecordingStatus({
   const visible = firstCall ? [firstCall] : calls;
   return (
     <section
-      className="page30-glass page30-setup-panel"
+      className={first ? "setup-panel" : "page30-glass page30-setup-panel"}
       data-design-screen={first ? "first-recording" : "recording-status"}
     >
       <header className="page30-section-header">
         <div>
-          <p className="page30-label">Calls</p>
+          {!first && <p className="page30-label">Calls</p>}
           <h1>{first ? "First recording" : "Recording status"}</h1>
           <p className="page30-muted">Review processing, recovery, and saved call feedback.</p>
         </div>

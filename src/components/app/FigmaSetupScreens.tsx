@@ -31,11 +31,11 @@ export function FigmaSetupScreen({ step }: { step: string }) {
   return (
     <Page30SetupLayout active={active} unlocked={Boolean(currentOrgId)}>
       {loading ? (
-        <p role="status" className="page30-glass page30-setup-panel">
+        <p role="status" className="setup-panel">
           Loading workspace…
         </p>
       ) : !user || !currentOrgId ? (
-        <section className="page30-glass page30-setup-panel">
+        <section className="setup-panel">
           <h1>Set up your workspace</h1>
           <Link className="figma-button page30-primary" to={user ? "/onboarding" : "/auth/sign-in"}>
             {user ? "Name your workspace" : "Sign in to continue"}
@@ -50,7 +50,7 @@ export function FigmaSetupScreen({ step }: { step: string }) {
       ) : step === "analysis" || step === "insight" ? (
         <RecordingStatus organizationId={currentOrgId} first />
       ) : (
-        <section className="page30-glass page30-setup-panel">
+        <section className="setup-panel">
           <h1>Workspace setup</h1>
           <p>This setup step is unavailable.</p>
           <Link className="figma-button" to="/onboarding">
@@ -71,18 +71,17 @@ function MethodologySetup() {
   const [draft, setDraft] = useState("");
   const [fileError, setFileError] = useState("");
   return (
-    <div className="page30-setup-columns">
-      <section className="page30-glass page30-setup-panel">
-        <p className="page30-label">Step 2 of 5</p>
-        <h1>Tell Bylda what good selling looks like.</h1>
-        <p className="page30-muted">
+    <div className="setup-columns">
+      <section className="setup-panel">
+        <h1>Set coaching priorities</h1>
+        <p className="setup-hint">
           Start with suggested criteria or create a playbook from your team’s process.
         </p>
         {access.isLoading ? (
           <p role="status">Checking workspace access…</p>
         ) : access.data ? (
           <>
-            <fieldset className="page30-setup-options">
+            <fieldset className="setup-options">
               <legend>Choose up to two coaching priorities</legend>
               {priorities.map((priority) => (
                 <label key={priority}>
@@ -112,7 +111,7 @@ function MethodologySetup() {
               </select>
             </label>
             {!editor && (
-              <div className="page30-home-actions">
+              <div className="setup-row">
                 <button
                   className="figma-button"
                   type="button"
@@ -130,7 +129,7 @@ function MethodologySetup() {
                     setEditor("recommended");
                   }}
                 >
-                  Review recommended criteria
+                  Review criteria
                 </button>
                 <button
                   className="figma-button"
@@ -140,38 +139,41 @@ function MethodologySetup() {
                     setEditor("custom");
                   }}
                 >
-                  Add your sales playbook
+                  Write a playbook
                 </button>
               </div>
             )}
             {!editor && (
-              <label className="figma-field">
-                <span>Import a text playbook</span>
-                <input
-                  type="file"
-                  accept=".txt,.md,text/plain,text/markdown"
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0];
-                    if (!file) return;
-                    setFileError("");
-                    try {
-                      if (file.size > 48000 || !/\.(txt|md)$/i.test(file.name))
-                        throw new Error(
-                          "Choose a TXT or Markdown playbook up to 12,000 characters.",
+              <details className="setup-details">
+                <summary>Import a playbook</summary>
+                <label className="figma-field">
+                  <span>Text or Markdown · up to 12,000 characters</span>
+                  <input
+                    type="file"
+                    accept=".txt,.md,text/plain,text/markdown"
+                    onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      setFileError("");
+                      try {
+                        if (file.size > 48000 || !/\.(txt|md)$/i.test(file.name))
+                          throw new Error(
+                            "Choose a TXT or Markdown playbook up to 12,000 characters.",
+                          );
+                        const content = (await file.text()).trim();
+                        if (!content || content.length > 12000)
+                          throw new Error("Choose a nonempty playbook up to 12,000 characters.");
+                        setDraft(content);
+                        setEditor("custom");
+                      } catch (error) {
+                        setFileError(
+                          error instanceof Error ? error.message : "Could not read the playbook.",
                         );
-                      const content = (await file.text()).trim();
-                      if (!content || content.length > 12000)
-                        throw new Error("Choose a nonempty playbook up to 12,000 characters.");
-                      setDraft(content);
-                      setEditor("custom");
-                    } catch (error) {
-                      setFileError(
-                        error instanceof Error ? error.message : "Could not read the playbook.",
-                      );
-                    }
-                  }}
-                />
-              </label>
+                      }
+                    }}
+                  />
+                </label>
+              </details>
             )}
             {fileError && <p role="alert">{fileError}</p>}
             {editor && (
@@ -190,7 +192,7 @@ function MethodologySetup() {
               : "Workspace managers can edit coaching criteria."}
           </p>
         )}
-        <div className="page30-home-actions">
+        <div className="setup-row setup-next">
           <Link className="figma-button" to="/onboarding">
             Back
           </Link>
@@ -199,20 +201,18 @@ function MethodologySetup() {
             to="/setup/$step"
             params={{ step: "invite" }}
           >
-            Continue to team setup
+            Continue to team
           </Link>
         </div>
       </section>
-      <aside className="page30-glass page30-setup-panel">
+      <aside className="setup-panel">
         <h2>Recommended criteria</h2>
-        <ul className="page30-home-list">
+        <ul className="setup-list">
           {criteria.map((criterion) => (
             <li key={criterion}>{criterion}</li>
           ))}
         </ul>
-        <p className="page30-muted mt-3">
-          Criteria apply where the call provides relevant evidence.
-        </p>
+        <p className="setup-hint mt-3">Criteria apply where the call provides relevant evidence.</p>
       </aside>
     </div>
   );
@@ -221,17 +221,15 @@ function MethodologySetup() {
 function TeamSetup() {
   const [structure, setStructure] = useState<"team" | "agency">("team");
   return (
-    <section className="page30-glass page30-setup-panel">
-      <p className="page30-label">Step 3 of 5</p>
-      <h1>Build your team.</h1>
-      <p className="page30-muted">Organize your reps and invite teammates to the workspace.</p>
-      <div className="page30-setup-options" aria-label="Team structure">
+    <section className="setup-panel">
+      <h1>Build your team</h1>
+      <div className="setup-options" aria-label="Team structure">
         <button
           className="figma-button"
           aria-pressed={structure === "team"}
           onClick={() => setStructure("team")}
         >
-          Simple sales team
+          Sales team
         </button>
         <button
           className="figma-button"
@@ -241,17 +239,17 @@ function TeamSetup() {
           Agency teams
         </button>
       </div>
-      <p className="page30-muted">
+      <p className="setup-hint">
         {structure === "team"
           ? "Create a team and assign its manager and reps."
           : "Create one team per group and assign its manager. Workspace membership governs access."}
       </p>
       <WorkspaceTeams />
-      <details className="page30-disclosure">
+      <details className="setup-details">
         <summary>People and invitations</summary>
         <Users rolesOnly={false} bulk />
       </details>
-      <div className="page30-home-actions">
+      <div className="setup-row setup-next">
         <Link className="figma-button" to="/setup/$step" params={{ step: "methodology" }}>
           Back
         </Link>
@@ -260,7 +258,7 @@ function TeamSetup() {
           to="/setup/$step"
           params={{ step: "connect" }}
         >
-          Continue to call sources
+          Continue to calls
         </Link>
       </div>
     </section>
@@ -271,11 +269,10 @@ function ConnectSetup() {
   const { user } = useAuth();
   const sources = useQuery({ ...integrationsQuery(user?.id ?? ""), enabled: !!user });
   return (
-    <section className="page30-glass page30-setup-panel">
-      <p className="page30-label">Step 4 of 5</p>
-      <h1>Where do your calls live?</h1>
-      <p className="page30-muted">
-        Connect a source or upload a recording or transcript. A CRM connection is optional.
+    <section className="setup-panel">
+      <h1>Add your calls</h1>
+      <p className="setup-hint">
+        Upload a recording or a speaker-labeled transcript, or connect a call source.
       </p>
       {sources.isLoading && <p role="status">Checking call sources…</p>}
       {sources.error && (
@@ -286,44 +283,54 @@ function ConnectSetup() {
           </button>
         </p>
       )}
-      <div className="page30-home-actions">
-        <Link className="figma-button page30-primary" to="/app/crm/calls" search={{ upload: true }}>
+      <div className="setup-row">
+        <Link
+          className="figma-button page30-primary"
+          to="/app/v2"
+          search={{ area: "calls", view: "import", id: undefined }}
+        >
           Import calls
         </Link>
         <Link className="figma-button" to="/app/integrations" search={{ tab: "sources" }}>
           Connect a source
         </Link>
       </div>
-      <p className="page30-muted">
-        Import recordings or speaker-labeled TXT files first. Managers can then add a CSV from Calls
-        → Import outcomes, using the saved call IDs.
-      </p>
-      <ul className="page30-home-list">
-        {[
-          ["close_io", "Close"],
-          ["readymode", "ReadyMode"],
-          ["hubspot", "HubSpot"],
-          ["salesforce", "Salesforce"],
-          ["zoom", "Zoom"],
-          ["gong", "Gong"],
-          ["aircall", "Aircall"],
-          ["googlemeet", "Google Meet"],
-        ].map(([key, label]) => (
-          <li key={key}>
-            <strong>{label}</strong>
-            <Link className="figma-button" to="/app/integrations" search={{ tab: "sources" }}>
-              {sources.data?.some((item) => item.integration_key === key && item.is_connected)
-                ? "Manage connection"
-                : "Setup options"}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <div className="page30-home-actions">
+      <details className="setup-details">
+        <summary>Call sources and connection status</summary>
+        <p className="setup-hint">
+          Managers can add outcomes later from Calls using a CSV with saved call IDs.
+        </p>
+        <ul className="setup-list">
+          {[
+            ["close_io", "Close"],
+            ["readymode", "ReadyMode"],
+            ["hubspot", "HubSpot"],
+            ["salesforce", "Salesforce"],
+            ["zoom", "Zoom"],
+            ["gong", "Gong"],
+            ["aircall", "Aircall"],
+            ["googlemeet", "Google Meet"],
+          ].map(([key, label]) => (
+            <li key={key}>
+              <strong>{label}</strong>
+              <Link className="figma-button" to="/app/integrations" search={{ tab: "sources" }}>
+                {sources.data?.some((item) => item.integration_key === key && item.is_connected)
+                  ? "Manage connection"
+                  : "Setup options"}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <div className="setup-row setup-next">
         <Link className="figma-button" to="/setup/$step" params={{ step: "invite" }}>
           Back
         </Link>
-        <Link className="figma-button" to="/setup/$step" params={{ step: "analysis" }}>
+        <Link
+          className="figma-button page30-primary"
+          to="/setup/$step"
+          params={{ step: "analysis" }}
+        >
           Check first analysis
         </Link>
       </div>

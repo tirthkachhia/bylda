@@ -103,6 +103,49 @@ it("confirms the selected owner workspace before entering the live importer", as
     }),
   );
 });
+it("shares the Bylda brand and keeps optional questions out of the initial form", () => {
+  act(() => root.render(<Setup />));
+  expect(host.querySelector('.access-brand svg[aria-label="Bylda"]')).not.toBeNull();
+  expect(host.querySelector(".bylda-atrium")).toBeNull();
+  expect(host.querySelector("details")?.open).toBe(false);
+  expect(host.querySelectorAll("form [required]")).toHaveLength(1);
+  expect(host.querySelector("form")?.contains(host.querySelector(".setup-switch"))).toBe(false);
+});
+it("saves optional sales context once and opens coaching when requested", async () => {
+  state.completeSetup.mockResolvedValueOnce({ ok: true, organization_id: "auto-org" });
+  act(() => root.render(<Setup />));
+  const inputs = host.querySelectorAll("form input");
+  fill(inputs[0] as HTMLInputElement, "Example");
+  fill(inputs[1] as HTMLInputElement, "12");
+  fill(inputs[2] as HTMLInputElement, "Software");
+  const choices = host.querySelectorAll("form select");
+  act(() => {
+    ["Outbound", "Founder"].forEach((value, index) => {
+      const select = choices[index] as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
+  await act(async () => host.querySelector<HTMLButtonElement>('button[value="setup"]')!.click());
+  expect(state.completeSetup).toHaveBeenCalledTimes(1);
+  expect(state.completeSetup).toHaveBeenCalledWith(
+    "complete-onboarding",
+    expect.objectContaining({
+      answers: {
+        business_name: "Example",
+        team_size: "12",
+        industry: "Software",
+        sales_motion: "Outbound",
+        sales_role: "Founder",
+      },
+    }),
+    { retries: 0 },
+  );
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/setup/$step",
+    params: { step: "methodology" },
+  });
+});
 it("keeps setup open if the service returns another workspace", async () => {
   state.completeSetup.mockResolvedValueOnce({ ok: true, organization_id: "wrong" });
   act(() => root.render(<Setup />));

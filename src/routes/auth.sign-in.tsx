@@ -5,7 +5,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import { Imprint, Signature } from "@/components/bylda-v2/Edition";
+import { Imprint } from "@/components/bylda-v2/Edition";
 import { useState } from "react";
 import { OAuthSignIn } from "@/components/app/OAuthSignIn";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { configureLoginWorkspace } from "@/lib/manager-access";
 import { setWorkspaceView } from "@/lib/workspace-view-session";
-import "@/styles/auth-access.css";
+import { AccessFrame } from "@/components/app/AccessFrame";
 
 export const Route = createFileRoute("/auth/sign-in")({
   validateSearch: (s: Record<string, unknown> & SearchSchemaInput) => ({
@@ -121,24 +121,20 @@ export function SignIn() {
 }
 
 export function AuthShell({
+  screen = "authentication",
   title,
   subtitle,
   action,
   children,
 }: {
+  screen?: string;
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <div className="access" data-design-screen="authentication">
-      <header className="access-header">
-        <a className="access-brand" href="https://www.usebylda.com/">
-          <Signature />
-        </a>
-        {action && <div className="access-action">{action}</div>}
-      </header>
+    <AccessFrame screen={screen} action={action}>
       <main className="access-layout">
         <section className="access-form" aria-labelledby="access-title">
           <h1 id="access-title">{title}</h1>
@@ -154,11 +150,7 @@ export function AuthShell({
           <Imprint missed={48} total={72} />
         </div>
       </main>
-      <footer className="access-footer">
-        <a href="https://www.usebylda.com/privacy/">Privacy policy</a>
-        <a href="https://www.usebylda.com/terms/">Terms of service</a>
-      </footer>
-    </div>
+    </AccessFrame>
   );
 }
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {

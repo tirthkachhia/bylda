@@ -1,15 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { Page30SetupLayout } from "@/components/app/Page30SetupLayout";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { WorkspacePicker } from "@/components/app/WorkspacePicker";
 import { LiveInvitations } from "@/components/bylda-v2/live/LiveInvitations";
-import { Field } from "./auth.sign-in";
+import { AuthShell, Field } from "./auth.sign-in";
 import { invokeEdge } from "@/lib/invokeEdge";
+import "@/styles/workspace-setup.css";
+
 export const Route = createFileRoute("/onboarding")({ component: WorkspaceSetup });
 function WorkspaceSetup() {
-  const { user, currentOrgId, currentOrg, profile, refreshProfile, switchWorkspace, loading } =
-    useAuth();
+  const {
+    user,
+    currentOrgId,
+    currentOrg,
+    profile,
+    refreshProfile,
+    switchWorkspace,
+    signOut,
+    loading,
+  } = useAuth();
   const owner = !!user && currentOrg?.owner_id === user.id;
   const ready = !!currentOrgId && !!currentOrg && (!owner || profile?.onboarding_complete);
   const navigate = useNavigate();
@@ -18,11 +28,12 @@ function WorkspaceSetup() {
   const [industry, setIndustry] = useState("");
   const [salesMotion, setSalesMotion] = useState("");
   const [salesRole, setSalesRole] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"upload" | "setup" | "signout" | null>(null);
+  const busy = !!pending;
   const [error, setError] = useState<string | null>(null);
   async function submit(next: "upload" | "setup") {
     if (!name.trim() || !user || busy || (currentOrgId && !owner)) return;
-    setBusy(true);
+    setPending(next);
     setError(null);
     try {
       const saved = await invokeEdge<{ ok: boolean; organization_id: string }>(
@@ -58,98 +69,133 @@ function WorkspaceSetup() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Workspace could not be created");
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
+  async function leave() {
+    setPending("signout");
+    setError(null);
+    try {
+      await signOut();
+      await navigate({ to: "/auth/sign-in", replace: true });
+    } catch {
+      setError("Couldn’t sign out. Try again.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const title =
+    loading || !user || (currentOrgId && !currentOrg)
+      ? "Welcome to Bylda"
+      : ready
+        ? currentOrg?.name || "Your workspace"
+        : "Set up your workspace";
   return (
-    <Page30SetupLayout active="workspace" unlocked={Boolean(owner && ready)}>
-      <section className="page30-glass page30-setup-panel">
-        <p className="page30-label">Getting started</p>
-        <h1>{ready ? currentOrg?.name || "Welcome to Bylda" : "Welcome to Bylda"}</h1>
-        {!loading && user && !busy && (
-          <div className="grid gap-4 mb-4">
-            <LiveInvitations compact />
-            <WorkspacePicker onlyAlternatives />
-          </div>
-        )}
-        {loading ? (
-          <p role="status">Loading your account…</p>
-        ) : !user ? (
-          <Link className="figma-button" to="/auth/sign-in">
-            Sign in to continue
-          </Link>
-        ) : currentOrgId && !currentOrg ? (
-          <p role="alert">
-            Workspace details could not load.{" "}
-            <button className="underline" onClick={() => void refreshProfile()}>
-              Check again
-            </button>
-          </p>
-        ) : ready ? (
+    <AuthShell
+      screen="setup-workspace"
+      title={title}
+      subtitle={ready ? "Your workspace is ready." : undefined}
+      action={
+        user && (
           <>
-            <p className="mb-5 text-sm">Your workspace is ready.</p>
-            <div className="page30-home-actions">
-              <Link className="figma-button page30-primary" to="/app">
-                Open workspace
-              </Link>
-              {owner && (
-                <>
-                  <Link
-                    className="figma-button page30-primary"
-                    to="/app/crm/calls"
-                    search={{ upload: true }}
-                  >
-                    Upload recordings
-                  </Link>
-                  <Link className="figma-button" to="/setup/$step" params={{ step: "methodology" }}>
-                    Coaching and team setup
-                  </Link>
-                </>
-              )}
-            </div>
+            <span>{user.email}</span>
+            <button
+              className="setup-signout"
+              type="button"
+              disabled={busy}
+              onClick={() => void leave()}
+            >
+              Sign out
+            </button>
           </>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const button = (e.nativeEvent as SubmitEvent).submitter;
-              void submit(button?.getAttribute("value") === "setup" ? "setup" : "upload");
-            }}
-          >
-            <p className="page30-muted">
-              Setting up your own team? Name the workspace to import calls or set up coaching. If
-              you’re joining a team, use your invitation above or sign in with the invited email.
-            </p>
-            <Field label="Workspace name">
-              <input
-                autoComplete="organization"
-                maxLength={120}
-                required
-                disabled={busy}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
-            <details className="page30-disclosure page30-spring-disclosure">
-              <summary>Optional team details</summary>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Team size">
-                  <input
-                    value={teamSize}
-                    onChange={(e) => setTeamSize(e.target.value)}
-                    placeholder="Team size"
-                  />
-                </Field>
-                <Field label="Industry">
-                  <input
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    placeholder="Industry"
-                  />
-                </Field>
-              </div>
-              <Field label="Primary sales motion">
-                <div className="flex flex-wrap gap-2">
+        )
+      }
+    >
+      {!loading && user && !busy && <LiveInvitations compact />}
+      {loading ? (
+        <p role="status">Loading your account…</p>
+      ) : !user ? (
+        <Link className="figma-button page30-primary" to="/auth/sign-in">
+          Sign in to continue
+        </Link>
+      ) : currentOrgId && !currentOrg ? (
+        <p role="alert">
+          Workspace details could not load.{" "}
+          <button className="underline" onClick={() => void refreshProfile()}>
+            Check again
+          </button>
+        </p>
+      ) : ready ? (
+        <div className="setup-actions">
+          <Link className="figma-button page30-primary" to="/app">
+            Open workspace <ArrowRight size={17} aria-hidden />
+          </Link>
+          {owner && (
+            <>
+              <Link
+                className="figma-button"
+                to="/app/v2"
+                search={{ area: "calls", view: "import", id: undefined }}
+              >
+                Import calls
+              </Link>
+              <Link to="/setup/$step" params={{ step: "methodology" }}>
+                Coaching and team setup
+              </Link>
+            </>
+          )}
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const button = (e.nativeEvent as SubmitEvent).submitter;
+            void submit(button?.getAttribute("value") === "setup" ? "setup" : "upload");
+          }}
+        >
+          <Field label="Workspace name">
+            <input
+              autoComplete="organization"
+              placeholder="Company or team name"
+              pattern=".*\S.*"
+              title="Enter a workspace name"
+              maxLength={120}
+              required
+              disabled={busy}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <details className="setup-details">
+            <summary>
+              Team details <span>(optional)</span>
+              <ChevronDown size={16} aria-hidden />
+            </summary>
+            <div className="setup-fields">
+              <Field label="Team size">
+                <input
+                  disabled={busy}
+                  value={teamSize}
+                  onChange={(e) => setTeamSize(e.target.value)}
+                  placeholder="e.g. 10"
+                />
+              </Field>
+              <Field label="Industry">
+                <input
+                  disabled={busy}
+                  value={industry}
+                  onChange={(e) => setIndustry(e.target.value)}
+                  placeholder="e.g. Software"
+                />
+              </Field>
+              <Field label="Sales motion">
+                <select
+                  disabled={busy}
+                  value={salesMotion}
+                  onChange={(e) => setSalesMotion(e.target.value)}
+                >
+                  <option value="">Select motion</option>
                   {[
                     "Inbound",
                     "Outbound",
@@ -158,20 +204,17 @@ function WorkspaceSetup() {
                     "Transactional",
                     "Renewal / expansion",
                   ].map((t) => (
-                    <button
-                      type="button"
-                      key={t}
-                      className="figma-button"
-                      aria-pressed={salesMotion === t}
-                      onClick={() => setSalesMotion(t)}
-                    >
-                      {t}
-                    </button>
+                    <option key={t}>{t}</option>
                   ))}
-                </div>
+                </select>
               </Field>
               <Field label="Your role">
-                <div className="flex flex-wrap gap-2">
+                <select
+                  disabled={busy}
+                  value={salesRole}
+                  onChange={(e) => setSalesRole(e.target.value)}
+                >
+                  <option value="">Select role</option>
                   {[
                     "Sales manager",
                     "VP / Head of sales",
@@ -179,50 +222,38 @@ function WorkspaceSetup() {
                     "Founder",
                     "Rep",
                   ].map((t) => (
-                    <button
-                      type="button"
-                      key={t}
-                      className="figma-button"
-                      aria-pressed={salesRole === t}
-                      onClick={() => setSalesRole(t)}
-                    >
-                      {t}
-                    </button>
+                    <option key={t}>{t}</option>
                   ))}
-                </div>
+                </select>
               </Field>
-            </details>
-            {error && (
-              <p role="alert" className="my-3 text-xs text-red-700">
-                {error}
-              </p>
-            )}
-            <div className="page30-home-actions">
-              <button
-                type="submit"
-                value="upload"
-                className="figma-button page30-primary"
-                disabled={busy || !name.trim()}
-              >
-                {busy ? "Saving workspace…" : "Save and import calls"}
-              </button>
-              <button
-                type="submit"
-                value="setup"
-                className="figma-button"
-                disabled={busy || !name.trim()}
-              >
-                Coaching and team setup
-              </button>
             </div>
-            <div className="mt-4">
-              <p className="text-xs">
-                You can add reps and connect a CRM later. Saving a workspace sends no invitations.
-              </p>
-            </div>
-          </form>
-        )}
-      </section>
-    </Page30SetupLayout>
+          </details>
+          <div className="setup-actions">
+            <button type="submit" value="upload" disabled={busy}>
+              {pending === "upload" ? (
+                "Saving workspace…"
+              ) : (
+                <>
+                  Save and import calls <ArrowRight size={17} aria-hidden />
+                </>
+              )}
+            </button>
+            <button type="submit" className="setup-secondary" value="setup" disabled={busy}>
+              {pending === "setup" ? "Saving workspace…" : "Set up coaching first"}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="setup-error">
+          {error}
+        </p>
+      )}
+      {!loading && user && !busy && (
+        <div className="setup-switch">
+          <WorkspacePicker onlyAlternatives label="Switch workspace" />
+        </div>
+      )}
+    </AuthShell>
   );
 }

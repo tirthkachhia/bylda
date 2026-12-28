@@ -1,12 +1,15 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { AccessFrame } from "./AccessFrame";
+import "@/styles/workspace-setup.css";
 
 const steps = [
-  ["workspace", "Your workspace"],
-  ["methodology", "Coaching setup"],
-  ["invite", "Build your team"],
-  ["connect", "Connect calls"],
-  ["analysis", "First analysis"],
+  ["workspace", "Workspace"],
+  ["methodology", "Coaching"],
+  ["invite", "Team"],
+  ["connect", "Calls"],
+  ["analysis", "Analysis"],
 ] as const;
 
 export function Page30SetupLayout({
@@ -24,38 +27,36 @@ export function Page30SetupLayout({
     if (!heading) return;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-  }, [active]);
+  }, [active, unlocked]);
   return (
-    <div className="page30-entry page30-setup bylda-atrium" data-design-screen={`setup-${active}`}>
-      <Link to="/app" className="page30-wordmark">
-        BYLDA
-      </Link>
-      <nav className="page30-glass page30-setup-nav" aria-label="Workspace setup">
-        <h2>Workspace setup</h2>
-        <ol>
-          {steps.map(([step, label], index) => (
-            <li key={step}>
-              {unlocked || step === "workspace" ? (
-                <Link
-                  to={step === "workspace" ? "/onboarding" : "/setup/$step"}
-                  params={step === "workspace" ? undefined : { step }}
-                  viewTransition
-                  aria-current={active === step ? "step" : undefined}
-                >
-                  {index + 1}. {label}
-                </Link>
-              ) : (
-                <span>
-                  {index + 1}. {label}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <main className="page30-setup-body" ref={body}>
+    <AccessFrame
+      screen={`setup-${active}`}
+      action={
+        unlocked && (
+          <Link to="/app">
+            Open workspace <ArrowUpRight size={16} aria-hidden />
+          </Link>
+        )
+      }
+    >
+      <main className="setup-flow" ref={body}>
+        {unlocked && (
+          <nav aria-label="Workspace setup">
+            {steps.map(([step, label]) => (
+              <Link
+                key={step}
+                to={step === "workspace" ? "/onboarding" : "/setup/$step"}
+                params={step === "workspace" ? undefined : { step }}
+                viewTransition
+                aria-current={active === step ? "step" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        )}
         {children}
       </main>
-    </div>
+    </AccessFrame>
   );
 }
