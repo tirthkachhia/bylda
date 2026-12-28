@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   view: "manager" as "manager" | "agent",
   permission: { data: true, isPending: false, isError: false },
   invite: vi.fn(),
+  save: vi.fn(),
   invalidate: vi.fn(),
   toast: vi.fn(),
   signIn: vi.fn(),
@@ -20,8 +21,9 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => state.permission,
-  useQueryClient: () => ({ invalidateQueries: state.invalidate }),
+  useQueryClient: () => ({ invalidateQueries: state.invalidate, setQueryData: vi.fn() }),
 }));
+vi.mock("@/lib/coaching/workspace", () => ({ saveTeam: state.save }));
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ currentOrgId: "org", user: { id: "manager" } }),
 }));
@@ -80,15 +82,67 @@ const teams = [
     updated_at: "now",
   },
 ];
-it("requires a team before an agent can be added", () => {
-  act(() => root.render(<ManagerAgents organizationId="org" teams={[]} />));
-  expect(host.textContent).toContain("Create your team first");
-  expect(host.querySelector("form")).toBeNull();
+it("creates the first team once, retaining it on failed delivery and retry", async () => {
+  state.save.mockResolvedValue(teams[0]);
+  state.invite.mockRejectedValueOnce(new Error("Delivery failed"));
+  act(() => root.render(<ManagerAgents managerId="manager" organizationId="org" teams={[]} />));
+  fill(host.querySelector("input")!, "jane.agent+demo@example.com");
+  expect(host.querySelectorAll("input")[1].value).toBe("Jane Agent");
+  await submit();
+  expect(state.save).toHaveBeenCalledWith("org", {
+    name: "Sales team",
+    manager_id: "manager",
+    rep_ids: [],
+    playbook_id: null,
+  });
+  expect(state.invite).toHaveBeenCalledWith(
+    "team-invite",
+    expect.objectContaining({ teamId: "team", role: "member", name: "Jane Agent" }),
+    { retries: 0 },
+  );
+  expect(host.textContent).toContain("Delivery failed");
+  await submit();
+  expect(state.save).toHaveBeenCalledTimes(1);
+  expect(host.textContent).toContain("Invite sent to jane.agent+demo@example.com");
+});
+it("requires an explicit choice for multiple teams and explains in-app acceptance", async () => {
+  state.invite.mockResolvedValueOnce({ status: "invited", email_status: "added_existing" });
+  act(() =>
+    root.render(
+      <ManagerAgents
+        managerId="manager"
+        organizationId="org"
+        teams={[...teams, { ...teams[0], id: "other", name: "Other" }]}
+      />,
+    ),
+  );
+  fill(host.querySelector("input")!, "alex@example.com");
+  await submit();
+  expect(state.invite).not.toHaveBeenCalled();
+  act(() => host.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click());
+  await submit();
+  expect(state.invite).toHaveBeenCalledWith(
+    "team-invite",
+    expect.objectContaining({ teamId: "other" }),
+    { retries: 0 },
+  );
+  expect(host.textContent).toContain("Workspace invitations");
+});
+it("does not provision a team on malformed email or invite after failed team creation", async () => {
+  state.save.mockRejectedValueOnce({ code: "23505" });
+  act(() => root.render(<ManagerAgents managerId="manager" organizationId="org" teams={[]} />));
+  fill(host.querySelector("input")!, "jane@example");
+  await submit();
+  expect(state.save).not.toHaveBeenCalled();
+  fill(host.querySelector("input")!, "jane@example.com");
+  await submit();
+  expect(state.invite).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("team name is taken");
 });
 it("adds an agent to the selected team and refreshes the team and rep views", async () => {
-  act(() => root.render(<ManagerAgents organizationId="org" teams={teams} />));
-  fill(host.querySelectorAll("input")[0], "Jane Agent");
-  fill(host.querySelectorAll("input")[1], "jane@example.com");
+  act(() => root.render(<ManagerAgents managerId="manager" organizationId="org" teams={teams} />));
+  fill(host.querySelectorAll("input")[0], "jane@example.com");
+  fill(host.querySelectorAll("input")[1], "Jane Agent");
   await submit();
   expect(state.invite).toHaveBeenCalledWith(
     "team-invite",
@@ -103,16 +157,15 @@ it("adds an agent to the selected team and refreshes the team and rep views", as
   );
   expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["reps", "org"] });
   expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["coaching-teams", "org"] });
-  expect(host.querySelectorAll("input")[1].value).toBe("");
+  expect(host.querySelectorAll("input")[0].value).toBe("");
 });
 it("preserves input and reports a failed agent invitation", async () => {
   state.invite.mockRejectedValue(new Error("Agent belongs to another manager"));
-  act(() => root.render(<ManagerAgents organizationId="org" teams={teams} />));
-  fill(host.querySelectorAll("input")[0], "Jane");
-  fill(host.querySelectorAll("input")[1], "jane@example.com");
+  act(() => root.render(<ManagerAgents managerId="manager" organizationId="org" teams={teams} />));
+  fill(host.querySelectorAll("input")[0], "jane@example.com");
   await submit();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("another manager");
-  expect(host.querySelectorAll("input")[1].value).toBe("jane@example.com");
+  expect(host.querySelector('input[type="email"]')?.getAttribute("value")).toBe("jane@example.com");
   expect(state.invalidate).not.toHaveBeenCalled();
 });
 it("does not render manager data while access is pending or denied", () => {

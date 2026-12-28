@@ -40,6 +40,7 @@ import { loadCoachingCallsPage, formatCallTime } from "@/lib/coaching/calls";
 import { timeLabel } from "@/lib/coaching/behavior";
 import { QueryState } from "./QueryState";
 import { TeamLandscape } from "./TeamLandscape";
+import { InviteRep } from "./InviteRep";
 import "./behavior-profile-colors.css";
 import "./live-charts.css";
 
@@ -282,6 +283,7 @@ export function LiveHome() {
           </div>
           {c.manager && (
             <div className="studio-title-actions">
+              <InviteRep organizationId={c.organizationId} managerId={c.userId} />
               <Go area="development">Coaching agenda</Go>
               <Go area="reports" view="team">
                 Team report

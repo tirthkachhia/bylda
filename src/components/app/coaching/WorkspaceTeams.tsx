@@ -155,7 +155,7 @@ export function WorkspaceTeams({ onRemoved }: { onRemoved?: (id: string) => void
         </section>
       )}
       {permission.data && user && !q.isPending && !q.error && (
-        <ManagerAgents key={org} organizationId={org} teams={q.data ?? []} />
+        <ManagerAgents key={org} organizationId={org} managerId={user.id} teams={q.data ?? []} />
       )}
       {error && (
         <p role="alert" className="text-red-700">

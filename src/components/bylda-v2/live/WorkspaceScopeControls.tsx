@@ -48,7 +48,7 @@ export function RepresentativeFilter({ label }: { label: string }) {
         <option value="">
           {reps.error ? "Representatives unavailable" : "All representatives"}
         </option>
-        <option value="add-rep">+ Add representative…</option>
+        <option value="add-rep">+ Add recording profile…</option>
         {reps.data?.map((rep) => (
           <option key={rep.id} value={rep.id}>
             {rep.name}
