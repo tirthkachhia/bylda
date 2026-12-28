@@ -237,3 +237,94 @@ it("refreshes an explicit rep selection without losing pronoun follow-ups", () =
   ).toBe(true);
   expect(followsEvidence("How did Ben handle objections?", previous)).toBe(false);
 });
+
+const lastAnswer = { question: "How did Alex handle pricing?", citations: [{ run_id: "r" }] };
+it.each([
+  "why?",
+  "how so",
+  "more",
+  "another one",
+  "what else?",
+  "what next",
+  "what about pricing?",
+  "and objections?",
+  "show me the evidence",
+  "Give me an example",
+  "make it less salesy",
+  "shorter pls",
+  "turn that into an email",
+  "rewrite that",
+  "next steps?",
+  "what should I say instead?",
+  "Ok, can you give me a script?",
+  "what about his close?",
+  "any pushback?",
+  "did he get a mtg?",
+  "where exactly?",
+  "show me another example",
+  "why not",
+  "how about discovery",
+])("uses cited history for a conversational follow-up %s", (q) => {
+  expect(askSubject(q).name).toBeUndefined();
+  expect(followsEvidence(q, lastAnswer)).toBe(true);
+  expect(followsEvidence(q)).toBe(false);
+  expect(followsEvidence(q, { ...lastAnswer, citations: [] })).toBe(false);
+});
+it.each([
+  ["what about ben?", "ben"],
+  ["Same for María José", "maría josé"],
+  ["and O’Neal?", "o'neal"],
+  ["Ben's opener?", "ben"],
+  ["Sam: objections", "sam"],
+  ["how about Drew's follow ups?", "drew"],
+  ["could you show me Ben’s greetings please?", "ben"],
+  ["did Ben get a mtg?", "ben"],
+])("switches cleanly to a named rep for %s", (q, name) => {
+  expect(askSubject(q).name).toBe(name);
+  expect(followsEvidence(q, lastAnswer)).toBe(false);
+});
+it.each([
+  "what about the team?",
+  "show me his other calls",
+  "compare their openers",
+  "show me another example across all reps",
+  "how do they compare with my calls?",
+  "how did they do across the workspace?",
+  "how did the selected rep handle it?",
+  "did the buyer say anything about Ben?",
+  "what's the win rate?",
+])("does not inherit the prior sample for %s", (q) => {
+  expect(followsEvidence(q, lastAnswer)).toBe(false);
+});
+it.each([
+  ["pricing?", "It's too expensive."],
+  ["mtg?", "Send me a calendar invite."],
+  ["who decides?", "We need approval from the owner."],
+])("finds the relevant middle exchange for %s", (q, line) => {
+  const turns = Array.from({ length: 52 }, (_, i) => ({
+    turn_id: i,
+    text: i === 27 ? line : "Other text.",
+    speaker: "customer" as const,
+    start_s: null,
+    end_s: null,
+  }));
+  const { sources } = retrieve(
+    q,
+    [
+      {
+        id: "r",
+        call_id: "c",
+        kind: "canonical",
+        rep_id: "b",
+        source_snapshot: { resolved_turns: turns },
+      },
+    ],
+    [],
+    false,
+    false,
+    ["r"],
+    new Map(),
+  );
+  expect(sources.map((t) => t.turn_id)).toEqual(expect.arrayContaining([26, 27, 28]));
+  expect(evidenceFallback(q, sources, [], false).citations).toEqual([]);
+});

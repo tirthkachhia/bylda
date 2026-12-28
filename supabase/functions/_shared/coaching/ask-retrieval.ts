@@ -31,10 +31,11 @@ export function transcript(run: Run) {
 
 const topics: Record<string, RegExp> = {
   discovery: /\b(?:discovery|qualif\w*|questions?|needs?|challenges?|workflow|pain)\b/i,
-  clarification: /\b(?:clarif\w*|concerns?|objections?|resistance|pushback|hesitat\w*)\b/i,
+  clarification:
+    /\b(?:clarif\w*|concerns?|objections?|resistance|push[ -]?back|blockers?|hesitat\w*)\b/i,
   listening: /\b(?:listen\w*|understand\w*|acknowledg\w*|empathy|reflect\w*)\b/i,
   "next-step":
-    /\b(?:next steps?|agreem\w*|agree\w*|book\w*|meet\w*|commit\w*|clos\w*|follow[ -]?up|end\w*|schedul\w*|callback)\b/i,
+    /\b(?:next steps?|agreem\w*|agree\w*|book\w*|meet\w*|mtgs?|demos?|next moves?|action items?|commit\w*|clos\w*|follow[ -]?up|end\w*|schedul\w*|callback)\b/i,
 };
 const generic =
   /^(?:those|exact|exactly|much|many|there|just|also|some|them|each|such|what|which|when|where|that|were|with|from|this|about|could|should|would|there|their|show|these|tell|calls?|customers?|rep|buyers?|them|they|have|does|handled?|says?|said|help|give|more|than|into|next|step|steps|doing|other|example|feedback|please|think|sales|first|practice|work|better|script|coaching|answer|differently)$/;
@@ -53,12 +54,32 @@ export function retrieve(
 ) {
   const keys = Object.keys(topics).filter((k) => topics[k].test(question));
   const terms = words(question);
+  // Expand search only. Synonyms are not evidence for a literal quotation,
+  // buyer intent, a booking or a price.
+  const signals = [
+    [
+      /\b(?:price|pricing|budget|costs?|expensive)\b/i,
+      /(?:\$\s*\d|\b(?:price|pricing|costs?|budget|expensive|afford\w*|fees?|rates?|discount\w*|dollars?)\b)/i,
+    ],
+    [
+      /\b(?:mtgs?|meetings?|demo|next steps?|follow[ -]?up)\b/i,
+      /\b(?:meeting|demo|calendar|invite|schedule\w*|book\w*|appointment|call back|send over)\b/i,
+    ],
+    [
+      /\b(?:decision maker|sign off|who decides)\b/i,
+      /\b(?:approval|owner|manager|boss|partner|sign off|decides?|decision)\b/i,
+    ],
+  ]
+    .filter(([trigger]) => trigger.test(question))
+    .map(([, signal]) => signal);
   const seekMiss =
     /\b(?:miss\w*|weak\w*|improv\w*|coach\w*|better|practice|instead|differently|struggl\w*)\b/i.test(
       question,
     );
   const seekGood = /\b(?:well|strong\w*|best|success\w*|strength\w*)\b/i.test(question);
-  const objection = /\b(?:objection\w*|pushback|resistance|concern\w*)\b/i.test(question);
+  const objection = /\b(?:objection\w*|push[ -]?back|blockers?|resistance|concern\w*)\b/i.test(
+    question,
+  );
   const hit = (text: string) => terms.filter((w) => text.toLowerCase().includes(w)).length;
   const seen = new Set<string>();
   const candidates = [];
@@ -72,6 +93,7 @@ export function retrieve(
       const cue = buyerIntent(t);
       return (
         hit(t.text) * 6 +
+        (signals.some((s) => s.test(t.text)) ? 8 : 0) +
         (opening && i < 8 ? 15 : 0) +
         (cue ? (objection ? 14 : 2) : 0) +
         (keys.includes("next-step") && i >= turns.length - 8 ? 7 : 0)
