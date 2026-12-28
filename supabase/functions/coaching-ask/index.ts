@@ -25,7 +25,12 @@ import {
   normalizeAskAnswer,
   type AskSource,
 } from "../_shared/coaching/ask-evidence.ts";
-import { askReviewTool, verifiedExamples } from "../_shared/coaching/ask-review.ts";
+import {
+  askReviewTool,
+  verifiedExamples,
+  requestsAdvice,
+  factualDraft,
+} from "../_shared/coaching/ask-review.ts";
 import {
   AskContextError,
   askScopeKey,
@@ -734,18 +739,13 @@ Deno.serve(async (req: Request) => {
     !/\b(?:said|mention|ask|discuss|objection|say|asked|talk)\w*\b/i.test(body.question)
   )
     return fallback("compensation_unavailable");
-  const wantsAdvice =
-    /\b(?:instead|try|improve\w*|practice|coach\w*|feedback|suggest\w*|should|differently|better|advice|recommend\w*|rewrite|script|rephrase|change)\b/i;
   const advice =
-    wantsAdvice.test(body.question) ||
-    /\b(?:(?:draft|write|compose) (?:me )?(?:a |an |the )?(?:follow[ -]?up )?(?:email|response|reply|text)|how (?:could|would|can) (?:i|we|you) (?:respond|reply|react)|what (?:can|could|would) (?:i|we|you) say)\b/i.test(
-      body.question,
-    ) ||
+    requestsAdvice(body.question) ||
     (followUp &&
       /\b(?:shorter|simpler|more direct|less salesy|tighter|more natural|less formal|shorten|another version|version|sound more|sound less)\b/i.test(
         body.question,
       ) &&
-      conversation.some((row) => wantsAdvice.test(row.question)));
+      conversation.some((row) => requestsAdvice(row.question)));
   if (advice && (scope.kind === "call" || followUp)) {
     const limit = selectedContactLimit(pool, sources);
     if (limit === null)
@@ -833,7 +833,10 @@ Deno.serve(async (req: Request) => {
       routedProvider(fast),
     );
     models.push(result.model);
-    const draft = normalizeAskAnswer(result.toolResult, sources);
+    const draft = normalizeAskAnswer(
+      advice ? result.toolResult : factualDraft(result.toolResult),
+      sources,
+    );
     if (!draft) return fallback("unconfirmed_draft");
     const review = await callPAL(
       {

@@ -1,6 +1,17 @@
+import { eligibilityCue, technicalCue, specialistCue } from "./sales-methods.ts";
 import type { SalesMethod } from "./sales-methods.ts";
 
-export const libraryRevision = "bylda-library-2026-12-v1";
+export const libraryRevision = "bylda-library-2026-12-v4";
+// Older clients must hide this receipt rather than display the general
+// eligibility drill, which can suggest another question.
+export const verificationRevision = libraryRevision + "-verify";
+export const verificationOnly = {
+  title: "Verify the rule the buyer raised",
+  drill:
+    "For your own review, write down the rule the buyer raised and the facts already supplied. Mark the answer unverified until you can check an authoritative source.",
+  check: "Keep the declined option out of the answer. Separate confirmed facts from assumptions.",
+  guardrail: "No additional questions, outreach, eligibility decisions or promises.",
+};
 export type LibrarySource = {
   id: string;
   title: string;
@@ -23,6 +34,9 @@ export type LibraryEntry = {
   methodIds: readonly SalesMethod["id"][];
   searchTerms?: readonly string[];
   cue?: RegExp;
+  /** Prefer an explicit comparison or document review over a broad category. */
+  specificCue?: boolean;
+  excludeCue?: RegExp;
   promptHint?: string;
 };
 
@@ -376,7 +390,10 @@ type Drill = Pick<
   LibraryEntry,
   "id" | "title" | "objective" | "useWhen" | "drill" | "check" | "guardrail" | "searchTerms"
 >;
-type LiveCue = Pick<LibraryEntry, "methodIds" | "cue" | "promptHint"> & {
+type LiveCue = Pick<
+  LibraryEntry,
+  "methodIds" | "cue" | "promptHint" | "specificCue" | "excludeCue"
+> & {
   cue: RegExp;
   promptHint: string;
 };
@@ -398,7 +415,79 @@ function rep(
   return drills.map((drill) => ({ ...drill, topic, sourceIds, audience: "rep" }));
 }
 
+const noPendingApproval =
+  /\b(?:(?:no one|nobody) (?:needs to|has to) (?:approve|sign off)|(?:approval|sign[ -]off) (?:is )?(?:complete|unnecessary|not (?:needed|required))|(?:already|previously) (?:approved|signed off)|(?:approved|signed off) (?:this |it )?(?:yesterday|last (?:week|month|year)))\b/i;
+// Both impact drills require an actual problem. A missed call or a
+// negated incident alone does not establish an operational consequence.
+const noIncident =
+  /\b(?:missed (?:your|the|a|our) (?:phone )?call|no (?:delay\w*|rework)|(?:never|haven['’]t|have not|has not|hasn['’]t) (?:been )?(?:late|missed)|(?:didn['’]t|did not) (?:miss|pick|have to redo|forget))\b/i;
+
 export const libraryEntries: readonly LibraryEntry[] = [
+  {
+    id: "pro-eligibility-check",
+    title: "Clarify which requirement applies",
+    audience: "rep",
+    topic: "Eligibility and requirements",
+    sourceIds: ["huthwaite-spin", "fc-helping-clients"],
+    methodIds: ["eligibility"],
+    specificCue: true,
+    cue: eligibilityCue,
+    excludeCue:
+      /\b(?:already (?:know|verified|confirmed)|do not qualify|don['’]t qualify|not eligible|no longer eligible|already eligible)\b/i,
+    objective: "Separate a buyer's question from a verified eligibility decision.",
+    useWhen: "A buyer asks whether a requirement, exception or benefit applies to their situation.",
+    drill:
+      "Name the rule they are asking about. Ask for one missing fact that would help the right person check it. Reuse facts already supplied.",
+    check: "Can the buyer tell what is known, what needs verification and who can verify it?",
+    guardrail:
+      "Avoid legal, tax or benefits conclusions, private employee details and invented deadlines.",
+    promptHint:
+      "Restate the applicability question and clarify one missing fact without deciding eligibility. If already supplied, explain what needs checking.",
+  },
+  {
+    id: "pro-technical-clarification",
+    title: "Verify one technical requirement",
+    audience: "rep",
+    topic: "Technical fit",
+    sourceIds: ["keenan-gap", "huthwaite-spin"],
+    methodIds: ["technical"],
+    specificCue: true,
+    cue: technicalCue,
+    excludeCue:
+      /\b(?:no longer|stopped|don['’]t|do not|never) (?:need to |have to )?(?:print|sync|export|import|integrate|use|support)\w*\b/i,
+    objective: "Turn a capability question into one testable requirement.",
+    useWhen: "The buyer asks if a specific task or connection will work.",
+    drill:
+      "Repeat the task in the buyer's words. Identify the source and required result. Ask only for the missing side, then describe how to check support.",
+    check: "Would someone else know what to test before promising a fit?",
+    guardrail:
+      "A requested capability is unconfirmed until verified. Avoid assuming a product name, configuration or integration.",
+    promptHint:
+      "Preserve the exact task. Clarify one unresolved dependency or identify the test needed before confirming support.",
+  },
+  {
+    id: "pro-specialist-handoff",
+    title: "Hand off an unanswered question",
+    audience: "rep",
+    topic: "Specialist handoffs",
+    sourceIds: ["pro-process", "fc-helping-clients"],
+    methodIds: ["specialist"],
+    specificCue: true,
+    cue: specialistCue,
+    excludeCue:
+      /\b(?:already (?:spoke|talked|received)|no need for|do not need|don['’]t need|without) (?:to |a |the )?specialist\b/i,
+    objective:
+      "Pass the unresolved question to the right person without making the buyer repeat it.",
+    useWhen: "A buyer needs a specialist answer or requests a verified response.",
+    drill:
+      "Write the unresolved question for the specialist. Include what the buyer already provided and who needs the answer. Confirm the handoff only with permission.",
+    check: "Will the recipient know the exact question and the buyer's contact limits?",
+    guardrail:
+      "Keep the agreed timing and channel. Do not promise a response, decide eligibility or treat a proposed introduction as booked.",
+    promptHint:
+      "Summarize the unresolved question for the specialist. Respect existing channel and timing. Never promise a reply or introduce a new meeting without agreement.",
+  },
+
   ...rep(
     "Offer design",
     ["acq-offers", "acq-value"],
@@ -412,8 +501,8 @@ export const libraryEntries: readonly LibraryEntry[] = [
           "Ask what they would need working by the stated date. Separate that part from the full rollout.",
         check: "Did the rep establish what needs to happen by the deadline?",
         guardrail: "Only repeat rollout commitments listed in the approved offer.",
-        methodIds: ["fit", "transition", "defer"],
-        cue: /\b(?:how (?:long|soon) (?:would|does|will)|time to (?:launch|implement|see results)|go live by|rollout deadline)\b/i,
+        methodIds: ["fit", "transition"],
+        cue: /\b(?:how (?:long|soon) (?:would|does|will)[^.!?]{0,65}\b(?:launch|implement\w*|go live|set up|setup|see results|onboard\w*|rollout)|time to (?:launch|implement|see results)|go live by|rollout deadline)\b/i,
         promptHint:
           "Use the buyer's deadline to ask which part must work first. Leave dates and performance commitments for verified information.",
       },
@@ -427,12 +516,16 @@ export const libraryEntries: readonly LibraryEntry[] = [
         check: "Did the rep identify what evidence the buyer can actually review?",
         guardrail: "Respect reference consent and never create case studies or ROI claims.",
         methodIds: ["fit", "information", "reflect"],
-        cue: /\b(?:case stud(?:y|ies)|customer reference|customer references|show me proof|proof that it works|other customers like us)\b/i,
+        cue: /\b(?:case stud(?:y|ies)|customer references?|show me proof|proof that it works|other customers like us)\b/i,
+        excludeCue:
+          /\b(?:no need for|already (?:have|saw|read)|(?:I|we)(?:['’]ve| have)? (?:read|saw|reviewed)|don['’]t need|do not need|without)\b[^.!?]{0,40}\b(?:case stud\w*|references?|proof)\b/i,
         promptHint:
           "Ask which kind of evidence would help evaluate the stated risk. Avoid promising references, measured results or access unless approved.",
       },
       {
         id: "acq-effort",
+        excludeCue:
+          /\b(?:don['’]t have to|do not have to|no need to|won['’]t have to|no longer need to) (?:retrain|migrate|switch|move)\b/i,
         title: "Find the work the buyer would have to take on",
         objective: "Surface the specific adoption burden before proposing a solution.",
         useWhen: "The buyer raises training, staffing, setup or migration effort.",
@@ -542,7 +635,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
           "State your identity, the verified source when available, and a clear way to decline the conversation.",
         check: "Did the rep explain the actual reason for contact and respect the answer?",
         guardrail: "Never imply a mutual contact, prior inquiry or permission without evidence.",
-        methodIds: ["purpose", "permission"],
+        methodIds: ["purpose"],
         cue: /\b(?:why are you calling|who is (?:this|calling)|where did you get (?:my|our) (?:number|details)|how did you get (?:my|our) number)\b/i,
         promptHint:
           "Answer why the rep is calling and check permission in one line. Mention the contact source only if it is explicitly verified.",
@@ -952,6 +1045,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
         guardrail:
           "Keep the cost or magnitude unknown until the customer or source data establishes it.",
         methodIds: ["impact", "workflow"],
+        excludeCue: noIncident,
         cue: /\b(?:missed (?:a|the|our) (?:delivery|deadline|appointment)|picked the wrong|had to redo|forgot to send|keeps getting delayed)\b/i,
         promptHint:
           "Reflect the specific failure and ask what the downstream effect was. Keep this to one question and leave numbers to the buyer.",
@@ -981,6 +1075,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "qualification-decision-path",
+        excludeCue: noPendingApproval,
         title: "Separate the evaluator from the decision owner",
         objective: "Ask how a decision is made without assigning authority by title.",
         useWhen: "The buyer explicitly mentions an approval or review by another person or group.",
@@ -989,7 +1084,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
         guardrail:
           "Keep roles tentative until confirmed and respect the contact's preference for introductions.",
         methodIds: ["stakeholders", "relay", "handoff"],
-        cue: /\b(?:needs? to approve|has to sign off|runs? it past|run (?:it|this|that) by|decision committee|procurement needs|my manager decides)\b/i,
+        cue: /\b(?:needs? to approve|has to sign off|runs? it past|run (?:it|this|that) by|decision committee|procurement needs|my manager decides|has the final say)\b/i,
         promptHint:
           "Ask what the named approver needs to see and respect the buyer's chosen handoff. Do not assume the contact owns the decision.",
       },
@@ -1030,6 +1125,8 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "negotiation-reflect-concern",
+        excludeCue:
+          /\b(?:concern|worry|issue) (?:has been|is|was) (?:already |now )?(?:resolved|addressed|settled)\b/i,
         title: "Reflect the concern and invite correction",
         objective: "Check the meaning of a buyer's uncertainty before solving it.",
         useWhen: "The buyer says the offer concerns them and has not clarified why.",
@@ -1104,12 +1201,14 @@ export const libraryEntries: readonly LibraryEntry[] = [
 
   {
     id: "pro-workflow",
+    excludeCue:
+      /\b(?:no longer|stopped|don['’]t|do not) (?:use|using|do|doing|print|printing|transfer|transferring)\b[^.!?]{0,35}\b(?:spreadsheet\w*|manual\w*|checks?)\b/i,
     title: "Find the handoff",
     topic: "Discovery",
     audience: "rep",
     sourceIds: ["huthwaite-spin"],
     methodIds: ["workflow", "reflect", "fit"],
-    cue: /\b(?:print(?:ing)? checks?|manual(?:ly)?|spreadsheet|transfer(?:red)?|integrat\w*|compatib\w*)\b/i,
+    cue: /\b(?:print(?:ing)? (?:(?:my|our|the) )?checks?|(?:use|using) for time tracking|works? hand[- ]in[- ]hand with|annual audit|audit at the end of the year|manual(?:ly)?|spreadsheet|transfer(?:red)?|integrat\w*|compatib\w*)\b/i,
     objective: "Identify one step that must keep working.",
     useWhen: "The buyer names a workflow, dependency or compatibility question.",
     drill:
@@ -1127,6 +1226,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     sourceIds: ["huthwaite-spin"],
     methodIds: ["impact"],
     cue: /\b(?:delay\w*|missed|late|takes hours|redo|rework)\b/i,
+    excludeCue: noIncident,
     objective: "Learn whether a reported issue changes a decision.",
     useWhen: "The buyer describes a concrete delay or repeated task.",
     drill:
@@ -1143,7 +1243,9 @@ export const libraryEntries: readonly LibraryEntry[] = [
     audience: "rep",
     sourceIds: ["pro-yes", "pro-interests"],
     methodIds: ["budget"],
-    cue: /\b(?:costs?|fees?|price|pricing|worth|value|expensive)\b/i,
+    cue: /\b(?:costs?|fees?|price|pricing|worth|value|expensive|save (?:me|us|money)|savings|come in (?:a (?:little|bit) )?lower)\b/i,
+    excludeCue:
+      /\b(?:(?:issue|problem|concern) (?:is|was) (?:never|not) (?:the )?(?:price|cost|pricing|fees?)|no (?:issues?|problems?|concerns?) (?:with|about) (?:the )?(?:cost|price|pricing|fees?)|(?:cost|price|pricing|fees?) (?:is|are) (?:reasonable|acceptable|fine|okay|not (?:an? )?(?:issue|problem|concern))|(?:what(?:['’]s| is)|tell me|confirm) (?:the |your )?(?:cost|price|pricing|fee)|how much (?:does|will|would) [^?.!]{0,35}cost)\b/i,
     objective: "Identify which included services matter to the buyer.",
     useWhen: "The buyer compares a cost or questions value.",
     drill:
@@ -1156,6 +1258,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
   },
   {
     id: "pro-evaluate",
+    excludeCue: noPendingApproval,
     title: "Identify the next decision",
     topic: "Enterprise qualification",
     audience: "rep",
@@ -1178,12 +1281,13 @@ export const libraryEntries: readonly LibraryEntry[] = [
     audience: "rep",
     sourceIds: ["pro-process"],
     methodIds: ["relay"],
-    cue: /\b(?:pass (?:it|this|that|along)|relay|managing members|leave a message|forward)\b/i,
+    cue: /\b(?:pass (?:it|this|that|along)|relay|managing members|leave a message|forward (?:it|this|that|a|the|your|an|to))\b/i,
+    excludeCue: /\b(?:look\w*|moving|going) forward\b/i,
     objective: "Give a messenger something useful without making them the buyer.",
     useWhen: "The contact offers to relay a request or needs approval from others.",
     drill:
-      "State the purpose in one sentence. If the person agrees to relay it, ask about one detail to include, then stop.",
-    check: "Would the second question add information beyond the first?",
+      "Prepare a one-sentence summary for the contact to share. Keep the next move with them if they offered to get back to you.",
+    check: "Can the contact explain the purpose without accepting a meeting?",
     guardrail:
       "Do not ask for private contact details or ask a messenger to defend another person's role.",
     promptHint:
@@ -1229,6 +1333,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "acq-price-comparison",
+        specificCue: true,
         title: "Understand what a price comparison includes",
         objective: "Learn where the buyer sees an actual difference between two offers.",
         useWhen: "The buyer says another option is cheaper and has not explained the difference.",
@@ -1408,14 +1513,14 @@ export const libraryEntries: readonly LibraryEntry[] = [
         useWhen:
           "The buyer says their accountant handles the topic or offers to pass something to the decision owner.",
         drill:
-          "Check whether they would like one short item to share. State the relevant question and leave out unrequested details.",
+          "Use the introduction or contact route already offered. Prepare the question for the person who handles it. Leave the intermediary out of any further work.",
         check: "Did the rep respect the current contact's role and proposed route?",
         guardrail:
           "Do not bypass the contact, ask them to justify an internal role, or treat referral as consent.",
         methodIds: ["relay", "stakeholders"],
         cue: /\b(?:our accountant|my accountant|our bookkeeper|my bookkeeper|handles (?:this|that|payroll)|decision maker)\b/i,
         promptHint:
-          "Honor the route the buyer named. Offer one shareable detail only if they welcome it, and leave the next contact up to them.",
+          "Honor the route the buyer named. Do not add an item to forward or assume permission to make new contact.",
       },
     ],
   ),
@@ -1431,12 +1536,12 @@ export const libraryEntries: readonly LibraryEntry[] = [
         useWhen:
           "The buyer identifies a named contact, response reliability or access to human help as material.",
         drill:
-          "Reflect the requirement back. Ask which situation makes that kind of help important, without restarting an already answered discussion.",
-        check: "Did the rep preserve the support constraint and learn one practical consequence?",
+          "Name the support standard the buyer values. Compare their example with what you can verify about your own service. Leave any unverified response time open.",
+        check: "Did you use their example without asking them to repeat it?",
         guardrail:
           "Avoid implying a support level, callback time or service commitment that has not been confirmed.",
         methodIds: ["reflect", "budget", "fit", "information"],
-        cue: /\b(?:someone to call|human (?:help|support)|dedicated (?:rep|contact)|response time|support (?:matters|is important)|(?:same |a real )person (?:every time|to talk to))\b/i,
+        cue: /\b(?:someone to call|human (?:help|support)|dedicated (?:rep|contact)|(?:minutes?|hours?)[^.!?]{0,25}\b(?:solved|resolved)[^.!?]{0,55}\b(?:matters|important)|response time|support (?:matters|is important)|(?:same |a real )person (?:every time|to talk to))\b/i,
         promptHint:
           "Preserve the support requirement the buyer stated. Ask when that support matters most only if their example is still missing.",
       },
@@ -1574,6 +1679,7 @@ export const libraryEntries: readonly LibraryEntry[] = [
     [
       {
         id: "pro-contract-review-step",
+        specificCue: true,
         title: "Clarify what contract review still requires",
         objective: "Record the buyer's actual review step separately from approval or signature.",
         useWhen: "The buyer names a contract, agreement or order form that a team must review.",

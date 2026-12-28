@@ -64,3 +64,46 @@ export function verifiedExamples(draft: Answer, raw: unknown, question: string, 
   if (!verified) return null;
   return { ...verified, answer: verified.answer + "\n\nOnly these examples could be verified." };
 }
+
+// Reporting a suggestion or a change is different from requesting one.
+// Test each clause so "What did she suggest? Give me a better reply." can do both.
+export function requestsAdvice(text: string) {
+  return text
+    .replace(/“[^”]*”|"[^"]*"/g, " ")
+    .split(
+      /[?!.;]|\band (?=(?:what|how|could|can|would|should|give|suggest|write|draft|coach|rewrite)\b)/i,
+    )
+    .some((part) => {
+      const q = part.trim();
+      if (
+        /\b(?:(?:draft|write|compose|rewrite|give me) (?:me )?(?:a |an |the )?(?:better |new |follow[ -]?up )?(?:email|response|reply|text|script|opener)|how (?:could|would|can|should) (?:i|we|you) (?:respond|reply|react)|what (?:can|could|would|should) (?:i|we|you) say|(?:could|can|would) you (?:suggest|recommend|coach|improve|rewrite)|what (?:do|would) you (?:suggest|recommend)|(?:he|she|they|i|rep|seller) (?:could|should) (?:have )?(?:said|say|do|try|ask|change|improve))\b/i.test(
+          q,
+        )
+      )
+        return true;
+      if (
+        /\b(?:did|was|were|has|had|said|mentioned|asked|suggested|recommended|changed|tried|improved)\b/i.test(
+          q,
+        ) &&
+        !/\b(?:should|could have|would you|give me|rewrite|rephrase)\b/i.test(q)
+      )
+        return false;
+      return /\b(?:instead|try|improve\w*|practice|coach\w*|feedback|suggest\w*|should|differently|better|advice|recommend\w*|rewrite|script|rephrase|change)\b/i.test(
+        q,
+      );
+    });
+}
+
+export function factualDraft(raw: unknown) {
+  const segments = (raw as { segments?: unknown } | null)?.segments;
+  if (!Array.isArray(segments)) return raw;
+  return {
+    segments: segments.filter(
+      (s) =>
+        typeof s?.text !== "string" ||
+        !/^\s*(?:try|suggested (?:script|line|response)|sample (?:script|response))\s*:/i.test(
+          s.text,
+        ),
+    ),
+  };
+}

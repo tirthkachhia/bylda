@@ -17,3 +17,11 @@ For a topic search outside a specific report or call, the handler looks past a f
 ## Local checks
 
 Run the application test suite with Vitest, the TypeScript build, and the Node 24 handler smoke test with `node --experimental-transform-types scripts/ask-openings-smoke.mjs`. The storage tests execute the migration in PGlite with fixture permissions. The smoke test uses a local client double and rejects external requests.
+
+## Partial answers and follow-ups
+
+Ask resolves the requested rep before selecting a sample. A cited follow-up must still match the authorized transcript. A request about an earlier suggestion is handled as a historical question. An explicit rewrite request can include a proposed line. For a plain factual question, remove unsolicited script segments before the evidence review.
+
+The existing second model request checks whether each example independently answers the question. If one claim lacks sufficient evidence, a self-contained observation from one call can survive with its original source IDs. A contradiction, an incomplete review, a duplicate verdict or a mismatched quote invalidates the draft. Recommendations and comparisons require the complete verified answer. Only the returned examples and citations enter saved history. The review flag belongs to Ask alone and does not change the behavior evidence schema.
+
+When testing, verify that contact restrictions take priority, a change of representative clears the previous sample, and selecting an older answer reopens its own evidence. Test the two-question flow with a factual question about a specific buyer concern followed by “How could I respond to that?” A draft response must stay distinct from historical speech.

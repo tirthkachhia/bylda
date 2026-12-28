@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { normalizeAskAnswer } from "../../../supabase/functions/_shared/coaching/ask-evidence";
 import {
   verifiedExamples,
+  requestsAdvice,
+  factualDraft,
   askReviewTool,
 } from "../../../supabase/functions/_shared/coaching/ask-review";
 import { evidenceReviewTool } from "../../../supabase/functions/_shared/coaching/evidence-review";
@@ -113,4 +115,28 @@ it("rejects coaching, incomplete, contradictory or malformed reviews and depende
       false,
     ),
   ).toBeNull();
+});
+it.each([
+  "Did the buyer say enrollment was why they were busy, or did the rep suggest that?",
+  "What did the rep recommend?",
+  "What feedback did the buyer give?",
+  "Was the pricing changed?",
+  "Did the rep try another approach?",
+  "What was said about the script?",
+])("does not turn historical evidence into an unsolicited script for %s", (q) =>
+  expect(requestsAdvice(q)).toBe(false),
+);
+it.each([
+  "How could I respond to that?",
+  "What did he suggest? Give me a better reply.",
+  "What would you recommend?",
+  "Can you coach Ben on discovery?",
+  "What should she have said instead?",
+  "Draft a follow-up email based on that.",
+])("recognizes a genuine request for advice in %s", (q) => expect(requestsAdvice(q)).toBe(true));
+it("removes unsolicited script segments before the evidence review", () => {
+  const fact = { text: "The rep asked about pricing.", source_ids: ["1"] };
+  expect(
+    factualDraft({ segments: [fact, { text: "Try: What's your budget?", source_ids: ["2"] }] }),
+  ).toEqual({ segments: [fact] });
 });

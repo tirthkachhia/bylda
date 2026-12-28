@@ -56,8 +56,30 @@ const answer = (toolResult: object) => ({ toolResult, model: "test" }) as PALRes
 it("covers six stages with distinct original drills and protects buyer boundaries", () => {
   expect(new Set(methods.map((m) => m.id)).size).toBe(methods.length);
   expect(new Set(methods.map((m) => m.stage))).toEqual(new Set(Object.keys(stageNames)));
-  for (const m of methods)
-    expect(bestNote(stageNames[m.stage] + ": " + m.move, m.stage, "", true, m)).toBe(m.move);
+  const cues: Record<string, string> = {
+    permission: "I'm in a meeting.",
+    purpose: "Who is calling?",
+    workflow: "We use a spreadsheet.",
+    impact: "That takes hours.",
+    reflect: "Speed is important.",
+    relay: "I can pass it along.",
+    stakeholders: "Our director reviews this.",
+    fit: "Can you show a demo?",
+    information: "Send me a summary.",
+    budget: "It is expensive.",
+    transition: "I worry about retraining.",
+    incumbent: "We already have a provider.",
+    defer: "Next quarter would be better.",
+    handoff: "Can we schedule a meeting?",
+    eligibility: "Do we qualify?",
+    technical: "Will it work with our current system?",
+    specialist: "Who will notify us if we qualify?",
+  };
+  for (const m of methods) {
+    const tagged = stageNames[m.stage] + ": " + m.move;
+    expect(bestNote(tagged, m.stage, "", true, m)).toBeNull();
+    expect(bestNote(tagged, m.stage, cues[m.id], true, m), m.id).toBe(m.move);
+  }
   for (const phrase of [
     "No thanks",
     "Take me off your list",

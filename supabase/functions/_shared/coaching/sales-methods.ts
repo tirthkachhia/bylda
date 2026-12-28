@@ -24,6 +24,12 @@ export type SalesMethod = {
   example: string;
   check: string;
 };
+export const eligibilityCue =
+  /\b(?:(?:does (?:it|this|that) apply|(?:it|this|that) does apply|does (?:the|our) (?:rule|policy|requirement) apply)|(?:who|what) (?:is|are) (?:covered|eligible)|qualif(?:y|ying|ications?)|eligib\w*|exempt\w*|mandate|(?:have to|need to|must|elect to) contribute|rules on|declin\w* (?:coverage|participation))\b/i;
+export const technicalCue =
+  /\b(?:compatib\w*|integrat\w*|works? hand[- ]in[- ]hand with|(?:will|does|can) (?:it|this|that) work with|(?:do|can) you (?:do|handle|support) (?:the |an? |our )?(?:uh )?(?:annual )?audit|sync(?:ing|hroni[sz]e|s)?|(?:export|import)(?:s|ing|ed)?|print(?:ing)? (?:our |the )?checks?|how (?:does|do|would|can) (?:it|you|we) (?:handle|process|connect|transfer|adjust))\b/i;
+export const specialistCue =
+  /\b(?:specialist|who (?:will |can )?(?:notif\w*|tell|let) (?:us|me) (?:know )?(?:if|whether|about)|notif(?:y|ies) (?:us|me) (?:of|about|if|whether) (?:our |my |the |us |me |we |I )?(?:qualif\w*|eligib\w*)|someone who (?:can|knows)|who can (?:answer|explain|confirm)|(?:talk|speak) (?:to|with) (?:someone|somebody)|(?:can|could) (?:he|she|they) (?:call|explain|confirm)|written (?:reply|confirmation)|written back|(?:he|she|they)(?:[’\x27]s| is| are) able to call (?:me|us) back)\b/i;
 export const methods: SalesMethod[] = [
   {
     id: "permission",
@@ -50,7 +56,7 @@ export const methods: SalesMethod[] = [
     stage: "discovery",
     skill: "discovery",
     title: "Trace one real example",
-    cue: /\b(?:process|currently|today|workflow|using|manually|spreadsheet|system|handle|tracking|paperwork)\b/i,
+    cue: /\b(?:process|currently|today|workflow|using|manually|spreadsheet|system|handle|tracking|paperwork|print(?:ing)? (?:(?:my|our|the) )?checks?|works? hand[- ]in[- ]hand with|annual audit|audit at the end of the year)\b/i,
     move: "Ask the buyer to walk through the last time the task happened. Listen for the first point of friction.",
     example: "Could you walk me through what happened the last time a request came in?",
     check: "Did the buyer describe a specific example before you suggested a solution?",
@@ -91,7 +97,7 @@ export const methods: SalesMethod[] = [
     stage: "qualification",
     skill: "discovery",
     title: "Understand the decision",
-    cue: /\b(?:partner|director|committee|owner|manager|board|decision|approv\w*|sign off|spouse|accountant|legal|procurement)\b/i,
+    cue: /\b(?:partner|director|committee|owner|manager|board|decision|final say|approv\w*|sign off|spouse|accountant|legal|procurement)\b/i,
     move: "Ask how the decision is made and what other people need to evaluate. Avoid bypassing the person you’re speaking with.",
     example: "What will your partner want to understand before you decide together?",
     check: "Did the buyer describe the decision process without being pressed for a commitment?",
@@ -121,7 +127,7 @@ export const methods: SalesMethod[] = [
     stage: "objections",
     skill: "clarification",
     title: "Separate cost from value",
-    cue: /\b(?:expensive|costs?|price|pricing|afford\w*|budget|cheaper|worth it|paying|fees?|premium|quote|rate increase)\b/i,
+    cue: /\b(?:expensive|costs?|price|pricing|afford\w*|budget|cheaper|worth it|paying|fees?|premium|quote|rate increase|save (?:me|us|money)|savings|come in (?:a (?:little|bit) )?lower)\b/i,
     move: "Acknowledge the cost concern and clarify the comparison before defending the price or discussing alternatives.",
     example: "What are you comparing the cost against?",
     check: "Did you learn what drives the concern before responding to it?",
@@ -131,7 +137,7 @@ export const methods: SalesMethod[] = [
     stage: "objections",
     skill: "clarification",
     title: "Isolate switching effort",
-    cue: /\b(?:switch\w*|setup|implementation|rollout|retrain|transition|migrat\w*|training|disrupt\w*|onboarding|start over)\b/i,
+    cue: /\b(?:switch\w*|setup|implementation|rollout|retrain(ing)?|transition|migrat\w*|training|disrupt\w*|onboarding|start over)\b/i,
     move: "Clarify which part of changing the process creates risk. Avoid promising an easy transition.",
     example: "Which part of the change would be hardest for your team?",
     check: "Did you isolate the source of friction before offering a workaround?",
@@ -165,6 +171,36 @@ export const methods: SalesMethod[] = [
     move: "Separate an invitation from acceptance. Confirm only the missing detail of the next step the buyer welcomed.",
     example: "You mentioned a call on Friday. What time would suit you?",
     check: "Can both people identify the next action, its owner and anything still open?",
+  },
+  {
+    id: "eligibility",
+    stage: "qualification",
+    skill: "clarification",
+    cue: eligibilityCue,
+    title: "Clarify which requirement applies",
+    move: "Separate the facts already supplied from the requirement that needs verification. Do not decide eligibility.",
+    example: "Which part of the requirement would you like us to verify first?",
+    check: "Is it clear who can check the answer?",
+  },
+  {
+    id: "technical",
+    stage: "presentation",
+    skill: "clarification",
+    cue: technicalCue,
+    title: "Verify one technical requirement",
+    move: "Name the task and check the missing dependency before confirming that it will work.",
+    example: "What should appear in the other system when the transfer is complete?",
+    check: "Is the expected result clear enough to test?",
+  },
+  {
+    id: "specialist",
+    stage: "closing",
+    skill: "next-step",
+    cue: specialistCue,
+    title: "Hand off an unanswered question",
+    move: "Summarize the open question and preserve the contact route already agreed.",
+    example: "I’ll include the details you’ve already given me so you won’t need to repeat them.",
+    check: "Did you distinguish the requested handoff from a confirmed appointment?",
   },
 ];
 
@@ -255,7 +291,7 @@ export function bestNote(
     if (!note) continue;
     const overlap = [...words(note)].filter((w) => keys.has(w)).length;
     const preset = methods.find((m) => m.move === note);
-    if (preset && selected && preset.id !== selected.id) continue;
+    if (preset && (!selected || preset.id !== selected.id || !preset.cue.test(buyer))) continue;
     const score = (explicit ? 3 : 0) + overlap + (preset && selected ? 2 : 0);
     if (score > top) {
       top = score;
@@ -284,7 +320,16 @@ export function selectMethod(
   if (isBuyerRefusal(cue)) return null;
   const eligible = methods.filter((m) => (!stage || m.stage === stage) && m.cue.test(cue));
   // Respect boundaries and the intermediary role before optimizing skills.
-  const protectedMove = ["permission", "defer", "relay", "information", "incumbent"]
+  const protectedMove = [
+    "permission",
+    "defer",
+    "relay",
+    "incumbent",
+    "technical",
+    "specialist",
+    "eligibility",
+    "information",
+  ]
     .map((id) => eligible.find((m) => m.id === id))
     .find(Boolean);
   if (protectedMove) return protectedMove;
