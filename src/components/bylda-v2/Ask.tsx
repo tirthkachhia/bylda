@@ -67,6 +67,7 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
   const room = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState<number | null>(null);
   const [clip, setClip] = useState(0);
+  const evidence = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = room.current;
     el?.showModal?.();
@@ -385,7 +386,49 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                 <div aria-live="polite">
                   {answer ? (
                     <>
-                      <p>{answer.content}</p>
+                      <p>
+                        {answer.content.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, position) => {
+                          if (position % 2 === 0) return part;
+                          const ids = part.slice(1, -1).split(/,\s*/);
+                          const indices = ids.map((id) => sources.findIndex((s) => s.id === id));
+                          if (indices.some((i) => i < 0)) return part;
+                          return indices.map((i) => (
+                            <button
+                              type="button"
+                              key={position + "-" + i}
+                              className="ed-citation"
+                              aria-label={"Show excerpt " + sources[i].id}
+                              aria-pressed={clip === i}
+                              onClick={() => {
+                                setClip(i);
+                                evidence.current?.focus({ preventScroll: true });
+                                evidence.current?.scrollIntoView?.({ block: "nearest" });
+                              }}
+                            >
+                              [{sources[i].id}]
+                            </button>
+                          ));
+                        })}
+                      </p>
+                      {!sources.length &&
+                        current.question &&
+                        !answer.action &&
+                        !answer.salesSources &&
+                        /^(?:I couldn’t find a supported answer|I couldn’t verify the answer|The saved evidence is insufficient)/.test(
+                          answer.content,
+                        ) && (
+                          <Action
+                            disabled={
+                              busy ||
+                              !restored ||
+                              !!draft.trim() ||
+                              (!!answer.scope && answer.scope !== scope)
+                            }
+                            onClick={() => void send(undefined, current.question)}
+                          >
+                            Check again
+                          </Action>
+                        )}
                       {reviewAction(answer)}
                     </>
                   ) : busy ? (
@@ -395,77 +438,79 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
                   )}
                 </div>
               </section>
-              <aside>
-                {answer?.salesSources?.length ? (
-                  <>
-                    <div className="ed-caption">
-                      Linked calls · Latest {answer.salesSources.length}
-                    </div>
-                    {answer.salesSources.map((r) => (
+              {source || answer?.salesSources?.length ? (
+                <aside ref={evidence} tabIndex={-1} aria-label="Answer evidence">
+                  {answer?.salesSources?.length ? (
+                    <>
+                      <div className="ed-caption">
+                        Linked calls · Latest {answer.salesSources.length}
+                      </div>
+                      {answer.salesSources.map((r) => (
+                        <button
+                          key={r.call}
+                          className="b2-evidence-reference"
+                          onClick={() => {
+                            onClose();
+                            go("call", undefined, r.call);
+                          }}
+                        >
+                          {r.label} <ArrowUpRight size={17} />
+                        </button>
+                      ))}
+                    </>
+                  ) : source ? (
+                    <>
+                      <div className="ed-caption">
+                        Call evidence [{source.id}]{" "}
+                        <span>
+                          {clip + 1} / {sources.length}
+                        </span>
+                        {sources.length > 1 && (
+                          <div className="ed-step">
+                            <button
+                              aria-label="Previous excerpt"
+                              onClick={() => setClip((clip + sources.length - 1) % sources.length)}
+                            >
+                              <ArrowLeft size={16} />
+                            </button>
+                            <button
+                              aria-label="Next excerpt"
+                              onClick={() => setClip((clip + 1) % sources.length)}
+                            >
+                              <ArrowRight size={16} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                       <button
-                        key={r.call}
                         className="b2-evidence-reference"
-                        onClick={() => {
-                          onClose();
-                          go("call", undefined, r.call);
-                        }}
+                        key={source.id}
+                        onClick={() =>
+                          go(
+                            "call",
+                            (source.runKind === "canonical" ? "canonical" : "source") +
+                              ":" +
+                              source.runId +
+                              ":" +
+                              source.turnId,
+                            source.conversationId,
+                          )
+                        }
                       >
-                        {r.label} <ArrowUpRight size={17} />
+                        <span>
+                          <AudioLines size={17} />{" "}
+                          {source.seconds != null && time(source.seconds) + " · "}
+                          {source.speaker === "rep" ? "Rep" : source.speaker}
+                        </span>
+                        <q>{source.text}</q>
+                        <span>
+                          Open in call <ArrowUpRight size={17} />
+                        </span>
                       </button>
-                    ))}
-                  </>
-                ) : source ? (
-                  <>
-                    <div className="ed-caption">
-                      Call evidence{" "}
-                      <span>
-                        {clip + 1} / {sources.length}
-                      </span>
-                      {sources.length > 1 && (
-                        <div className="ed-step">
-                          <button
-                            aria-label="Previous excerpt"
-                            onClick={() => setClip((clip + sources.length - 1) % sources.length)}
-                          >
-                            <ArrowLeft size={16} />
-                          </button>
-                          <button
-                            aria-label="Next excerpt"
-                            onClick={() => setClip((clip + 1) % sources.length)}
-                          >
-                            <ArrowRight size={16} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      className="b2-evidence-reference"
-                      key={source.id}
-                      onClick={() =>
-                        go(
-                          "call",
-                          (source.runKind === "canonical" ? "canonical" : "source") +
-                            ":" +
-                            source.runId +
-                            ":" +
-                            source.turnId,
-                          source.conversationId,
-                        )
-                      }
-                    >
-                      <span>
-                        <AudioLines size={17} /> {time(source.seconds)} · {source.speaker}
-                      </span>
-                      <q>{source.text}</q>
-                      <span>
-                        Open in call <ArrowUpRight size={17} />
-                      </span>
-                    </button>
-                  </>
-                ) : (
-                  <Imprint orb busy={busy} total={0} missed={0} />
-                )}
-              </aside>
+                    </>
+                  ) : null}
+                </aside>
+              ) : null}
             </div>
           ) : (
             <div className="ed-intro">

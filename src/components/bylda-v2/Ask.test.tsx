@@ -281,3 +281,47 @@ it("sends a starter once in the current scope and makes the latest answer recove
   await click("Latest answer");
   expect(host.textContent).toContain("An example");
 });
+
+it("rechecks a stored unsupported answer on request, selects the cited source and opens that exact call", async () => {
+  const question = "how did ben answer his calls";
+  const sources = ["Hello, Ben here.", "Thanks for calling."].map((text, i) => ({
+    id: String(i + 1),
+    conversationId: "c" + i,
+    runId: "r" + i,
+    runKind: "canonical",
+    turnId: 3 + i,
+    speaker: "rep",
+    text,
+    seconds: 0,
+  }));
+  const ask = vi.fn().mockResolvedValue({
+    id: "new",
+    role: "assistant",
+    content: "Two openings [1, 2]",
+    sources,
+    evidenceIds: ["1", "2"],
+  });
+  await render({
+    mode: "live",
+    ask,
+    restoreConversation: async () => [
+      { role: "user", content: question, evidenceIds: [] },
+      {
+        role: "assistant",
+        content:
+          "I couldn’t find a supported answer in the excerpts I checked. Try asking about one moment.",
+        evidenceIds: [],
+      },
+    ],
+  } as unknown as FrontendService);
+  expect(ask).not.toHaveBeenCalled();
+  await act(async () =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent === "Check again")!.click(),
+  );
+  expect(ask.mock.calls[0][0].at(-1).content).toBe(question);
+  expect(host.querySelector("q")?.textContent).toBe(sources[0].text);
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Show excerpt 2"]')!.click());
+  expect(host.querySelector("q")?.textContent).toBe(sources[1].text);
+  act(() => host.querySelector<HTMLButtonElement>(".b2-evidence-reference")!.click());
+  expect(go).toHaveBeenCalledWith("call", "canonical:r1:4", "c1");
+});
