@@ -265,7 +265,7 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
             Inspect source
           </Go>
         </div>
-        <aside className="b2-audit-panel">
+        <aside className="b2-audit-panel b2-overview b2-review-advice">
           <h3>Why it may matter</h3>
           <p>{info.why}</p>
           {!info.script?.stop && !item.observed && (

@@ -324,7 +324,7 @@ export function Calls() {
           </Notice>
         </div>
         {current && (
-          <aside className="b2-inspector" aria-label="Selected conversation">
+          <aside className="b2-inspector b2-overview" aria-label="Selected conversation">
             <p className="b2-meta">CONVERSATION INTELLIGENCE · Selected</p>
             <h1>{current.title}</h1>
             <p className="b2-meta">

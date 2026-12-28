@@ -863,6 +863,18 @@ describe("PR #11 layout with the live backend", () => {
     );
     expect(host.querySelectorAll(".b2-live-fingerprint-card")).toHaveLength(3);
     expect(loadedIds().flat()).toContain("call-11");
+    expect(host.querySelector(".b2-live-fingerprint-open")?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    const card = host.querySelector(".b2-call-preview.b2-overview")!;
+    expect(card.textContent).not.toContain("Answer came first.");
+    const [review, transcript] = card.querySelectorAll<HTMLButtonElement>(
+      ".b2-overview-actions button",
+    );
+    act(() => review.click());
+    expect(state.go).toHaveBeenLastCalledWith("call", undefined, "call-9");
+    act(() => transcript.click());
+    expect(state.go).toHaveBeenLastCalledWith("call", "transcript", "call-9");
   });
   it.each(["analysis_failed", "transcribed"])(
     "keeps verified findings when an older summary is %s",
@@ -877,6 +889,31 @@ describe("PR #11 layout with the live backend", () => {
       render("call", true, undefined, call.id);
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.textContent).not.toContain("Call analysis is being prepared");
+    },
+  );
+  it.each([true, false])(
+    "keeps the overview and both actions for every selected call for manager=%s",
+    (manager) => {
+      state.extraCalls = 2;
+      render("calls", manager);
+      const items = host.querySelectorAll<HTMLButtonElement>(".b2-library-table .b2-text-button");
+      expect(items).toHaveLength(3);
+      for (const [index, item] of [...items].entries()) {
+        act(() => item.click());
+        const panel = host.querySelector(".b2-call-preview.b2-overview")!;
+        expect(panel.querySelector(".b2-call-outcome dd")?.textContent).toBe("follow up");
+        const buttons = panel.querySelectorAll<HTMLButtonElement>(".b2-overview-actions > button");
+        expect([...buttons].map((b) => b.textContent)).toEqual([
+          "Open call review",
+          "Read transcript",
+        ]);
+        act(() => buttons[1].click());
+        expect(state.go).toHaveBeenLastCalledWith(
+          "call",
+          "transcript",
+          index ? "call-" + index : call.id,
+        );
+      }
     },
   );
   it("opens the exact reviewed source in the call inspector", () => {
@@ -898,7 +935,15 @@ describe("PR #11 layout with the live backend", () => {
     )!;
     act(() => metric.click());
     const inspector = document.querySelector(".b2-home-inspector")!;
-    expect(inspector.textContent).toContain("Sam Live · Clarifies before answering");
+    expect(inspector.querySelector("h2 .b2-overview-label")?.textContent).toBe("Sam Live");
+    expect(inspector.querySelector("h2 .b2-skill-name")?.textContent).toBe(
+      "Clarifies before answering",
+    );
+    expect(inspector.querySelectorAll(".b2-home-inspector-counts dd")).toHaveLength(2);
+    expect(inspector.querySelector(".b2-overview-section .b2-overview-lead")?.textContent).toBe(
+      "Answer came first.",
+    );
+    expect(inspector.querySelectorAll(".b2-overview-actions > .b2-button")).toHaveLength(2);
     expect(state.scopes).toContainEqual([
       "canonical-observations",
       "org",

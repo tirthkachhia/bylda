@@ -8,10 +8,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Content } from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { ArrowUpRight, Info, X } from "lucide-react";
 import { canonicalObservationsQuery } from "@/lib/bylda-v2/canonical";
 import type { Landscape } from "@/lib/bylda-v2/landscape";
-import { coachingFor } from "@/lib/bylda-v2/coaching";
+import { clean, coachingFor } from "@/lib/bylda-v2/coaching";
 import { behaviorLabels, behaviorPractice, type BehaviorKey } from "@/lib/bylda-v2/types";
 import { useWorkspace } from "../context";
 
@@ -52,7 +52,15 @@ export function HomeBehaviorInspector({
   const coaching = example ? coachingFor(example) : null;
   const label = behaviorLabels[behavior];
   const count = (row?: Landscape) =>
-    row?.current.eligible ? `${row.current.observed} of ${row.current.eligible}` : "—";
+    row?.current.eligible ? (
+      <>
+        {row.current.observed} <span>of {row.current.eligible}</span>
+      </>
+    ) : (
+      "—"
+    );
+  const explanation = clean(example?.explanation ?? "");
+  const calls = sample?.current.calls ?? 0;
   const view = example ? `canonical:${example.run_id}:${example.anchor}` : "";
   return (
     <Dialog
@@ -62,80 +70,94 @@ export function HomeBehaviorInspector({
       }}
     >
       <DialogPortal>
-        <DialogOverlay className="bg-transparent" />
+        <DialogOverlay className="b2-overview-backdrop" />
         <Content
-          className="b2-modal b2-home-inspector"
+          className="b2-modal b2-home-inspector b2-overview"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (trigger.isConnected) trigger.focus({ preventScroll: true });
           }}
         >
-          <header>
-            <DialogTitle>
-              <BehaviorIcon behavior={behavior} />
-              {rep.name} · {label}
-            </DialogTitle>
-            <DialogClose aria-label="Close behavior inspector">
-              <X size={16} aria-hidden="true" />
-            </DialogClose>
-          </header>
-          <DialogDescription className="sr-only">
-            Representative and team measurements for the selected behavior.
-          </DialogDescription>
-          <dl className="b2-home-inspector-counts">
-            <div>
-              <dt className="b2-meta">Representative</dt>
-              <dd>{count(sample)}</dd>
-            </div>
-            <div>
-              <dt className="b2-meta">Team</dt>
-              <dd>{count(team)}</dd>
-            </div>
-          </dl>
-          <div>
-            <h3>What happened</h3>
-            <p>
-              {sample?.current.eligible
-                ? `${sample.current.observed} done in ${sample.current.eligible} chances across ${sample.current.calls} calls.`
-                : sample
-                  ? "No chances recorded in this period."
-                  : "No measurement is available."}
-            </p>
-          </div>
-          {Boolean(sample?.current.eligible) && (
-            <QueryState pending={sources.isPending} error={sources.error} retry={sources.refetch}>
-              {example && (
-                <div>
-                  <h3>Example exchange</h3>
-                  <p>{example.opportunity}</p>
-                  <button
-                    className="b2-link"
-                    onClick={() => go("call", view, example.call_id, { repId: rep.id, behavior })}
-                  >
-                    Open source exchange <span aria-hidden="true">›</span>
-                  </button>
-                </div>
+          <div className="b2-overview-body">
+            <header className="b2-overview-head">
+              <DialogTitle className="b2-overview-title">
+                <span className="b2-overview-label">{rep.name}</span>
+                <span className="b2-skill-name">
+                  <BehaviorIcon behavior={behavior} />
+                  {label}
+                </span>
+              </DialogTitle>
+              <DialogClose aria-label="Close behavior inspector">
+                <X size={18} aria-hidden="true" />
+              </DialogClose>
+            </header>
+            <DialogDescription className="sr-only">
+              Representative and team measurements for the selected behavior.
+            </DialogDescription>
+            <dl
+              className="b2-home-inspector-counts"
+              aria-label="Behavior observed out of eligible opportunities"
+            >
+              <div>
+                <dt>Rep</dt>
+                <dd>{count(sample)}</dd>
+              </div>
+              <div>
+                <dt>Team</dt>
+                <dd>{count(team)}</dd>
+              </div>
+            </dl>
+            <div className="b2-sample-context">
+              {sample?.current.eligible ? (
+                <span>
+                  {calls} {calls === 1 ? "call" : "calls"} reviewed for {rep.name}
+                </span>
+              ) : sample ? (
+                "No chances recorded in this period."
+              ) : (
+                "No measurement is available."
               )}
-            </QueryState>
-          )}
-          {sample?.limitation && (
-            <div>
-              <h3>Limitations</h3>
-              <p>A few chances may not reflect how this rep usually sells.</p>
+              {sample?.limitation && !!sample.current.eligible && (
+                <span>
+                  <Info size={14} aria-hidden />
+                  Small sample. This may not reflect typical calls.
+                </span>
+              )}
             </div>
-          )}
-          <div>
-            <h3>Action and measurement</h3>
-            <p>{coaching?.action ?? behaviorPractice[behavior]}</p>
-            {coaching && <p>{coaching.check}</p>}
+            {Boolean(sample?.current.eligible) && (
+              <QueryState pending={sources.isPending} error={sources.error} retry={sources.refetch}>
+                {example && (
+                  <section className="b2-overview-section">
+                    <h3 className="b2-overview-label">Example exchange</h3>
+                    <p className="b2-overview-lead">{explanation || example.opportunity}</p>
+                    {explanation &&
+                      example.opportunity &&
+                      explanation !== clean(example.opportunity) && (
+                        <p className="b2-overview-note">{example.opportunity}</p>
+                      )}
+                    <button
+                      className="b2-link"
+                      onClick={() => go("call", view, example.call_id, { repId: rep.id, behavior })}
+                    >
+                      Open source exchange <ArrowUpRight size={15} aria-hidden />
+                    </button>
+                  </section>
+                )}
+              </QueryState>
+            )}
+            <section className="b2-overview-section">
+              <h3 className="b2-overview-label">Try next</h3>
+              <p className="b2-overview-lead">{coaching?.action ?? behaviorPractice[behavior]}</p>
+              {coaching && <p className="b2-overview-note">{coaching.check}</p>}
+              <button
+                className="b2-link"
+                onClick={() => go("people", "dossier", rep.id, { repId: rep.id })}
+              >
+                Open {rep.name}’s dossier <ArrowUpRight size={15} aria-hidden />
+              </button>
+            </section>
           </div>
-          <button
-            className="b2-link"
-            onClick={() => go("people", "dossier", rep.id, { repId: rep.id })}
-          >
-            Open {rep.name}’s dossier <span aria-hidden="true">›</span>
-          </button>
-          <div className="b2-actions">
+          <div className="b2-overview-actions">
             {example && (
               <button
                 type="button"

@@ -160,18 +160,13 @@ export function LiveCalls() {
     call.duration || !lengths.data?.[call.id] ? call : { ...call, duration: lengths.data[call.id] },
   );
   const hasDuration = rows.some((x) => x.duration && x.duration > 0);
-  const current = rows.find((x) => x.id === selected) ?? rows[0];
   const compared = rows.filter((x) => checked.includes(x.id));
   const lastCardPage = Math.max(0, Math.ceil(rows.length / cardsPerPage) - 1);
   const page = Math.min(cardPage, lastCardPage);
   const visibleCards = rows.slice(page * cardsPerPage, (page + 1) * cardsPerPage);
-  const cardIds = [
-    ...new Set([
-      ...visibleCards.map((x) => x.id),
-      ...compared.map((x) => x.id),
-      ...(current ? [current.id] : []),
-    ]),
-  ];
+  const displayed = fingerprints ? visibleCards : rows;
+  const current = displayed.find((x) => x.id === selected) ?? displayed[0];
+  const cardIds = [...new Set([...visibleCards.map((x) => x.id), ...compared.map((x) => x.id)])];
   // A slow profile request must not hide the call list or the other chart groups.
   const cardProfiles = useQueries({
     queries:
@@ -208,12 +203,20 @@ export function LiveCalls() {
   );
   const active = current && canonicalJobActive(profile(current.id));
   const inProgress = active || (current && profile(current.id)?.reviewState === "processing");
-  const moments = prioritize(sources.data?.pages.flatMap((p) => p.items) ?? [], behavior);
+  const moments = prioritize(
+    sources.data?.pages.flatMap((p) => p.items).filter((item) => item.call_id === current?.id) ??
+      [],
+    behavior,
+  );
   const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
   useEffect(() => {
     setChecked([]);
     setCardPage(0);
   }, [query, outcome, behavior, rep, queue, order, sourceFilter?.days]);
+  function changePage(next: number) {
+    setCardPage(next);
+    setSelected(rows[next * cardsPerPage]?.id ?? "");
+  }
   function inspect(id: string) {
     setSelected(id);
     setInspecting(true);
@@ -261,7 +264,13 @@ export function LiveCalls() {
           label="Call display"
           items={["Table", "Fingerprints"]}
           value={fingerprints ? "Fingerprints" : "Table"}
-          onChange={(view) => setFingerprints(view === "Fingerprints")}
+          onChange={(view) => {
+            if (view === "Fingerprints") {
+              const position = rows.findIndex((row) => row.id === current?.id);
+              setCardPage(Math.max(0, Math.floor(position / cardsPerPage)));
+            }
+            setFingerprints(view === "Fingerprints");
+          }}
         />
         <input
           type="search"
@@ -474,7 +483,7 @@ export function LiveCalls() {
                         className="b2-button"
                         aria-label="Previous fingerprints"
                         disabled={page === 0}
-                        onClick={() => setCardPage(page - 1)}
+                        onClick={() => changePage(page - 1)}
                       >
                         <ChevronLeft size={16} aria-hidden />
                       </button>
@@ -483,7 +492,7 @@ export function LiveCalls() {
                         className="b2-button"
                         aria-label="Next fingerprints"
                         disabled={page === lastCardPage}
-                        onClick={() => setCardPage(page + 1)}
+                        onClick={() => changePage(page + 1)}
                       >
                         <ChevronRight size={16} aria-hidden />
                       </button>
@@ -593,85 +602,111 @@ export function LiveCalls() {
             </div>
             {current && (
               <ResponsivePreview open={inspecting} close={() => setInspecting(false)}>
-                <aside className="b2-audit-panel b2-call-preview">
-                  <p className="b2-meta">Call overview</p>
-                  <h1>{callName(current)}</h1>
-                  <p className="b2-meta">
-                    {[
-                      current.repName,
-                      formatCallTime(current),
-                      current.duration ? lengthLabel(current) : "Length unavailable",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <p>{callOutcome(current)}</p>
-                  <div className="b2-actions">
+                <aside
+                  className="b2-audit-panel b2-call-preview b2-overview"
+                  aria-label="Call overview"
+                  key={current.id}
+                >
+                  <div className="b2-overview-body">
+                    <header className="b2-overview-head">
+                      <div>
+                        <p className="b2-overview-label">Call overview</p>
+                        <h2 className="b2-overview-title">{callName(current)}</h2>
+                        <p className="b2-overview-note">
+                          {[
+                            current.repName,
+                            formatCallTime(current),
+                            current.duration ? lengthLabel(current) : "Length unavailable",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </header>
+                    <dl className="b2-call-outcome">
+                      <dt>Outcome</dt>
+                      <dd>{callOutcome(current)}</dd>
+                    </dl>
+                    <section className="b2-section b2-overview-section" aria-label="Call findings">
+                      {active && moments.length > 0 && (
+                        <Notice>
+                          New analysis is in progress. These findings are from the previous review.
+                        </Notice>
+                      )}
+                      <QueryState
+                        pending={sources.isPending}
+                        error={sources.error}
+                        retry={sources.refetch}
+                      >
+                        {moments[0] && (
+                          <>
+                            <div className="b2-selected-finding">
+                              <h3 className="b2-skill-name" data-behavior={moments[0].behavior_key}>
+                                <BehaviorIcon behavior={moments[0].behavior_key} />
+                                {behaviorLabels[moments[0].behavior_key]}
+                              </h3>
+                              <Interpretation text={clean(moments[0].explanation || "")} />
+                              {moments[0].evidence.rep[0] && (
+                                <details key={moments[0].id} open={!moments[0].explanation?.trim()}>
+                                  <summary>
+                                    Rep’s words · {time(moments[0].evidence.rep[0].start_s)}
+                                  </summary>
+                                  <blockquote>{moments[0].evidence.rep[0].text}</blockquote>
+                                </details>
+                              )}
+                            </div>
+                            <section className="b2-overview-section">
+                              <h3 className="b2-overview-label">Key moments</h3>
+                              {moments.slice(0, 3).map((item) => {
+                                const turn = item.evidence.rep[0];
+                                return (
+                                  <button
+                                    type="button"
+                                    key={item.id}
+                                    className="b2-link b2-overview-moment"
+                                    onClick={() =>
+                                      go(
+                                        "call",
+                                        "canonical:" +
+                                          item.run_id +
+                                          ":" +
+                                          (turn?.turn_id ?? item.anchor),
+                                        item.call_id,
+                                      )
+                                    }
+                                  >
+                                    <time>{time(turn?.start_s ?? null)}</time>
+                                    <span>{behaviorLabels[item.behavior_key]}</span>
+                                    <strong data-observed={item.observed}>
+                                      {item.observed ? "Done" : "Missed"}
+                                    </strong>
+                                    <ChevronRight size={14} aria-hidden />
+                                  </button>
+                                );
+                              })}
+                            </section>
+                          </>
+                        )}
+                        {!moments.length && (
+                          <p>
+                            {inProgress
+                              ? "Analysis is in progress"
+                              : profile(current.id)?.reviewState === "complete"
+                                ? "This behavior didn’t come up."
+                                : "No verified finding available yet."}
+                          </p>
+                        )}
+                      </QueryState>
+                    </section>
+                  </div>
+                  <div className="b2-overview-actions">
                     <Action primary onClick={() => go("call", undefined, current.id)}>
                       Open call review
                     </Action>
-                    <Go area="call" view="transcript" id={current.id}>
+                    <Action onClick={() => go("call", "transcript", current.id)}>
                       Read transcript
-                    </Go>
+                    </Action>
                   </div>
-                  <Section title="Why review this call?">
-                    {active && moments.length > 0 && (
-                      <Notice>
-                        New analysis is in progress. These findings are from the previous review.
-                      </Notice>
-                    )}
-                    <QueryState
-                      pending={sources.isPending}
-                      error={sources.error}
-                      retry={sources.refetch}
-                    >
-                      {moments[0] && (
-                        <div className="b2-selected-finding">
-                          <h3 data-behavior={moments[0].behavior_key}>
-                            <BehaviorIcon behavior={moments[0].behavior_key} />{" "}
-                            {behaviorLabels[moments[0].behavior_key]}
-                          </h3>
-                          <Interpretation text={clean(moments[0].explanation)} />
-                          {moments[0].evidence.rep[0] && (
-                            <details key={moments[0].id} open={!moments[0].explanation?.trim()}>
-                              <summary>
-                                Rep’s words · {time(moments[0].evidence.rep[0].start_s)}
-                              </summary>
-                              <blockquote>{moments[0].evidence.rep[0].text}</blockquote>
-                            </details>
-                          )}
-                          <h3>Key moments</h3>
-                        </div>
-                      )}
-                      {moments.slice(0, 3).map((item) => (
-                        <div className="b2-moment" key={item.id}>
-                          <Go
-                            area="call"
-                            view={
-                              "canonical:" +
-                              item.run_id +
-                              ":" +
-                              (item.evidence.rep[0]?.turn_id ?? item.anchor)
-                            }
-                            id={item.call_id}
-                          >
-                            {time(item.evidence.rep[0]?.start_s ?? null)} ·{" "}
-                            {behaviorLabels[item.behavior_key]} ·{" "}
-                            {item.observed ? "Done" : "Missed"}
-                          </Go>
-                        </div>
-                      ))}
-                      {!moments.length && (
-                        <p>
-                          {inProgress
-                            ? "Analysis is in progress"
-                            : profile(current.id)?.reviewState === "complete"
-                              ? "This behavior didn’t come up."
-                              : "No verified finding available yet."}
-                        </p>
-                      )}
-                    </QueryState>
-                  </Section>
                 </aside>
               </ResponsivePreview>
             )}

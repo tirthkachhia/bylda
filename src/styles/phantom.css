@@ -373,7 +373,7 @@
       .ph-bottom > .b2-section,
       .b2-coach-home > .b2-section,
       .b2-explorer > div > .b2-section,
-      .b2-audit-panel,
+      .b2-audit-panel:where(:not(.b2-call-preview)),
       .b2-empty,
       .b2-people-brief,
       .b2-people-brief + .b2-section,
@@ -1008,13 +1008,6 @@
   .b2-live .b2-library > div {
     min-width: 0;
   }
-  .b2-live .b2-library .b2-call-preview {
-    max-height: calc(100dvh - 130px);
-    padding: 20px;
-  }
-  .b2-live .b2-library .b2-call-preview h1 {
-    font-size: 22px;
-  }
   .b2-live .b2-table-scroll :is(td, th) {
     font:
       400 14px/1.38 Geist,
@@ -1116,24 +1109,6 @@
     color: var(--b2-blue);
     font-weight: 500;
     min-height: 34px;
-  }
-  .b2-modal .b2-call-preview > .b2-meta:first-child {
-    display: none;
-  }
-  .b2-modal .b2-call-preview h1 {
-    font-size: 19px;
-    margin-block: 6px;
-  }
-  .b2-modal .b2-call-preview .b2-actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin: 14px 0;
-  }
-  .b2-modal .b2-call-preview .b2-link {
-    color: var(--b2-blue);
-    padding-block: 10px;
   }
   .ph-compare > div {
     display: grid;

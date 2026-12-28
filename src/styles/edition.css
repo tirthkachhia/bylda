@@ -1277,7 +1277,7 @@
     .b2-surface
     :is(
       .ph-card,
-      .b2-audit-panel,
+      .b2-audit-panel:where(:not(.b2-overview)),
       .b2-coach-home > .b2-section,
       .b2-empty,
       .b2-table-scroll:not(.b2-landscape),

@@ -29,6 +29,7 @@ import "@/styles/bylda-v2.css";
 import "@/styles/phantom.css";
 import "@/styles/edition.css";
 import "@/styles/studio-figma.css";
+import "@/styles/overview.css";
 const demoDestinations: [Destination, string][] = [
   ["home", "Home"],
   ["calls", "Calls"],
