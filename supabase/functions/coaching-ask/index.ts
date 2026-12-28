@@ -1,7 +1,7 @@
 import {
   askSubject,
   firstRepLine,
-  followsOpenings,
+  followsEvidence,
   matchAskRep,
   openingAnswer,
 } from "../_shared/coaching/ask-openings.ts";
@@ -245,17 +245,7 @@ Deno.serve(async (req: Request) => {
   let evidenceRep = context.repId;
   let repName: string | undefined;
   const last = history?.[0];
-  const followUp =
-    followsOpenings(body.question, last) ||
-    Boolean(
-      last?.citations?.length &&
-      !subject.name &&
-      !subject.self &&
-      /\b(?:he|his|him|she|her|those|these|instead|differently|that response|that moment|that call|say more|rewrite it|another example)\b/i.test(
-        body.question,
-      ) &&
-      !/\b(?:everyone|team|other reps|compare|versus)\b/i.test(body.question),
-    );
+  const followUp = followsEvidence(body.question, last);
   const priorSubject = followUp ? askSubject(history![0].question) : undefined;
   // A named participant in a specific call can be a buyer.
   const targetName =

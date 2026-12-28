@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import {
   askSubject,
   firstRepLine,
-  followsOpenings,
+  followsEvidence,
   matchAskRep,
   openingAnswer,
 } from "../../../supabase/functions/_shared/coaching/ask-openings";
@@ -79,10 +79,10 @@ it("preserves citations per call while avoiding repeated examples and phone numb
 
 it("keeps coaching follow-ups on the cited openings and recognizes a new subject", () => {
   const previous = { question: "how did ben answer his calls", citations: [{ id: "1" }] };
-  expect(followsOpenings("What should he do differently?", previous)).toBe(true);
-  expect(followsOpenings("How can David improve his openings?", previous)).toBe(false);
-  expect(followsOpenings("How did the team open their calls?", previous)).toBe(false);
-  expect(followsOpenings("What should he do differently?", { ...previous, citations: [] })).toBe(
+  expect(followsEvidence("What should he do differently?", previous)).toBe(true);
+  expect(followsEvidence("How can David improve his openings?", previous)).toBe(false);
+  expect(followsEvidence("How did the team open their calls?", previous)).toBe(false);
+  expect(followsEvidence("What should he do differently?", { ...previous, citations: [] })).toBe(
     false,
   );
   expect(askSubject("How did the buyer answer the phone?").descriptive).toBe(false);
@@ -227,4 +227,13 @@ it("recognizes a live service desk even if the menu offered voicemail", () => {
   ).map((t, i) => ({ ...t, start_s: [0, 126, 131, 136][i] }));
   expect(firstRepLine(turns)?.turn_id).toBe(2);
   expect(firstRepLine(turns.slice(0, 3))).toBeUndefined();
+});
+
+it("refreshes an explicit rep selection without losing pronoun follow-ups", () => {
+  const previous = { question: "How does the rep start his calls?", citations: [{ id: "1" }] };
+  expect(followsEvidence(previous.question, previous)).toBe(false);
+  expect(
+    followsEvidence("How can he make his opener clearer? Give me a script for one call.", previous),
+  ).toBe(true);
+  expect(followsEvidence("How did Ben handle objections?", previous)).toBe(false);
 });
