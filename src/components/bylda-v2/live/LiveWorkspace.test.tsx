@@ -746,6 +746,35 @@ describe("PR #11 layout with the live backend", () => {
       expect(articles[i].querySelector("p")?.textContent).toBe(`Saved report ${i}`);
     }
   });
+  it("restores a saved chapter after the report mounts and preserves the reader's scroll on refresh", async () => {
+    const original = window.location.href;
+    const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scroll,
+    });
+    const chapter = "publication-" + report.id + "-focus";
+    try {
+      window.history.replaceState(null, "", "#" + chapter);
+      render("report", true, undefined, report.id);
+      await new Promise(requestAnimationFrame);
+      expect(scroll.mock.contexts).toEqual([document.getElementById(chapter)]);
+      render("report", true, undefined, report.id);
+      await new Promise(requestAnimationFrame);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      const jump = host.querySelector<HTMLSelectElement>('[aria-label="Jump to report section"]')!;
+      act(() => {
+        jump.value = "publication-" + report.id;
+        jump.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(window.location.hash).toBe("#publication-" + report.id);
+    } finally {
+      window.history.replaceState(null, "", original);
+      if (previous) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", previous);
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  });
   it.each([
     [1, "1 call"],
     [7, "7 calls"],
