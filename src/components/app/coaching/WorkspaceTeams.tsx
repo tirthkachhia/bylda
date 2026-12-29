@@ -52,8 +52,8 @@ export function WorkspaceTeams({ onRemoved }: { onRemoved?: (id: string) => void
     }
   }
   return (
-    <section className="figma-panel space-y-4">
-      <div className="flex justify-between gap-3">
+    <section className="figma-panel workspace-teams space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Teams</h1>
         {permission.data && (
           <button

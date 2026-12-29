@@ -153,7 +153,7 @@ function Settings() {
         <nav className="figma-settings-nav" aria-label="Settings sections">
           {groups.map(([heading, items]) => (
             <section key={heading}>
-              <h2>{heading}</h2>
+              <h2 className="settings-group">{heading}</h2>
               {items.map(([key, name]) =>
                 key === "methodology" ? (
                   <Link key={key} to="/app/crm/calls" search={{ view: "playbooks" }}>
@@ -172,6 +172,7 @@ function Settings() {
                     key={key}
                     to="/app/settings"
                     search={{ tab: key }}
+                    data-selected={tab === key || undefined}
                     aria-current={tab === key ? "page" : undefined}
                   >
                     {name}
@@ -269,26 +270,15 @@ function General() {
               onChange={(e) => setWebsite(e.target.value)}
               placeholder="https://company.com"
             />
-            <small>Manage invitations in Users.</small>
           </FigmaField>
-          <FigmaRow label="Time zone" detail="Briefs and ‘yesterday’ use this.">
+          <FigmaRow label="Time zone, week start and coaching language">
             <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
-              Configure workspace time zone
-            </Link>
-          </FigmaRow>
-          <FigmaRow label="Week starts on">
-            <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
-              Configure calendar week
-            </Link>
-          </FigmaRow>
-          <FigmaRow label="Default language for analysis">
-            <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
-              Configure coaching language
+              Analysis preferences
             </Link>
           </FigmaRow>
           <FigmaRow label="Workspace membership">
             <Link className="figma-button" to="/app/settings" search={{ tab: "users" }}>
-              Invite and manage members
+              Manage members
             </Link>
           </FigmaRow>
           <button
@@ -480,17 +470,17 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
           <AgentRoster key={currentOrgId} org={currentOrgId} userId={user.id} />
           <h2 className="mt-6">Workspace access</h2>
           <p className="my-2 text-sm">
-            For a rep who needs their own calls and coaching, use{" "}
+            To link a rep to their calls, use{" "}
             <a className="underline" href="/app/settings?tab=teams">
               Teams → Invite rep
             </a>
-            . A workspace invitation alone won’t link a recording profile.
+            .
           </p>
         </div>
       )}
       {manage && !rolesOnly && (
         <form
-          className="my-6 flex flex-wrap items-end gap-3"
+          className="workspace-invite"
           onSubmit={(e) => {
             e.preventDefault();
             void invite();
@@ -522,7 +512,7 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
               <option value="admin">Admin</option>
             </select>
           </FigmaField>
-          <button className="figma-button figma-button-primary mb-[18px]" disabled={busy}>
+          <button className="figma-button figma-button-primary" disabled={busy}>
             Invite user
           </button>
         </form>
@@ -682,15 +672,7 @@ function Billing() {
               {usage.error ? "Usage could not load" : (usage.data?.analyzed_reps ?? "Loading…")}
             </span>
           </FigmaRow>
-          <FigmaRow label="Payment method">
-            <button
-              className="figma-button"
-              disabled={busy || !canManage || !sub.data?.stripe_customer_id}
-              onClick={() => void portal()}
-            >
-              Manage payment method
-            </button>
-          </FigmaRow>
+
           <button
             className="figma-button figma-button-primary mt-5"
             disabled={busy || !canManage || !sub.data?.stripe_customer_id}
@@ -698,7 +680,7 @@ function Billing() {
           >
             Manage billing
           </button>
-          <h3>Invoices</h3>
+          <h2 className="mt-6">Invoices</h2>
           {invoices.error ? (
             <p role="alert" className="text-xs">
               Invoices could not load.{" "}
@@ -765,7 +747,7 @@ function Usage() {
   return (
     <section>
       <h1>Usage</h1>
-      <p className="mt-2 text-xs text-by-text-secondary">All time · current workspace</p>
+      <p className="mt-2 text-xs text-by-text-secondary">All time</p>
       <FigmaRow label="Imported calls">
         <span>{q.data?.importedCalls ?? "—"}</span>
       </FigmaRow>
@@ -800,10 +782,9 @@ function RolePermissions() {
       <div className="rounded-lg border p-4 text-sm leading-6">
         <h2>Workspace access</h2>
         <p>
-          Owners and admins manage workspace access. Managers review the agents assigned to their
-          teams and invite agents through Teams. Agents see their own calls, evidence, reports and
-          coaching. Notes can be edited or deleted only by their author. Private rooms are limited
-          to their creator and invited members.
+          Owners and admins manage access. Managers review assigned teams and invite reps. Reps see
+          their own calls, coaching and reports. Only authors can change their notes. Private rooms
+          are invite-only.
         </p>
         <Link className="figma-button mt-3" to="/app/settings" search={{ tab: "users" }}>
           Manage user access

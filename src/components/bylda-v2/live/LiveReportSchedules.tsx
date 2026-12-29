@@ -82,14 +82,10 @@ export function LiveReportSchedules() {
     }
   }
   return (
-    <section>
-      <h2>Report schedules</h2>
+    <section aria-label="Report schedules" className="schedule-settings">
       <details>
         <summary>Default times</summary>
-        <p>
-          Daily reports start at the next 08:00, weekly reports on Monday at 08:00. Delivery follows
-          local time, including daylight saving. Report periods use UTC.
-        </p>
+        <p>Daily at 8 am or Mondays at 8 am, local time. Report periods use UTC.</p>
       </details>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data?.length === 0 && <p>No report schedules yet.</p>}
@@ -114,7 +110,7 @@ export function LiveReportSchedules() {
                 className="b2-link"
                 onClick={() => go("report", undefined, s.last_report_id!)}
               >
-                Read last saved publication
+                Read latest report
               </button>
             )}
             {c.manager && (
@@ -148,7 +144,7 @@ export function LiveReportSchedules() {
               <option value="daily">Daily</option>
             </select>
           </Field>
-          <Field label="Days of source evidence">
+          <Field label="Days to include">
             <input
               required
               type="number"
@@ -158,19 +154,19 @@ export function LiveReportSchedules() {
               onChange={(e) => setDays(Number(e.target.value))}
             />
           </Field>
-          <Field label="IANA time zone">
+          <Field label="Time zone">
             <input
               required
               value={zone || preferences.data?.time_zone || "UTC"}
               onChange={(e) => setZone(e.target.value)}
             />
           </Field>
-          <Field label="First local run (optional)">
+          <Field label="First run (local time, optional)">
             <input type="datetime-local" value={first} onChange={(e) => setFirst(e.target.value)} />
           </Field>
-          <button className="b2-action" disabled={busy || !rep} type="submit">
+          <Action primary disabled={busy || !rep} type="submit">
             {busy ? "Saving…" : "Create schedule"}
-          </button>
+          </Action>
         </form>
       )}
       {error && <p role="alert">{error}</p>}

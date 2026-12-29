@@ -612,30 +612,36 @@ function BehaviorDefinitions() {
   }
   return (
     <>
-      <h2>How behaviors are checked</h2>
-      <Notice>Each period needs 15 chances across 3 calls. Existing plans keep their rules.</Notice>
+      <h2>Behavior definitions</h2>
+      <Notice>
+        Coaching comparisons need 15 chances across 3 calls per period. Existing plans keep their
+        rules.
+      </Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data
           ?.filter((d) => d.behavior_key !== "premature")
           .map((d) => (
-            <article className="b2-card" key={d.id}>
-              <h3>
-                {d.source_family === "canonical"
-                  ? behaviorLabels[d.behavior_key as BehaviorKey]
-                  : d.label}
-              </h3>
+            <details className="behavior-definition" key={d.id}>
+              <summary>
+                <strong>
+                  {d.source_family === "canonical"
+                    ? behaviorLabels[d.behavior_key as BehaviorKey]
+                    : d.label}
+                </strong>
+                <span className="b2-meta">
+                  Minimum {d.minimum_events} events across {d.minimum_calls} calls
+                </span>
+              </summary>
               <p>{d.definition}</p>
-              <p>
-                Based on{" "}
+              <p className="b2-meta">
                 {d.source_family === "canonical"
-                  ? "the transcript"
+                  ? "Transcript"
                   : d.source_family.replaceAll("_", " ")}{" "}
                 ·{" "}
                 {d.source_stages.map((name) => name.replaceAll("_", " ")).join(", ") ||
-                  "all recorded stages"}{" "}
-                · {d.minimum_events} events / {d.minimum_calls} calls minimum.
+                  "All stages"}
               </p>
-            </article>
+            </details>
           ))}
       </QueryState>
       {canApprove && (
@@ -739,15 +745,15 @@ function BehaviorDefinitions() {
               checked={approved}
               onChange={(e) => setApproved(e.target.checked)}
             />
-            I approve this source mapping and its evidence minimums for this workspace.
+            I approve this source and the evidence minimums for this workspace.
           </label>
-          <button
+          <Action
             type="submit"
-            className="b2-action"
+            primary
             disabled={!approved || busy || definition.trim().length < 8}
           >
-            {busy ? "Publishing…" : "Publish a new definition version"}
-          </button>
+            {busy ? "Publishing…" : "Publish new version"}
+          </Action>
         </form>
       )}
       {error && <p role="alert">{error}</p>}

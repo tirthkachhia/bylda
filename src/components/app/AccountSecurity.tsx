@@ -53,7 +53,7 @@ export function AccountSecurity() {
     }
   }
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="account-security rounded-lg border p-4">
       <h2>Account security</h2>
       {q.error ? (
         <p role="alert">

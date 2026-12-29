@@ -115,7 +115,7 @@ export function AssignmentForm({
               value={focus}
               maxLength={300}
               onChange={(e) => setFocus(e.target.value)}
-              placeholder="e.g. Clarify sensitive application questions"
+              placeholder="Ask before responding to objections"
             />
           </label>
           <label className="figma-field">

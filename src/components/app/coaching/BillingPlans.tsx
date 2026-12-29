@@ -59,10 +59,11 @@ export function BillingPlans({ existingSubscription }: { existingSubscription: b
   }
   return (
     <section className="my-5 space-y-3">
-      <h2>Available billing products</h2>
+      <h2>Available plans</h2>
       <p className="text-xs">
-        Prices below come from the configured Stripe environment. Review the checkout before
-        confirming payment. Existing subscribers should use Manage billing to change their plan.
+        {existingSubscription
+          ? "Use Manage billing to change your plan."
+          : "Review the total at checkout before confirming."}
       </p>
       {q.error ? (
         <p role="alert">

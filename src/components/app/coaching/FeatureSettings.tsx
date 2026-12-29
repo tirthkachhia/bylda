@@ -281,9 +281,7 @@ function PolicyLibrary({ category }: { category: string }) {
       });
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["policy-library", org] });
-      setMessage(
-        "Approved version saved. New analyses can cite this source; prior analyses keep their original source snapshot.",
-      );
+      setMessage("Version saved for future analyses.");
       setTitle("");
       setContent("");
       setUrl("");
@@ -294,8 +292,14 @@ function PolicyLibrary({ category }: { category: string }) {
     }
   }
   return (
-    <section className="space-y-4">
-      <h1>{prefix} library</h1>
+    <section className="policy-library">
+      <h1>
+        {category === "rules"
+          ? "Behavior rules"
+          : category === "success"
+            ? "Success criteria"
+            : "Objection library"}
+      </h1>
       <p className="text-xs">
         Edits create a new version.
         {category === "success" && " Criteria define goals, not verified outcomes."}
@@ -327,7 +331,7 @@ function PolicyLibrary({ category }: { category: string }) {
         ))
       )}
       {permission.data && (
-        <div className="rounded border p-4 space-y-3">
+        <div className="policy-editor">
           <label className="figma-field">
             Title
             <input maxLength={170} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -363,6 +367,10 @@ function PolicyLibrary({ category }: { category: string }) {
     </section>
   );
 }
+function auditLabel(value: string) {
+  const clean = value.replaceAll("_", " ").trim();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
 function CoachingAudit() {
   const { currentOrgId } = useAuth();
   const q = useQuery({
@@ -389,42 +397,62 @@ function CoachingAudit() {
     },
   });
   return (
-    <section className="space-y-4">
-      <h1>Coaching audit log</h1>
-      <p className="text-xs">
-        Last 1,000 changes · identifiers only. Notes and credentials excluded.
-      </p>
-      <button
-        className="figma-button"
-        disabled={!q.data?.length || !!q.error}
-        onClick={() =>
-          downloadFile(
-            "coaching-audit.csv",
-            csvText([
-              ["Time", "Actor", "Entity", "ID", "Action"],
-              ...(q.data ?? []).map((r) => [
-                r.created_at,
-                r.actor_id,
-                r.entity_type,
-                r.entity_id,
-                r.action,
+    <section className="workspace-audit">
+      <header>
+        <h1>Coaching audit log</h1>
+        <button
+          className="figma-button"
+          disabled={!q.data?.length || !!q.error}
+          onClick={() =>
+            downloadFile(
+              "coaching-audit.csv",
+              csvText([
+                ["Time", "Actor", "Entity", "ID", "Action"],
+                ...(q.data ?? []).map((r) => [
+                  r.created_at,
+                  r.actor_id,
+                  r.entity_type,
+                  r.entity_id,
+                  r.action,
+                ]),
               ]),
-            ]),
-          )
-        }
-      >
-        Export audit log
-      </button>
+            )
+          }
+        >
+          Export audit log
+        </button>
+      </header>
+      <p className="b2-meta">Latest 1,000 changes. Notes and credentials excluded.</p>
       {q.error ? (
         <p role="alert">
           Audit log could not load. <button onClick={() => void q.refetch()}>Retry</button>
         </p>
+      ) : q.isPending ? (
+        <p role="status">Loading changes…</p>
+      ) : !q.data?.length ? (
+        <p>No changes yet.</p>
       ) : (
-        q.data?.map((r) => (
-          <p key={r.id} className="text-xs">
-            {new Date(r.created_at).toLocaleString()} · {r.entity_type} · {r.action} · {r.entity_id}
-          </p>
-        ))
+        <ul aria-label="Recent changes">
+          {q.data.map((r) => (
+            <li key={r.id}>
+              <details>
+                <summary>
+                  <strong>{auditLabel(r.entity_type.replace(/^coaching_/, ""))}</strong>
+                  <span>{auditLabel(r.action)}</span>
+                  <time dateTime={r.created_at}>
+                    {new Date(r.created_at).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "medium",
+                    })}
+                  </time>
+                </summary>
+                <p className="b2-meta">
+                  {r.entity_type} · {r.entity_id}
+                </p>
+              </details>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

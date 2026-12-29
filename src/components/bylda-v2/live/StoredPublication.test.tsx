@@ -43,6 +43,13 @@ const render = (value: RepReportRow, format = "reader") =>
   renderToStaticMarkup(createElement(StoredPublication, { row: value, org: "org", format }));
 
 describe("stored publication presentations", () => {
+  it("shows the source dates separately only when the local days differ", () => {
+    const same = render({ ...row, time_zone: "UTC" });
+    expect(same).toContain("UTC");
+    expect(same).not.toContain("Source window:");
+    expect(render(row)).toContain("Source window:");
+    expect(render({ ...row, window_start: null })).not.toContain("Source window:");
+  });
   it("renders the same stored narrative and source identity in reader, email and print", () => {
     const outputs = ["reader", "email", "print"].map((format) => render(row, format));
     for (const html of outputs) {

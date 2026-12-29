@@ -31,8 +31,9 @@ export function ReportArchiveRow({
         </p>
         <h2>{title}</h2>
         <p className="b2-meta">
-          {audience}
-          {calls !== null ? ` · ${calls} ${calls === 1 ? "call" : "calls"}` : ""}
+          {[audience, calls !== null ? calls + (calls === 1 ? " call" : " calls") : null]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
       <div className="b2-archive-finding">

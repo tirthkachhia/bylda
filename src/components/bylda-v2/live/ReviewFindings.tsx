@@ -6,11 +6,11 @@ import { NextCallPractice } from "./NextCallPractice";
 import { TeamPracticeNote } from "./TeamPracticeNote";
 import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { MessageSquareQuote } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "../context";
-import { Action, Go, Field, Section, Notice } from "../primitives";
+import { Action, Go, Field, Section, Notice, Modal } from "../primitives";
 import { BehaviorIcon } from "../visualizations";
 import { QueryState } from "./QueryState";
 import {
@@ -70,6 +70,8 @@ export function ReviewFindings({
   const [limit, setLimit] = useState(1),
     [message, setMessage] = useState("");
   const [retrying, setRetrying] = useState(false);
+  const [confirmCall, setConfirmCall] = useState<string | null>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
   const retry = async () => {
     if (retrying) return;
     setRetrying(true);
@@ -108,15 +110,46 @@ export function ReviewFindings({
           }}
         >
           {!ordered.length && !active && !preparing && !profile.isPending && (
-            <Notice>
-              No graded finding is available for this call.{" "}
-              {c.manager && !profile.isFetching && call.transcript?.trim() && (
-                <Action disabled={retrying} onClick={() => void retry()}>
-                  {retrying ? "Requesting analysis…" : "Check behaviors again"}
-                </Action>
+            <div className="review-empty">
+              <Notice>
+                {profile.data?.[0]?.reviewState === "complete"
+                  ? "No eligible behavior found on this call."
+                  : "No graded finding is available for this call."}
+              </Notice>
+              {c.manager && call.transcript?.trim() && (
+                <>
+                  <Action
+                    ref={checkButton}
+                    disabled={retrying || profile.isFetching}
+                    onClick={() => setConfirmCall(call.id)}
+                  >
+                    {retrying ? "Requesting analysis…" : "Check behaviors again"}
+                  </Action>
+                  <Modal
+                    title="Check behaviors again?"
+                    open={confirmCall === call.id}
+                    returnFocus={checkButton}
+                    onClose={() => setConfirmCall(null)}
+                    description="A new check of the saved transcript may change this call’s findings."
+                  >
+                    <div className="flex flex-wrap justify-end gap-3">
+                      <Action onClick={() => setConfirmCall(null)}>Cancel</Action>
+                      <Action
+                        primary
+                        disabled={retrying || profile.isFetching}
+                        onClick={() => {
+                          setConfirmCall(null);
+                          void retry();
+                        }}
+                      >
+                        Run check
+                      </Action>
+                    </div>
+                  </Modal>
+                </>
               )}
-              {message}
-            </Notice>
+              {message && <p role="status">{message}</p>}
+            </div>
           )}
           {markers.length > 1 && end > 0 && (
             <section className="b2-exchange-strip" aria-label="Key moments">

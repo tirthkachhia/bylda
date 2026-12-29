@@ -1174,11 +1174,11 @@ export function LiveCallReview() {
                 />
               }
               canAssign={c.manager}
+              reviewRefreshing={currentProfile.isFetching}
               onReanalyze={
                 c.manager &&
                 !active &&
                 !preparing &&
-                !currentProfile.isFetching &&
                 !currentProfile.isPending &&
                 !currentProfile.isError
                   ? async (id) => {

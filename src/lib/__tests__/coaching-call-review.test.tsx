@@ -216,7 +216,17 @@ describe("snapshot call review", () => {
       button.textContent?.includes("Re-analyze"),
     )!;
     expect(button.disabled).toBe(false);
+    const dialogButton = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+        (b) => b.textContent === label,
+      )!;
     await act(async () => button.click());
+    expect(retry).not.toHaveBeenCalled();
+    await act(async () => dialogButton("Cancel").click());
+    expect(retry).not.toHaveBeenCalled();
+    await act(async () => button.click());
+    await act(async () => dialogButton("Run analysis").click());
+    expect(retry).toHaveBeenCalledTimes(1);
     expect(retry).toHaveBeenCalledWith(call.id);
   });
   it("shows the key reading first and preserves the retained context on demand", () => {

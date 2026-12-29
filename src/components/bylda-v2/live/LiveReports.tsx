@@ -195,8 +195,10 @@ export function LiveReports() {
                   end={r.period_end}
                   audience={[
                     r.publication_cadence === "custom" ? null : r.publication_cadence,
-                    r.status,
-                    r.publication_version && "v" + r.publication_version,
+                    r.status === "completed" ? null : r.status,
+                    r.publication_version && r.publication_version > 1
+                      ? "v" + r.publication_version
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -257,7 +259,7 @@ export function LiveReports() {
             </select>
           </Field>
           {!aligned && (
-            <Field label="Rolling reporting window">
+            <Field label="Report period">
               <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 <option value={7}>Last 7 days</option>
                 <option value={30}>Last 30 days</option>

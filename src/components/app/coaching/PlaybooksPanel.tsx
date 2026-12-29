@@ -209,11 +209,12 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
           <h1 className="text-xl">
             {creating ? "New playbook" : (selected?.name ?? "Methodology")}
           </h1>
-          <p className="mt-2 text-[13px] leading-6 text-by-text-secondary">
-            {selected
-              ? `Version ${selected.current?.version ?? "unknown"} · updated ${formatWhen(selected.updated_at)}`
-              : "Calls use the playbook version saved at review."}
-          </p>
+          {selected && (
+            <p className="b2-meta">
+              Version {selected.current?.version ?? "unknown"} · Updated{" "}
+              {formatWhen(selected.updated_at)}
+            </p>
+          )}
         </div>
         {!selected && !creating && (
           <Button disabled={busy || playbooksQ.isPending} onClick={newPlaybook}>
@@ -237,9 +238,9 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
           {playbooks.length ? (
             <div className="overflow-x-auto rounded-xl border border-by-border-engraved">
               <table className="w-full text-left text-[13px]">
-                <thead className="bg-by-surface-sidebar text-[11px] uppercase tracking-wide">
+                <thead className="playbook-columns">
                   <tr>
-                    <th className="p-4">Methodology</th>
+                    <th className="p-4">Playbook</th>
                     <th className="p-4">Version</th>
                     <th className="p-4">Updated</th>
                     <th className="p-4">Status</th>

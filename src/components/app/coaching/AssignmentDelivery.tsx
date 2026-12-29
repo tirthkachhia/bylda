@@ -7,11 +7,8 @@ type Recipient = Pick<Rep, "id" | "name" | "email" | "user_id">;
 export function DeliveryNotice({ people }: { people: Recipient[] }) {
   return (
     <div className="delivery-note">
-      <b>Delivery · In Bylda</b>
-      <p>
-        {people.map((r) => r.name).join(", ") || "Selected reps"} · No automatic email or PDF. After
-        saving, you can draft an email, copy a link or print a PDF.
-      </p>
+      <b>In Bylda{people.length ? " · " + people.map((r) => r.name).join(", ") : ""}</b>
+      <p>No automatic email. Save first to share a link, draft an email or print a PDF.</p>
       {people.some((r) => !r.user_id) && (
         <p>Reps without a linked account need workspace access first.</p>
       )}
@@ -105,12 +102,8 @@ export function AssignmentDelivery({
         <strong>{rep.name}</strong>
       )}
       <p>
-        {rep.user_id
-          ? "Saved in Bylda. Sign-in required."
-          : "Workspace access needs to be linked first."}{" "}
-        {local
-          ? "This preview link works on this device only."
-          : "Email opens a draft for you to review and send."}
+        {rep.user_id ? "Sign-in required." : "Link this rep’s account to give them access."}
+        {local && " This link works only on this device."}
       </p>
       <div>
         <button type="button" onClick={() => void copy()}>
@@ -129,7 +122,7 @@ export function AssignmentDelivery({
       </div>
       {local ? (
         <small>Email is off in the local preview.</small>
-      ) : !draft ? (
+      ) : !draft && rep.user_id ? (
         <small>Add a valid rep email to create a draft.</small>
       ) : null}
       <span role="status">{message}</span>

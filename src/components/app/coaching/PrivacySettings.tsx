@@ -29,30 +29,33 @@ export function PrivacySettings() {
     }
   }
   return (
-    <section className="space-y-4">
+    <section className="privacy-controls">
       <h1>Data & privacy</h1>
       <p className="text-sm leading-6">
-        Audio is private. Workspace members can review shared calls. Private rooms require
-        membership.
+        Audio stays private. Members can review shared calls. Private rooms require an invitation.
       </p>
       <details>
-        <summary>Analysis history</summary>Reanalysis reuses the transcript and keeps earlier
-        reviews. Human notes stay separate.
+        <summary>Analysis history</summary>
+        <p>New analyses reuse the transcript. Earlier reviews and notes are kept.</p>
       </details>
-      <button className="figma-button" disabled={busy} onClick={() => void exportData()}>
-        {busy ? "Preparing export…" : "Export workspace call data"}
-      </button>
-      <p className="text-xs">
-        Owners and admins can export calls, transcripts, analyses, notes, assignments, guidance and
-        reports as JSON. Credentials, private messages and billing records are excluded.
-      </p>
-      <Link className="figma-button" to="/app/crm/calls">
-        Review or delete individual calls
-      </Link>
-      <p className="text-xs">
-        Deleting a call removes the source and its analyses. Report quotes and copied messages may
-        remain. Display preferences don’t schedule deletion or redact workspace data.
-      </p>
+      <div>
+        <button className="figma-button" disabled={busy} onClick={() => void exportData()}>
+          {busy ? "Preparing export…" : "Export workspace call data"}
+        </button>
+        <p className="text-xs">
+          Owners and admins can export calls, transcripts, analyses, notes, assignments, guidance
+          and reports as JSON. Credentials, private messages and billing records are excluded.
+        </p>
+      </div>
+      <div>
+        <Link className="figma-button" to="/app/crm/calls">
+          Manage calls
+        </Link>
+        <p className="text-xs">
+          Deleting a call removes the source and its analyses. Report quotes and copied messages may
+          remain.
+        </p>
+      </div>
       {message && <p role="status">{message}</p>}
     </section>
   );
@@ -66,8 +69,8 @@ export function DeleteWorkspace() {
   return (
     <section className="space-y-3">
       <p className="text-xs">
-        Permanently removes the workspace and its dependent database records. Recording cleanup runs
-        through the deployed background worker. External-provider copies are outside this workspace.
+        Permanently deletes this workspace and its records. Recordings are removed in the
+        background. External copies remain.
       </p>
       {allowed && (
         <label className="figma-field">

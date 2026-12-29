@@ -102,8 +102,7 @@ export function BehaviorTrend({
               </div>
             </div>
             <figcaption className="b2-meta">
-              Each dot shows the rate for seven days ending on the date shown (UTC). The latest week
-              includes today’s calls.
+              Seven days ending on each date (UTC), including today for the latest week.
             </figcaption>
           </figure>
         ) : (

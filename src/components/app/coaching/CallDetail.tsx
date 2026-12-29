@@ -33,6 +33,7 @@ export function CallDetail({
   tab,
   onTab,
   onReanalyze,
+  reviewRefreshing = false,
   onDuration,
   onDelete,
   canAssign = true,
@@ -56,6 +57,7 @@ export function CallDetail({
   onTab: (tab: DetailTab) => void;
   onDuration?: (seconds: number) => void;
   onReanalyze?: (id: string) => Promise<void>;
+  reviewRefreshing?: boolean;
   onDelete?: (id: string) => Promise<void>;
   canAssign?: boolean;
   seekSeconds?: number | null;
@@ -92,6 +94,7 @@ export function CallDetail({
     url.searchParams.set("view", `${workspaceSource}:${sourceRunId}:${highlightedTurnId}`);
     setShareLink(url.toString());
   }, [openShare, call.id, sourceRunId, highlightedTurnId, workspaceSource]);
+  const [reviewRequest, setReviewRequest] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [playbackPosition, setPlaybackPosition] = useState<number | null>(null);
   const [localSeek, setLocalSeek] = useState(seekSeconds),
@@ -185,7 +188,7 @@ export function CallDetail({
     else if (!destination && tab !== "summary") onTab("transcript");
   };
   async function reanalyze() {
-    if (!onReanalyze || busy) return;
+    if (!onReanalyze || busy || reviewRefreshing || !canRetry) return;
     setBusy(true);
     try {
       await onReanalyze(call.id);
@@ -381,8 +384,11 @@ export function CallDetail({
             {onReanalyze && call.transcript?.trim() && (
               <button
                 type="button"
-                disabled={busy || !canRetry}
-                onClick={() => void reanalyze()}
+                disabled={busy || reviewRefreshing || !canRetry}
+                onClick={(event) => {
+                  dialogTrigger.current = event.currentTarget;
+                  setReviewRequest(call.id);
+                }}
                 className="flex items-center gap-2 rounded-md border border-by-border-control px-3 py-2 text-xs disabled:opacity-40"
               >
                 <RefreshCw size={13} className={busy ? "animate-spin" : ""} />
@@ -435,6 +441,35 @@ export function CallDetail({
           >
             Copy link
           </button>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={reviewRequest === call.id}
+        onOpenChange={(open) => {
+          if (!open) setReviewRequest(null);
+        }}
+      >
+        <DialogContent className="page30-dialog" onCloseAutoFocus={restoreFocus}>
+          <DialogTitle>Re-analyze this call?</DialogTitle>
+          <DialogDescription>
+            This runs a new analysis on the saved transcript and may change the current findings.
+          </DialogDescription>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className="figma-button" onClick={() => setReviewRequest(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="figma-button figma-button-primary"
+              disabled={busy || reviewRefreshing || !canRetry || !onReanalyze}
+              onClick={() => {
+                setReviewRequest(null);
+                void reanalyze();
+              }}
+            >
+              Run analysis
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
       <Dialog open={assigning} onOpenChange={setAssigning}>

@@ -659,3 +659,275 @@
     }
   }
 }
+
+@media screen {
+  .b2-live .figma-settings-nav section + section {
+    margin-top: 20px;
+  }
+  .b2-live .figma-settings-nav h2.settings-group {
+    margin: 0 0 4px;
+  }
+  .b2-live .figma-settings-nav a[data-selected] {
+    color: var(--accent-deep);
+    background: color-mix(in srgb, var(--accent) 10%, white);
+  }
+  .b2-live .figma-settings-main .workspace-teams {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+  .b2-live .figma-settings-main .figma-button,
+  .page30-dialog .figma-button {
+    min-height: 40px;
+  }
+  .b2-live .workspace-invite {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 0.5fr) auto;
+    gap: 12px;
+    align-items: end;
+    margin: 20px 0;
+  }
+  .b2-live .workspace-invite .figma-field,
+  .b2-live .policy-editor .figma-field,
+  .b2-live .b2-team-roster > h3,
+  .b2-live .b2-team-roster > h2 {
+    margin: 0;
+    min-width: 0;
+  }
+  .b2-live .figma-settings-main .b2-team-roster {
+    gap: 10px;
+  }
+  .b2-live .b2-team-roster > h3 {
+    margin-top: 6px;
+  }
+  .b2-live .figma-settings-main .b2-team-roster li > a {
+    color: var(--ink);
+  }
+  .b2-live .figma-settings-main .b2-team-roster li > a:hover {
+    color: var(--accent-deep);
+  }
+  .b2-live .account-security,
+  .b2-live .workspace-audit header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .b2-live .account-security {
+    margin-top: 20px;
+  }
+  .b2-live .account-security > :not(button) {
+    flex: 1 1 100%;
+    margin: 0;
+    min-width: 0;
+  }
+  .b2-live .account-security > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  .b2-live .account-security > div > p {
+    flex-basis: 100%;
+  }
+  .b2-live .workspace-audit header {
+    justify-content: space-between;
+  }
+  .b2-live .workspace-audit > p,
+  .b2-live .workspace-audit details > p {
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+  }
+  .b2-live .workspace-audit > ul {
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .b2-live .workspace-audit li {
+    border-top: 1px solid var(--line);
+  }
+  .b2-live .workspace-audit li details,
+  .b2-live details.behavior-definition {
+    margin: 0;
+    padding: 0;
+  }
+  .b2-live .workspace-audit summary,
+  .b2-live details.behavior-definition > summary {
+    display: grid;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 14px 0;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .b2-live .workspace-audit summary {
+    grid-template-columns: minmax(0, 1fr) minmax(80px, 0.6fr) auto 12px;
+  }
+  .b2-live .workspace-audit summary::-webkit-details-marker,
+  .b2-live details.behavior-definition > summary::-webkit-details-marker {
+    display: none;
+  }
+  .b2-live :is(.workspace-audit details, details.behavior-definition) > summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border: solid var(--accent-deep);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    margin-bottom: 4px;
+  }
+  .b2-live :is(.workspace-audit details, details.behavior-definition)[open] > summary::after {
+    transform: rotate(225deg);
+    margin: 4px 0 0;
+  }
+  .b2-live .workspace-audit time,
+  .b2-live .behavior-definition .b2-meta {
+    color: var(--dim);
+  }
+  .b2-live .workspace-audit li details > p {
+    margin: 0 0 12px;
+  }
+  .b2-live .figma-panel :is(.privacy-controls, .policy-library) {
+    display: grid;
+    gap: 16px;
+    max-width: 680px;
+  }
+  .b2-live .policy-library > :is(article, .policy-editor) {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+  .b2-live .policy-library button {
+    justify-self: start;
+  }
+  .b2-live .privacy-controls > div {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+  .b2-live .privacy-controls :is(details, div) > p {
+    margin-top: 10px;
+  }
+  .b2-live [data-design-screen="methodology"] .playbook-columns {
+    background: var(--mist);
+    color: var(--ink);
+    text-transform: none;
+  }
+  .b2-live [data-design-screen="methodology"] table :is(th, td) {
+    padding: 12px;
+    vertical-align: middle;
+  }
+  .b2-live [data-design-screen="methodology"] .playbook-columns th {
+    color: var(--ink);
+  }
+  .page30-dialog > .figma-panel[aria-label="Assign coaching"] {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    min-width: 0;
+  }
+  .page30-dialog .figma-panel[aria-label="Assign coaching"] h2 {
+    margin: 0 24px 16px 0;
+  }
+  .b2-live details.behavior-definition {
+    border-top: 1px solid var(--line);
+  }
+  .b2-live details.behavior-definition > summary {
+    grid-template-columns: minmax(0, 1fr) auto 12px;
+    min-height: 56px;
+  }
+  .b2-live details.behavior-definition > p {
+    max-width: 76ch;
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+  .b2-modal .schedule-settings {
+    display: grid;
+    gap: 12px;
+  }
+  .b2-modal .schedule-settings > form {
+    display: grid;
+    align-items: end;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .b2-modal .schedule-settings > form > * {
+    margin: 0;
+    min-width: 0;
+  }
+  .b2-modal .schedule-settings > form > button {
+    min-height: 42px;
+  }
+  .b2-live .publication-dates {
+    padding-top: 12px;
+    color: var(--dim);
+  }
+  @media (max-width: 940px) {
+    .b2-live .workspace-invite {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .b2-live .workspace-invite button {
+      justify-self: start;
+    }
+  }
+  @media (max-width: 620px), (min-width: 768px) and (max-width: 940px) {
+    .b2-live .workspace-audit summary {
+      grid-template-columns: minmax(0, 1fr) auto 12px;
+    }
+    .b2-live .workspace-audit time {
+      grid-row: 2;
+      grid-column: 1/3;
+    }
+    .b2-live details.behavior-definition > summary {
+      grid-template-columns: minmax(0, 1fr) 12px;
+    }
+    .b2-live details.behavior-definition .b2-meta {
+      grid-column: 1;
+      grid-row: 2;
+    }
+    .b2-live :is(.workspace-audit details, details.behavior-definition) > summary::after {
+      grid-column: -2;
+      grid-row: 1/3;
+    }
+  }
+  @media (max-width: 620px) {
+    .b2-live :is(.account-security, .workspace-invite) > button {
+      width: 100%;
+    }
+    .b2-modal .schedule-settings > form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .b2-live .figma-settings-main .figma-button {
+      min-height: 44px;
+    }
+  }
+}
+
+@media screen {
+  .b2-live .b2-trend-control,
+  .b2-live .review-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  .b2-live .b2-trend-control select {
+    max-width: 100%;
+    min-height: 40px;
+  }
+  .b2-live .review-empty > p {
+    margin: 0;
+  }
+  .b2-live .review-empty > .b2-notice {
+    padding: 0;
+  }
+  .b2-modal .schedule-settings > details > summary {
+    width: fit-content;
+    padding-block: 6px;
+    cursor: pointer;
+  }
+}

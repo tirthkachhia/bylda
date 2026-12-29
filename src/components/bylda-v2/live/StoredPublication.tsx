@@ -4,6 +4,7 @@ import { readablePublication } from "@/lib/coaching/report-views";
 import type { RepReport, RepReportRow, ReportCitation } from "@/lib/coaching/types";
 import { reportCitationSeconds } from "@/lib/coaching/behavior";
 import { callsSearchFromSource } from "@/lib/coaching/calls-search";
+import { periodDate } from "@/lib/bylda-v2/format";
 import { Rate } from "../insights";
 import "./live-charts.css";
 
@@ -55,6 +56,30 @@ export function ReportCallCount({ count }: { count: number }) {
   return `${count} ${count === 1 ? "call" : "calls"}`;
 }
 
+function PublicationDates({ row }: { row: RepReportRow }) {
+  const zone = row.time_zone ?? "UTC";
+  const window = row.window_start && row.window_end ? [row.window_start, row.window_end] : null;
+  const period = [row.period_start, row.period_end];
+  const range = period.map(periodDate).join(" – ");
+  const format = (value: string, timeZone: string) =>
+    new Date(value).toLocaleDateString(undefined, { timeZone });
+  const matches = window?.every((date, i) => format(date, zone) === format(period[i], "UTC"));
+  return (
+    <>
+      {" "}
+      <p className="publication-dates">
+        {range}
+        {matches && " · " + zone} · <ReportCallCount count={row.call_count} /> · saved{" "}
+        {new Date(row.completed_at ?? row.created_at).toLocaleDateString()}
+      </p>
+      {window && !matches && (
+        <p>
+          Source window: {window.map((d) => format(d, zone)).join(" – ")} · {zone}
+        </p>
+      )}
+    </>
+  );
+}
 export function StoredPublication({
   row,
   org,
@@ -153,23 +178,7 @@ export function StoredPublication({
         <strong>Bylda</strong>
         <span>Coaching report</span>
       </header>
-      <p>
-        {row.period_start} – {row.period_end} · <ReportCallCount count={row.call_count} /> · saved{" "}
-        {new Date(row.completed_at ?? row.created_at).toLocaleDateString()}
-      </p>
-      {row.window_start && row.window_end && (
-        <p>
-          Source window:{" "}
-          {new Date(row.window_start).toLocaleDateString(undefined, {
-            timeZone: row.time_zone ?? "UTC",
-          })}{" "}
-          –{" "}
-          {new Date(row.window_end).toLocaleDateString(undefined, {
-            timeZone: row.time_zone ?? "UTC",
-          })}{" "}
-          · {row.time_zone ?? "UTC"}
-        </p>
-      )}
+      <PublicationDates row={row} />
       <div className="b2-publication-title">
         <h1 className="b2-editorial b2-publication-headline">{report.headline}</h1>
         {report.recheck && <p>{report.recheck}</p>}

@@ -114,6 +114,10 @@
         letter-spacing: normal !important;
         line-height: 1.4 !important;
       }
+      & .figma-settings-nav h2.settings-group {
+        font: 600 var(--type-caption)/1.4 var(--type-sans) !important;
+        letter-spacing: normal !important;
+      }
       & .call-playbook .call-sources blockquote {
         font-size: var(--type-body) !important;
         line-height: 1.5 !important;
