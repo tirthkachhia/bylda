@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
 import { Action, Go, Notice, Section } from "../primitives";
@@ -39,6 +39,18 @@ export function TeamLandscape({
   const samples = useQueries({
     queries: people.map((p) => landscapeQuery(c.organizationId, p.id, days)),
   });
+  // Share one count gutter so the same rate lands at the same x-coordinate in every row.
+  const countWidth = samples.reduce(
+    (width, sample) =>
+      (sample.data ?? []).reduce(
+        (max, { current }) =>
+          current.rateAvailable && current.eligible
+            ? Math.max(max, String(current.observed).length + String(current.eligible).length + 1)
+            : max,
+        width,
+      ),
+    5,
+  );
   const team = useQuery(landscapeQuery(c.organizationId, null, days));
   const summary = useQuery(
     canonicalExplorerQuery(c.organizationId, { days, repId: sourceFilter?.repId }),
@@ -72,20 +84,19 @@ export function TeamLandscape({
       {!onHome && (
         <div className="b2-people-brief">
           <div>
-            <span className="b2-meta">COACHING BRIEF · LAST {days} DAYS</span>
             <h2>
               {teamFocus
                 ? behaviorLabels[teamFocus.behavior]
                 : summary.isPending
                   ? "Checking calls…"
-                  : "Review the evidence before choosing a focus"}
+                  : "No focus yet"}
             </h2>
             {teamFocus && <p>{guidance[teamFocus.behavior as keyof typeof guidance].action}</p>}
           </div>
-          <div>
-            <h3>Check the sample size</h3>
-            <p>Minimum · 15 chances across 3 calls.</p>
-          </div>
+          <details>
+            <summary>How focus is chosen</summary>
+            <p>Lowest rate with at least 15 chances across 3 calls in the last {days} days.</p>
+          </details>
         </div>
       )}
       <Section
@@ -109,7 +120,7 @@ export function TeamLandscape({
           <div
             className={onHome ? "b2-table-scroll studio-matrix" : "b2-table-scroll b2-landscape"}
           >
-            <table>
+            <table style={{ "--count-width": countWidth + "ch" } as CSSProperties}>
               <thead>
                 <tr>
                   <th>Representative</th>
@@ -238,7 +249,12 @@ export function TeamLandscape({
           {visible < matchingPeople.length && (
             <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
           )}
-          <p className="b2-meta">{(!onHome || measure === "Rate") && "Dot · rep / Tick · team"}</p>
+          {people.length > 0 && (!onHome || measure === "Rate") && (
+            <p className="b2-meta studio-matrix-key">
+              <span>Rep</span>
+              <span>Team</span>
+            </p>
+          )}
         </QueryState>
         {selected && selectedIndex >= 0 && (
           <HomeBehaviorInspector

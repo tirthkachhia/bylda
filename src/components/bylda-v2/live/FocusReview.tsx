@@ -151,7 +151,7 @@ export function ReviewPanel({
             return (
               <button key={k} aria-pressed={phase === k} disabled={!v} onClick={() => setPhase(k)}>
                 <span>{k === "baseline" ? "Before" : "Later"}</span>
-                <strong>{v ? v.observed + "/" + v.eligible : "—"}</strong>
+                <strong>{v?.eligible ? v.observed + "/" + v.eligible : "—"}</strong>
               </button>
             );
           })}

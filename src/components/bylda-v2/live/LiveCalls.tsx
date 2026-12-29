@@ -1,9 +1,9 @@
+import { CallOutcome } from "@/components/app/coaching/CallOutcome";
 import { Interpretation } from "@/components/app/coaching/Interpretation";
 import { SalesEvidence } from "./SalesEvidence";
 import { RepresentativeFilter } from "./WorkspaceScopeControls";
 import { BehaviorIcon } from "../visualizations";
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -109,32 +109,6 @@ function ResponsivePreview({
     </Modal>
   ) : (
     overview
-  );
-}
-
-function OverviewOutcome({ outcome }: { outcome: string }) {
-  if (outcome.length <= 68)
-    return (
-      <dl className="b2-call-outcome">
-        <dt>Outcome</dt>
-        <dd>{outcome}</dd>
-      </dl>
-    );
-  const provenance = outcome.match(/ · (rep-reported|on call)$/)?.[0] ?? "";
-  const description = outcome.slice(0, outcome.length - provenance.length);
-  return (
-    <details className="b2-call-outcome">
-      <summary>
-        <span>
-          Outcome{provenance}
-          <ChevronDown size={16} aria-hidden />
-        </span>
-        <span className="b2-outcome-preview" aria-hidden="true">
-          {description}
-        </span>
-      </summary>
-      <p>{description}</p>
-    </details>
   );
 }
 
@@ -399,7 +373,11 @@ export function LiveCalls() {
           onClick={() => setFilters(!filters)}
         >
           <SlidersHorizontal size={16} /> Filters
-          {rep || behavior || outcome || order !== "Worth reviewing" || sourceFilter?.days !== 60
+          {(c.manager && rep) ||
+          behavior ||
+          outcome ||
+          order !== "Worth reviewing" ||
+          (sourceFilter?.days ?? 60) !== 60
             ? " •"
             : ""}
         </button>
@@ -488,7 +466,9 @@ export function LiveCalls() {
         <p className="b2-meta ph-result-count">
           {total ?? rows.length} {total === 1 ? "call" : "calls"}
           {" · Last " + (sourceFilter?.days ?? 60) + " days"}
-          {rep && " · " + (reps.data?.find((r) => r.id === rep)?.name ?? "Selected rep")}
+          {c.manager &&
+            rep &&
+            " · " + (reps.data?.find((r) => r.id === rep)?.name ?? "Selected rep")}
           {outcome && " · " + outcome.replaceAll("_", " ")}
           {behavior ? " · " + behaviorLabels[behavior] : ""}
         </p>
@@ -732,7 +712,7 @@ export function LiveCalls() {
                       </p>
                     </div>
                   </header>
-                  <OverviewOutcome outcome={callOutcome(current)} />
+                  <CallOutcome outcome={callOutcome(current)} />
                   <section className="b2-section b2-overview-section" aria-label="Call findings">
                     {active && moments.length > 0 && (
                       <Notice>Reanalyzing · showing previous review.</Notice>

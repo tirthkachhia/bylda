@@ -133,7 +133,10 @@ export function LiveReports() {
         ) : (
           !!flagged.data?.length && (
             <details className="sales-panel">
-              <summary>{flagged.data.length} saved reports to check</summary>
+              <summary>
+                {flagged.data.length} {flagged.data.length === 1 ? "report needs" : "reports need"}{" "}
+                review
+              </summary>
               {flagged.data.map((r) => (
                 <button
                   className="sale-row"
@@ -163,7 +166,7 @@ export function LiveReports() {
                   start={r.period_start}
                   end={r.period_end}
                   audience={[
-                    r.publication_cadence,
+                    r.publication_cadence === "custom" ? null : r.publication_cadence,
                     r.status,
                     r.publication_version && "v" + r.publication_version,
                   ]
@@ -331,9 +334,9 @@ export function LiveReportReader() {
   );
   return (
     <>
-      <div className="b2-toolbar b2-no-print">
-        <Go area="reports">Back to archive</Go>
-        {format === "reader" && <Go area="development">Review coaching focus</Go>}
+      <div className="b2-toolbar b2-no-print b2-reader-actions">
+        <Go area="reports">All reports</Go>
+        {format === "reader" && <Go area="development">Coaching</Go>}
         <select
           aria-label="Report presentation"
           value={format}

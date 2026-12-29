@@ -17,6 +17,79 @@
     border-radius: 14px;
     box-shadow: 0 2px 8px #20211c09;
   }
+  .b2-live .b2-finding .b2-review-advice {
+    align-self: start;
+    padding: var(--overview-pad);
+  }
+  .b2-live .b2-finding .b2-review-advice > h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: var(--accent);
+  }
+  .b2-live .b2-finding .b2-review-advice > p.b2-practice-line {
+    color: var(--ink);
+    margin: 0 0 16px;
+    text-wrap: pretty;
+  }
+  .b2-live .b2-finding .b2-review-advice > details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .b2-live .b2-finding .b2-review-advice > details[open] {
+    padding-bottom: 12px;
+  }
+  .b2-live .b2-finding .b2-review-advice > details > summary {
+    scroll-margin-block: 116px 94px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: 8px 0;
+    gap: 12px;
+    color: var(--ink);
+    list-style: none;
+    cursor: pointer;
+  }
+  .b2-review-advice > details > summary::-webkit-details-marker {
+    display: none;
+  }
+  .b2-review-advice > details > summary::after {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: 0 4px 4px 0;
+    border: solid var(--dim);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .b2-review-advice > details[open] > summary::after {
+    transform: rotate(225deg);
+    margin-block: 4px 0;
+  }
+  .b2-live .b2-finding .b2-review-advice > details:is([open], :hover) > summary {
+    color: var(--accent);
+  }
+  .b2-live .b2-finding .b2-review-advice > .b2-button {
+    scroll-margin-block: 116px 94px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 40px;
+    margin: 8px 0 0;
+    color: white;
+    background: var(--accent);
+    border: 0;
+    border-radius: 6px;
+  }
+  .b2-live .b2-finding .b2-review-advice > .b2-button:hover {
+    background: var(--wine, #711a2b);
+  }
   .b2-overview-backdrop {
     background: #20211c30;
   }
@@ -102,8 +175,7 @@
     letter-spacing: -0.04em;
     color: var(--ink);
   }
-  .b2-overview .b2-overview-body .b2-overview-label,
-  .b2-live .b2-finding .b2-review-advice h3 {
+  .b2-overview .b2-overview-body .b2-overview-label {
     display: block;
     color: var(--accent);
     margin: 0 0 6px;
@@ -218,8 +290,7 @@
     align-self: flex-start;
     margin-top: 3px;
   }
-  .b2-overview .b2-overview-section,
-  .b2-live .b2-finding .b2-review-advice > h3:not(:first-child) {
+  .b2-overview .b2-overview-section {
     margin: 16px 0 0;
     border-top: 1px solid var(--line);
     padding-top: 15px;

@@ -270,7 +270,12 @@ vi.mock("@tanstack/react-query", async () => {
         { id: "rep", name: "Sam Live", user_id: "actor" },
         { id: "rep-2", name: "Alex Live" },
       ];
-    if (key === "v2-home-calls") data = { calls: [call], total: 1, nextOffset: null };
+    if (key === "v2-home-calls")
+      data = {
+        calls: state.emptyHome ? [] : [call],
+        total: state.emptyHome ? 0 : 1,
+        nextOffset: null,
+      };
     if (key === "behavior-definitions")
       data = [
         {
@@ -289,7 +294,11 @@ vi.mock("@tanstack/react-query", async () => {
           label: "Clarification",
           definitionId: "definition",
           definitionVersion: 1,
-          current: { ...measurement, rateAvailable: true },
+          current: {
+            ...measurement,
+            rateAvailable: true,
+            ...(opts.queryKey[2] === "rep-2" ? { observed: 104, eligible: 208 } : {}),
+          },
           previous: measurement,
           comparable: false,
           limitation: "Insufficient sample",
@@ -376,6 +385,7 @@ vi.mock("@tanstack/react-query", async () => {
                             ? [
                                 {
                                   id: "canonical-event",
+                                  rep_id: "rep",
                                   behavior_key: "clarification",
                                   explanation: "Answer came first.",
                                   evidence: {
@@ -678,6 +688,9 @@ describe("PR #11 layout with the live backend", () => {
   it("opens team access from empty manager home and hides it from representatives", () => {
     state.emptyHome = true;
     render("home", true);
+    expect(host.querySelector(".studio-matrix")).toBeNull();
+    expect(host.querySelector(".ed-columns")).toBeNull();
+    expect(host.textContent).toContain("Import calls");
     const team = [...host.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Set up team access"),
     );
@@ -817,12 +830,16 @@ describe("PR #11 layout with the live backend", () => {
     expect(card.textContent).toContain("Here is the offer.");
     expect([...card.querySelectorAll("h3, details > summary")].map((h) => h.textContent)).toEqual([
       "Call evidence",
-      "Why it may matter",
       "Try next",
+      "Why it may matter",
       "Practice check",
     ]);
     const evidence = card.querySelector<HTMLDetailsElement>("details")!;
     expect(evidence.open).toBe(false);
+    const focus = card.querySelector<HTMLButtonElement>(".b2-review-advice > button")!;
+    expect(focus.textContent).toBe("Set coaching focus");
+    act(() => focus.click());
+    expect(state.go).toHaveBeenCalledWith("development", "create:clarification", "rep");
     const interpretation = card.querySelector(".bylda-interpretation p");
     expect(interpretation?.textContent).toContain("Answer came first.");
     expect(interpretation?.closest("details")).toBeNull();
@@ -865,7 +882,7 @@ describe("PR #11 layout with the live backend", () => {
     render("home", manager);
     act(() =>
       [...host.querySelectorAll("button")]
-        .find((b) => b.textContent?.includes(manager ? "Review focus evidence" : "Open coaching"))!
+        .find((b) => b.textContent?.includes(manager ? "Review evidence" : "Open coaching"))!
         .click(),
     );
     expect(state.go).toHaveBeenCalledWith("development", "focus", "objective");
@@ -878,6 +895,20 @@ describe("PR #11 layout with the live backend", () => {
     act(() => plan!.click());
     expect(state.go).toHaveBeenCalledWith("development", "create:listening", "rep");
   });
+  it.each(["home", "people"] as const)(
+    "reserves a shared gutter for different count lengths on %s",
+    (area) => {
+      render(area);
+      const table = host.querySelector<HTMLElement>(".studio-matrix table, .b2-landscape table")!;
+      expect(table.style.getPropertyValue("--count-width")).toBe("7ch");
+      const tracks = [...table.querySelectorAll<HTMLElement>(".b2-track")];
+      expect(tracks.map((t) => t.previousElementSibling?.textContent)).toEqual(["2/4", "104/208"]);
+      for (const track of tracks) {
+        expect(track.querySelector("b")?.style.left).toBe("50%");
+        expect(track.querySelector("i")?.style.left).toBe("50%");
+      }
+    },
+  );
   it("leads with the lowest adequate rate and hides unsupported changes", () => {
     render("home");
     expect(host.querySelector("h1")?.textContent).toBe("Team intelligence");
@@ -1171,6 +1202,12 @@ describe("PR #11 layout with the live backend", () => {
       repId: "rep",
     });
   });
+  it("opens a single rep focus without repeating its title in a one-row table", () => {
+    render("development", false);
+    expect(host.querySelector(".b2-objectives")).toBeNull();
+    expect(host.querySelector(".b2-objective-detail h2")?.textContent).toBe("A real objective");
+    expect(host.textContent).toContain("4 of 10 opportunities");
+  });
   it("shows only one entry for each objective and its measured progress", () => {
     render("development");
     const row = host.querySelector(".b2-objectives tbody tr");
@@ -1201,6 +1238,13 @@ describe("PR #11 layout with the live backend", () => {
       act(() => detail.querySelector("summary")!.click());
       expect(detail.open).toBe(true);
       expect(detail.querySelector("p")?.textContent).toBe(label);
+      render("call", true, undefined, call.id);
+      const review = host.querySelector<HTMLDetailsElement>(
+        ".b2-call-review > header details.b2-call-outcome",
+      )!;
+      expect(review.open).toBe(false);
+      expect(review.querySelector("summary")?.textContent).toContain("Outcome · rep-reported");
+      expect(review.querySelector("p")?.textContent).toBe(label);
     } finally {
       Object.assign(call, original);
     }

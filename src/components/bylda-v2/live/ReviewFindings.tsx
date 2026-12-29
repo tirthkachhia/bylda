@@ -5,6 +5,7 @@ import { CallCorrection } from "./CallCorrection";
 import { NextCallPractice } from "./NextCallPractice";
 import { TeamPracticeNote } from "./TeamPracticeNote";
 import { Interpretation } from "@/components/app/coaching/Interpretation";
+import { MessageSquareQuote } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -197,10 +198,11 @@ function Script({
   );
 }
 function Finding({ item, primary }: { item: CanonicalObservation; primary: boolean }) {
-  const { service } = useWorkspace(),
+  const { service, go } = useWorkspace(),
     c = service.context!,
     qc = useQueryClient();
   const info = coachingFor(item);
+  const repId = item.rep_id;
   const [flag, setFlag] = useState(false),
     [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
@@ -275,17 +277,13 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
             <Go area="call" view={source(item.anchor)} id={item.call_id}>
               Inspect source{" "}
             </Go>
-          </details>{" "}
+          </details>
         </div>
         <aside className="b2-audit-panel b2-overview b2-review-advice">
-          <details>
-            <summary>Why it may matter</summary>
-            <p>{info.why}</p>
-            {!info.script?.stop && !item.observed && (
-              <p className="b2-secondary">{info.alternative}</p>
-            )}
-          </details>
-          <h3>{primary ? "Try next" : "Practice option"}</h3>
+          <h3>
+            <MessageSquareQuote size={17} aria-hidden />
+            {primary ? "Try next" : "Practice option"}
+          </h3>
           {info.script && disputes.isSuccess && !pending && !flag ? (
             <Script
               key={item.id}
@@ -294,8 +292,15 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
               callId={item.call_id}
             />
           ) : (
-            <p>{info.action}</p>
+            <p className="b2-practice-line">{info.action}</p>
           )}
+          <details>
+            <summary>Why it may matter</summary>
+            <p>{info.why}</p>
+            {!info.script?.stop && !item.observed && (
+              <p className="b2-secondary">{info.alternative}</p>
+            )}
+          </details>
           {c.manager &&
             disputes.isSuccess &&
             !pending &&
@@ -310,10 +315,14 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
             <summary>Practice check</summary>
             <p>{info.check}</p>
           </details>
-          {primary && item.rep_id && (
-            <Go area="development" view={"create:" + item.behavior_key} id={item.rep_id}>
+          {primary && repId && (
+            <button
+              type="button"
+              className="b2-button"
+              onClick={() => go("development", "create:" + item.behavior_key, repId)}
+            >
               Set coaching focus
-            </Go>
+            </button>
           )}
         </aside>
       </div>

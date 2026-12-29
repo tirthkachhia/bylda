@@ -20,6 +20,7 @@ import {
   type Evidence,
 } from "@/lib/coaching/behavior";
 import { BehaviorInsights, EvidenceLinks } from "./BehaviorInsights";
+import { CallOutcome } from "./CallOutcome";
 import { CallRecording } from "./CallRecording";
 import { CallScores } from "./CallScores";
 import { CallNotes } from "./CallNotes";
@@ -295,8 +296,8 @@ export function CallDetail({
       data-design-screen="call-review"
     >
       <header>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
+        <div className="b2-review-heading flex flex-wrap items-start justify-between gap-4">
+          <div className="b2-review-meta min-w-0">
             <h1 className="break-words text-xl">
               {workspace ? callName(call) : (call.dealName ?? call.contactName)}
             </h1>
@@ -311,13 +312,19 @@ export function CallDetail({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            <p className="text-xs leading-6 text-by-text-secondary">
-              {workspace ? callOutcome(call) : call.company}
-              {call.dealStage ? ` · CRM stage: ${call.dealStage}` : ""}
-              {typeof call.dealValue === "number"
-                ? ` · CRM value: ${call.dealValue.toLocaleString()}`
-                : ""}
-            </p>
+            {workspace && <CallOutcome outcome={callOutcome(call)} />}
+            {(!workspace || call.dealStage || typeof call.dealValue === "number") && (
+              <p className="text-xs leading-6 text-by-text-secondary">
+                {[
+                  !workspace && call.company,
+                  call.dealStage && "CRM stage: " + call.dealStage,
+                  typeof call.dealValue === "number" &&
+                    "CRM value: " + call.dealValue.toLocaleString(),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <button

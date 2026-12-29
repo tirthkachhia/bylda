@@ -78,7 +78,7 @@
         ) {
         font-size: var(--type-section) !important;
       }
-      & :is(h1, .studio-brief-body h2) {
+      & h1:not(.sr-only) {
         font-size: var(--type-title) !important;
         line-height: 1.2 !important;
         letter-spacing: -0.035em !important;

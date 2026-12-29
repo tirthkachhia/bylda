@@ -90,24 +90,10 @@ export function LiveDevelopment() {
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!q.data?.pages.flat().length ? (
               <section className="ph-card ph-start">
-                <h2>Start a coaching plan</h2>
-                <p>Pick a behavior to track on later calls.</p>
-                <ol>
-                  {[
-                    "Identify a behavior",
-                    "Review examples",
-                    "Set a focus",
-                    "Measure progress",
-                  ].map((step, i) => (
-                    <li key={step}>
-                      <span>{i + 1}</span>
-                      {step}
-                    </li>
-                  ))}
-                </ol>
+                <h2>No coaching focus yet</h2>
                 <div className="b2-actions">
                   <Action primary onClick={() => go("home")}>
-                    See recommended focus
+                    Review suggestions
                   </Action>
                   <Go area="calls">Explore calls</Go>
                 </div>
@@ -395,53 +381,53 @@ function ObjectiveList({
   const current = selected ? objectives.find((item) => item.id === selected) : objectives[0];
   return (
     <>
-      <div className="b2-table-scroll b2-objectives">
-        <table aria-label="Coaching focus areas">
-          <thead>
-            <tr>
-              <th>Representative</th>
-              <th>Objective</th>
-              <th>Progress</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {objectives.map((o) => (
-              <tr key={o.id} data-selected={current === o} onClick={() => setSelected(o.id)}>
-                <td>
-                  {o.scope === "personal_projection"
-                    ? "You"
-                    : reps.data
-                        ?.filter((r) => o.participantIds.includes(r.id))
-                        .map((r) => r.name)
-                        .join(", ") || "Team"}
-                </td>
-                <td>
-                  <button onClick={() => setSelected(o.id)} aria-pressed={current === o}>
-                    {o.title}
-                  </button>
-                </td>
-                <td className="b2-count">
-                  {o.followUp?.eligible ?? 0} of {o.targetEligible} chances
-                </td>
-                <td>
-                  {o.status === "observing"
-                    ? "Running"
-                    : o.status === "assigned"
-                      ? "Assigned"
-                      : o.status.charAt(0).toUpperCase() + o.status.slice(1).replaceAll("_", " ")}
-                </td>
+      {(objectives.length > 1 || !current || service.context!.manager) && (
+        <div className="b2-table-scroll b2-objectives">
+          <table aria-label="Coaching focus areas">
+            <thead>
+              <tr>
+                <th>Representative</th>
+                <th>Objective</th>
+                <th>Progress</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {objectives.map((o) => (
+                <tr key={o.id} data-selected={current === o} onClick={() => setSelected(o.id)}>
+                  <td>
+                    {o.scope === "personal_projection"
+                      ? "You"
+                      : reps.data
+                          ?.filter((r) => o.participantIds.includes(r.id))
+                          .map((r) => r.name)
+                          .join(", ") || "Team"}
+                  </td>
+                  <td>
+                    <button onClick={() => setSelected(o.id)} aria-pressed={current === o}>
+                      {o.title}
+                    </button>
+                  </td>
+                  <td className="b2-count">
+                    {o.followUp?.eligible ?? 0} of {o.targetEligible} chances
+                  </td>
+                  <td>
+                    {o.status === "observing"
+                      ? "Running"
+                      : o.status === "assigned"
+                        ? "Assigned"
+                        : o.status.charAt(0).toUpperCase() + o.status.slice(1).replaceAll("_", " ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {current ? (
         <ObjectiveCard key={current.id + ":" + current.version} objective={current} />
       ) : (
-        <p role="status">
-          This focus is outside the loaded list. Load more focus areas or select another one.
-        </p>
+        <p role="status">Load more focus areas or choose another.</p>
       )}
     </>
   );
@@ -521,9 +507,7 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
             {o.followUp?.eligible ?? 0} of {o.targetEligible} opportunities ·{" "}
           </span>
         )}
-        {o.status === "completed" && o.result?.followUp
-          ? "Review through "
-          : "Observation window ends "}
+        {o.status === "completed" && o.result?.followUp ? "Review through " : "Track through "}
         {new Date(
           o.status === "completed" && o.result?.followUp
             ? o.result.followUp.period.end

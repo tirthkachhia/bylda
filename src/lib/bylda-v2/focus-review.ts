@@ -112,8 +112,7 @@ export function compareFocus(o: LiveObjective, data: FocusEvidence) {
   if (!b) return { reason: "Later calls will appear when observation starts." };
   if (!after || !adequate(a) || !adequate(b))
     return {
-      reason:
-        "Each period needs at least 15 eligible opportunities across 3 calls and must meet the saved rule’s minimum.",
+      reason: "Each period needs 15 chances across 3 calls, or more if your rule requires it.",
     };
   if (
     (before.protocols || after.protocols) &&

@@ -212,7 +212,7 @@ it.each([true, false])(
         ),
       );
     await render("first");
-    expect(host.textContent).toContain("Start a coaching plan");
+    expect(host.textContent).toContain("No coaching focus yet");
     async function submit() {
       await click("Review baseline");
       act(() =>
@@ -230,7 +230,9 @@ it.each([true, false])(
     expect(host.querySelector('[role="dialog"]')).not.toBeNull();
     await act(async () => release());
     expect(host.querySelector('[role="dialog"]')).toBeNull();
-    expect(host.querySelector("tbody")?.textContent).toContain("Committed focus");
+    expect(
+      host.querySelector(manager ? "tbody" : ".b2-objective-detail h2")?.textContent,
+    ).toContain("Committed focus");
     await render("second");
     actions.load.mockResolvedValueOnce([{ ...saved, id: "other", title: "Second focus" }, saved]);
     await submit();
@@ -264,7 +266,7 @@ it("discovers a new manager assignment while the rep keeps an empty focus page o
         </QueryClientProvider>,
       ),
     );
-    expect(host.textContent).toContain("Start a coaching plan");
+    expect(host.textContent).toContain("No coaching focus yet");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60020);
     });
