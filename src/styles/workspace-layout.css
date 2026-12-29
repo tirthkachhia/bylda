@@ -11,7 +11,7 @@
   }
   .b2-live.b2-figma .b2-surface > h1:not(.sr-only),
   .b2-live.b2-figma .b2-surface > .studio-page-title h1 {
-    font-size: clamp(26px, 2.5vw, 34px);
+    font-size: var(--workspace-title);
     line-height: 1.18;
     letter-spacing: -0.035em;
     font-weight: 650;
@@ -61,7 +61,7 @@
     color: var(--accent-deep);
   }
   .b2-live[data-area="admin"] .b2-surface > .b2-tabs + section h1 {
-    font-size: 20px;
+    font-size: var(--workspace-section);
     line-height: 1.3;
     letter-spacing: -0.025em;
     margin: 0 0 12px;
@@ -99,7 +99,7 @@
   }
   .b2-live .b2-surface .b2-section-heading h2 {
     margin: 0;
-    font-size: 20px;
+    font-size: var(--workspace-section);
     line-height: 1.3;
     font-weight: 600;
     letter-spacing: -0.03em;
@@ -128,6 +128,13 @@
   }
   :is(.b2-live .b2-surface, .b2-modal) .b2-button.b2-primary > img {
     filter: brightness(0) invert(1);
+  }
+  .b2-modal .b2-field label,
+  .b2-modal label:has(> select) {
+    font: 500 14px/1.4 var(--body), sans-serif;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink);
   }
   .b2-modal > h2 {
     padding-right: 32px;

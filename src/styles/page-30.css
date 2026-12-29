@@ -1430,7 +1430,7 @@
   display: grid;
   gap: 16px;
   min-width: 0;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--body, Inter), ui-sans-serif, system-ui, sans-serif;
   color: #19181e;
   overflow-wrap: anywhere;
 }

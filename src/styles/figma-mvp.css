@@ -1,5 +1,5 @@
 .figma-surface {
-  font-family: Inter, sans-serif;
+  font-family: var(--body, Inter), sans-serif;
   font-size: 13px;
   line-height: 1.5;
   color: #1c1a33;
@@ -210,8 +210,8 @@
   border-bottom: 1px solid #eeecf0;
 }
 .figma-connector-dialog {
-  font-family: Inter, sans-serif;
-  color: #1c1a33;
+  font-family: Geist, system-ui, sans-serif;
+  color: #20211c;
   background: white;
   border-radius: 12px;
   border-color: #e6e3e8;

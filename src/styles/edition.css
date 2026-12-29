@@ -15,8 +15,9 @@
     --b2-focus: var(--ink);
     --ph-shadow: none;
     --edge: clamp(25px, 5.6vw, 105px);
+    --body: Geist;
     --display: Sora, Geist, sans-serif;
-    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --mono: "Geist Mono", ui-monospace, monospace;
   }
   :is(.b2-root.b2-figma, .b2-modal) :is(h1, h2, h3, h4, h5, h6, [role="heading"]) {
     /* Inherited screens use font shorthands for their heading sizes and weights. */
