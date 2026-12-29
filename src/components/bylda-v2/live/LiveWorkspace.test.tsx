@@ -1,4 +1,7 @@
 import { act } from "react";
+import * as edge from "@/lib/invokeEdge";
+import * as queries from "@/lib/queries";
+import type { CallViewMemory } from "../context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -441,8 +444,10 @@ import { LiveNotifications, LiveWorkspacePage } from "./LiveWorkspace";
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 let client: QueryClient;
+let callView: { current: CallViewMemory | null };
 beforeEach(() => {
   vi.clearAllMocks();
+  callView = { current: null };
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   call.coaching_stage = "analyzed";
   state.scopes = [];
@@ -463,6 +468,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root.unmount());
   client.clear();
   host.remove();
@@ -493,7 +499,7 @@ function render(
     reload: vi.fn(),
     setData: vi.fn(),
     personalId: "rep",
-    callView: { current: null },
+    callView,
   };
   act(() =>
     root.render(
@@ -974,6 +980,142 @@ describe("PR #11 layout with the live backend", () => {
       [...host.querySelectorAll("button")].find((b) => b.textContent === "Assignments")!.click(),
     );
     expect(state.go).toHaveBeenCalledWith("development", "assignments");
+  });
+  it("restores the fingerprint page and comparison after review, then clears them for a new queue", () => {
+    state.extraCalls = 11;
+    render("calls");
+    const tab = (name: string) =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+        (b) => b.textContent === name,
+      )!;
+    act(() => tab("Fingerprints").click());
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next fingerprints"]')!.click());
+    act(() => host.querySelector<HTMLInputElement>(".b2-live-fingerprint-select input")!.click());
+    render("call", true, undefined, "call-9");
+    render("calls");
+    expect(tab("Fingerprints").getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelectorAll(".b2-live-fingerprint-card")).toHaveLength(3);
+    expect(host.textContent).toContain("Compare (1/2)");
+    act(() => tab("Missed").click());
+    expect(host.textContent).toContain("Compare (0/2)");
+    expect(host.querySelectorAll(".b2-live-fingerprint-card")).toHaveLength(9);
+  });
+  it("distinguishes stalled processing and only retries the original recording after consent", async () => {
+    const invoke = vi
+      .spyOn(edge, "invokeEdge")
+      .mockResolvedValue({ call_id: call.id, coaching_stage: "queued" });
+    const original = { ...call };
+    try {
+      Object.assign(call, {
+        coaching_stage: "analyzing",
+        coaching_updated_at: "2025-01-02T00:00:00Z",
+        audio_path: "org/actor/live-call.mp3",
+        transcript: null,
+        hasTranscriptRecord: false,
+      });
+      render("calls");
+      expect(host.querySelector('[data-label="Review"]')?.textContent).toContain(
+        "No recent progress",
+      );
+      expect(host.textContent).not.toContain("Analysis is in progress");
+      render("call", true, undefined, call.id);
+      expect(host.textContent).not.toContain("Retry the saved transcript");
+      const panel = host.querySelector('[aria-label="Transcription recovery"]')!;
+      const retry = panel.querySelector("button")!;
+      expect(retry.disabled).toBe(true);
+      expect(invoke).not.toHaveBeenCalled();
+      act(() => panel.querySelector("input")!.click());
+      await act(async () => retry.click());
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(invoke).toHaveBeenCalledWith(
+        "import-call",
+        {
+          organization_id: "org",
+          import_id: call.id,
+          rep_id: "rep",
+          audio_path: call.audio_path,
+          consent: true,
+        },
+        { retries: 0 },
+      );
+      expect(host.textContent).toContain("Transcription requested");
+    } finally {
+      Object.assign(call, original);
+      delete call.hasTranscriptRecord;
+    }
+  });
+  it("keeps empty transcript receipts, other uploaders and live jobs out of recovery", () => {
+    const original = { ...call };
+    try {
+      Object.assign(call, {
+        coaching_stage: "analyzing",
+        coaching_updated_at: "2025-01-02T00:00:00Z",
+        audio_path: "org/actor/live-call.mp3",
+        transcript: "",
+        hasTranscriptRecord: true,
+      });
+      render("call", true, undefined, call.id);
+      expect(host.textContent).toContain("saved without text");
+      expect(host.textContent).not.toContain("Retry transcription");
+      call.hasTranscriptRecord = false;
+      render("call", false, undefined, call.id);
+      expect(host.textContent).not.toContain("Retry transcription");
+      call.audio_path = "org/other/live-call.mp3";
+      render("call", true, undefined, call.id);
+      expect(host.textContent).not.toContain("Retry transcription");
+      call.audio_path = "org/actor/live-call.mp3";
+      state.jobActive = true;
+      render("call", true, undefined, call.id);
+      expect(host.textContent).not.toContain("Retry transcription");
+    } finally {
+      Object.assign(call, original);
+      delete call.hasTranscriptRecord;
+    }
+  });
+  it("isolates draft filters and scopes report retries to the representative and validated dates", async () => {
+    const generate = vi
+      .spyOn(queries, "generateRepReport")
+      .mockRejectedValue(new Error("Request timed out"));
+    render("reports", true, "generate");
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const submit = [...dialog.querySelectorAll("button")].find(
+      (b) => b.textContent === "Generate report",
+    )!;
+    const rep = dialog.querySelector("select")!;
+    const change = (input: HTMLInputElement | HTMLSelectElement, value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    change(rep, "rep");
+    expect(
+      host.querySelector<HTMLSelectElement>('[aria-label="Report representative"]')!.value,
+    ).toBe("");
+    await act(async () => submit.click());
+    await act(async () => submit.click());
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[0][2]).toBe(generate.mock.calls[1][2]);
+    change(rep, "rep-2");
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => submit.click());
+    expect(generate.mock.calls[2][2]).not.toBe(generate.mock.calls[1][2]);
+    act(() => dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    const [start, end] = dialog.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    change(start, "2023-01-01");
+    change(end, "2099-01-01");
+    expect(submit.disabled).toBe(true);
+    change(end, "2024-02-01");
+    expect(submit.disabled).toBe(true);
+    change(end, "2023-01-15");
+    await act(async () => submit.click());
+    expect(generate).toHaveBeenLastCalledWith("rep-2", 14, expect.any(String), {
+      start: "2023-01-01T00:00:00Z",
+      end: "2023-01-15T00:00:00Z",
+    });
+    expect(generate.mock.calls[3][2]).not.toBe(generate.mock.calls[2][2]);
   });
   it("sorts all calls before pagination and keeps comparison available", () => {
     render("calls");

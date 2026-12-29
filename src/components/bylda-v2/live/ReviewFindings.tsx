@@ -69,7 +69,11 @@ export function ReviewFindings({
     .sort((a, b) => a.at - b.at);
   const [limit, setLimit] = useState(1),
     [message, setMessage] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    setMessage("");
     try {
       await queueCanonicalAnalysis(call.id);
       setMessage("Analysis requested.");
@@ -77,6 +81,8 @@ export function ReviewFindings({
       await q.refetch();
     } catch {
       setMessage("Analysis could not start. Try again.");
+    } finally {
+      setRetrying(false);
     }
   };
   const sales = useSales(c, { call: call.id });
@@ -104,8 +110,10 @@ export function ReviewFindings({
           {!ordered.length && !active && !preparing && !profile.isPending && (
             <Notice>
               No graded finding is available for this call.{" "}
-              {c.manager && !profile.isFetching && call.transcript && (
-                <Action onClick={() => void retry()}>Check behaviors again</Action>
+              {c.manager && !profile.isFetching && call.transcript?.trim() && (
+                <Action disabled={retrying} onClick={() => void retry()}>
+                  {retrying ? "Requesting analysis…" : "Check behaviors again"}
+                </Action>
               )}
               {message}
             </Notice>

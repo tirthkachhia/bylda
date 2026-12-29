@@ -272,7 +272,9 @@ export function CallDetail({
                 ? "The cited source snapshot is unavailable. Another transcript has not been substituted."
                 : transcriptSearch
                   ? "No transcript lines match your search."
-                  : "No transcript available yet."}
+                  : unconfirmed || call.coaching_stage?.includes("failed")
+                    ? "No usable transcript. See the processing status above."
+                    : "No transcript available yet."}
           </p>
         )}
       </div>
@@ -376,7 +378,7 @@ export function CallDetail({
                 Assign coaching
               </button>
             )}
-            {onReanalyze && call.transcript && (
+            {onReanalyze && call.transcript?.trim() && (
               <button
                 type="button"
                 disabled={busy || !canRetry}
@@ -490,7 +492,11 @@ export function CallDetail({
           className="rounded-lg border border-by-border-engraved bg-white p-3 text-xs"
         >
           {unconfirmed
-            ? "The earlier analysis has no recent progress confirmation. Retry the saved transcript to recover it. Retained sources remain available."
+            ? call.transcript?.trim()
+              ? onReanalyze
+                ? "The earlier analysis has no recent progress confirmation. Choose Re-analyze to retry the saved transcript."
+                : "The earlier analysis has no recent progress confirmation. The saved transcript is available."
+              : "Transcription has no recent progress confirmation. No usable transcript is available."
             : "Call analysis is being prepared."}
           {!unconfirmed &&
             (analysis
@@ -501,16 +507,20 @@ export function CallDetail({
       {call.coaching_stage?.includes("failed") && (
         <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
           {recordingError(call.coaching_error)?.message ||
-            "Latest processing did not complete. Previous retained results are preserved; re-analyze to retry."}
-          {!call.transcript && recordingError(call.coaching_error)?.canReupload !== false && (
-            <Link
-              className="figma-button ml-2"
-              to="/app/crm/calls"
-              search={{ upload: true, repId: call.rep_id ?? undefined }}
-            >
-              Upload recording again
-            </Link>
-          )}
+            (onReanalyze && call.transcript?.trim()
+              ? "Latest processing did not complete. Choose Re-analyze to retry the saved transcript."
+              : "Latest processing did not complete. Previous results are preserved.")}
+          {!workspace &&
+            !call.transcript &&
+            recordingError(call.coaching_error)?.canReupload !== false && (
+              <Link
+                className="figma-button ml-2"
+                to="/app/crm/calls"
+                search={{ upload: true, repId: call.rep_id ?? undefined }}
+              >
+                Upload recording again
+              </Link>
+            )}
         </p>
       )}
       {!workspace && analysis && (

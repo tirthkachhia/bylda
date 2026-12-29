@@ -27,6 +27,7 @@ import {
   canonicalRunQuery,
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
+import { RecordingRecovery } from "./RecordingRecovery";
 import { ReviewFindings } from "./ReviewFindings";
 import { MeasuredFingerprint } from "./MeasuredFingerprint";
 import {
@@ -123,8 +124,6 @@ export function LiveCalls() {
     staleTime: Infinity,
   });
   const [inspecting, setInspecting] = useState(false);
-  const [fingerprints, setFingerprints] = useState(location.view === "fingerprints");
-  const [cardPage, setCardPage] = useState(0);
   const importTrigger = useRef<HTMLButtonElement>(null);
   const outcomeTrigger = useRef<HTMLButtonElement>(null);
   const [transferring, setTransferring] = useState(false);
@@ -138,14 +137,20 @@ export function LiveCalls() {
     callView.current?.rep === rep && callView.current.lens === (behavior ?? "")
       ? callView.current
       : null;
+  const days = sourceFilter?.days ?? 60;
+  const sameResults = remembered?.days === days && (!location.q || location.q === remembered.q);
+  const [fingerprints, setFingerprints] = useState(
+    location.view ? location.view === "fingerprints" : (remembered?.fingerprints ?? false),
+  );
+  const [cardPage, setCardPage] = useState(sameResults ? (remembered.cardPage ?? 0) : 0);
   const [filters, setFilters] = useState(remembered?.filters ?? false);
   const [search, setSearch] = useState(location.q ?? remembered?.q ?? ""),
     [query, setQuery] = useState(search),
     [outcome, setOutcome] = useState(remembered?.outcome ?? ""),
     [order, setOrder] = useState(remembered?.sort ?? "Worth reviewing"),
     [queue, setQueue] = useState(remembered?.queue ?? "All calls"),
-    [selected, setSelected] = useState(remembered?.selected ?? ""),
-    [checked, setChecked] = useState<string[]>(remembered?.checked ?? []),
+    [selected, setSelected] = useState(sameResults ? remembered.selected : ""),
+    [checked, setChecked] = useState<string[]>(sameResults ? remembered.checked : []),
     [compare, setCompare] = useState(false),
     [importing, setImporting] = useState(location.view === "import");
   useEffect(() => {
@@ -164,12 +169,29 @@ export function LiveCalls() {
       lens: behavior ?? "",
       density: "Compact",
       filters,
+      fingerprints,
+      cardPage,
+      days,
     };
-  }, [rep, search, outcome, order, queue, selected, checked, behavior, callView, filters]);
+  }, [
+    rep,
+    search,
+    outcome,
+    order,
+    queue,
+    selected,
+    checked,
+    behavior,
+    callView,
+    filters,
+    fingerprints,
+    cardPage,
+    days,
+  ]);
   const scope = {
     organizationId: c.organizationId,
     repId: rep || null,
-    days: sourceFilter?.days ?? 60,
+    days,
     userId: c.userId,
     manager: c.manager,
     search: query,
@@ -290,6 +312,10 @@ export function LiveCalls() {
     }),
   );
   const active = current && canonicalJobActive(profile(current.id));
+  const stalled = (call: (typeof rows)[number]) =>
+    profile(call.id)?.reviewState === "processing" &&
+    !canonicalJobActive(profile(call.id)) &&
+    coachingProcessingState(call.coaching_stage, call.coaching_updated_at).unconfirmed;
   const inProgress = active || (current && profile(current.id)?.reviewState === "processing");
   const moments = prioritize(
     sources.data?.pages.flatMap((p) => p.items).filter((item) => item.call_id === current?.id) ??
@@ -297,10 +323,16 @@ export function LiveCalls() {
     behavior,
   );
   const outcomes = [...new Set([outcome, ...(choices.data ?? [])].filter(Boolean))];
+  // Returning from a review remounts the library with the same result set.
+  const resultKey = JSON.stringify([query, outcome, behavior, rep, queue, order, days]);
+  const previousResults = useRef(resultKey);
   useEffect(() => {
+    if (previousResults.current === resultKey) return;
+    previousResults.current = resultKey;
     setChecked([]);
+    setSelected("");
     setCardPage(0);
-  }, [query, outcome, behavior, rep, queue, order, sourceFilter?.days]);
+  }, [resultKey]);
   function changePage(next: number) {
     setCardPage(next);
     setSelected(rows[next * cardsPerPage]?.id ?? "");
@@ -471,6 +503,7 @@ export function LiveCalls() {
             " · " + (reps.data?.find((r) => r.id === rep)?.name ?? "Selected rep")}
           {outcome && " · " + outcome.replaceAll("_", " ")}
           {behavior ? " · " + behaviorLabels[behavior] : ""}
+          {queue === "Processing" && " · Includes calls with no recent progress"}
         </p>
         {profileFailed && (
           <div className="b2-fingerprint-status" role="status">
@@ -545,6 +578,7 @@ export function LiveCalls() {
                           </span>
                           <span className="b2-live-fingerprint-copy">
                             <strong>{callName(call)}</strong>
+                            {stalled(call) && <small>No recent progress</small>}
                             <small>
                               <Clock3 size={13} aria-hidden />{" "}
                               <span>
@@ -624,7 +658,9 @@ export function LiveCalls() {
                               : reviewState === "failed"
                                 ? "Failed"
                                 : reviewState === "processing"
-                                  ? "Processing"
+                                  ? stalled(x)
+                                    ? "No recent progress"
+                                    : "Processing"
                                   : "Not enough evidence";
                         return (
                           <tr
@@ -773,11 +809,13 @@ export function LiveCalls() {
                       )}
                       {!moments.length && (
                         <p>
-                          {inProgress
-                            ? "Analysis is in progress"
-                            : profile(current.id)?.reviewState === "complete"
-                              ? "This behavior didn’t come up."
-                              : "No verified finding available yet."}
+                          {stalled(current)
+                            ? "No recent progress. Open the call review for recovery options."
+                            : inProgress
+                              ? "Analysis is in progress"
+                              : profile(current.id)?.reviewState === "complete"
+                                ? "This behavior didn’t come up."
+                                : "No verified finding available yet."}
                         </p>
                       )}
                     </QueryState>
@@ -1091,6 +1129,18 @@ export function LiveCallReview() {
                   : "Findings will appear when the review finishes."}
               </Notice>
             )}
+            {!source &&
+              !canonicalSource &&
+              !currentProfile.isError &&
+              !active &&
+              !hasReview &&
+              !preparing && (
+                <RecordingRecovery
+                  key={call.id}
+                  call={call}
+                  checking={currentProfile.isFetching || q.isFetching}
+                />
+              )}
             <CallDetail
               onDuration={(seconds) =>
                 qc.setQueryData<Record<string, number>>(
@@ -1127,6 +1177,7 @@ export function LiveCallReview() {
               onReanalyze={
                 c.manager &&
                 !active &&
+                !preparing &&
                 !currentProfile.isFetching &&
                 !currentProfile.isPending &&
                 !currentProfile.isError
