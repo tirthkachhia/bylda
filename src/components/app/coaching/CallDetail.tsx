@@ -706,8 +706,7 @@ export function CallDetail({
         </div>
       )}
       <p className="text-[10px] leading-5 text-by-text-tertiary">
-        AI analysis of available transcript evidence. Recording completeness, speaker attribution
-        and timing are not independently verified.
+        AI review · recordings may be incomplete. Speakers and times are estimates.
         {vertical.analysis_coverage?.partial
           ? ` Legacy extraction is partial: ${vertical.analysis_coverage.analyzed_characters} of ${vertical.analysis_coverage.total_characters} characters.`
           : ""}

@@ -123,8 +123,8 @@ export function LiveMonitors() {
     >
       <div id={editorId} hidden={!creating} className="b2-card">
         <Notice>
-          Monitors use sampled opportunities, not every call or sales outcome. You’ll get an in-app
-          alert when a valid sample crosses your watch level, unless notifications are muted.
+          Unless muted, alerts fire when sampled behavior crosses your threshold. Sales outcomes are
+          excluded.
         </Notice>
 
         <Field label="Approved definition">
@@ -207,11 +207,7 @@ export function LiveMonitors() {
       {error && <p role="alert">{error}</p>}
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!q.data?.length
-          ? !creating && (
-              <Empty title="No monitors yet">
-                Get notified when a behavior crosses your watch level.
-              </Empty>
-            )
+          ? !creating && <Empty title="No monitors yet" />
           : q.data.map((m) => (
               <article className="b2-card" key={m.id}>
                 <h3>

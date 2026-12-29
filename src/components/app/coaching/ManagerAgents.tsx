@@ -123,7 +123,6 @@ export function ManagerAgents({
       {!dialog && (
         <>
           <h2>Invite rep</h2>
-          <p className="text-sm">Give a rep access to their own calls, coaching and reports.</p>
         </>
       )}
       <form className={dialog ? "grid gap-4" : "flex flex-wrap items-end gap-3"} onSubmit={invite}>

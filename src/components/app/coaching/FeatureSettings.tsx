@@ -164,9 +164,7 @@ export function NotificationSettings() {
   return (
     <section className="space-y-4">
       <h1>Notification preferences</h1>
-      <p className="text-xs">
-        Changes apply to future in-app alerts. Manage external alerts with your provider.
-      </p>
+      <p className="text-xs">Applies to future in-app alerts only.</p>
       {q.error ? (
         <p role="alert">
           Preferences could not load. <button onClick={() => void q.refetch()}>Retry</button>
@@ -278,8 +276,8 @@ function PolicyLibrary({ category }: { category: string }) {
     <section className="space-y-4">
       <h1>{prefix} library</h1>
       <p className="text-xs">
-        Company-approved coaching guidance. Each edit creates a new immutable version. Success
-        criteria are objectives, not proof of an externally verified outcome.
+        Edits create a new version.
+        {category === "success" && " Criteria define goals, not verified outcomes."}
       </p>
       {q.error ? (
         <p role="alert">
@@ -373,8 +371,7 @@ function CoachingAudit() {
     <section className="space-y-4">
       <h1>Coaching audit log</h1>
       <p className="text-xs">
-        Latest 1,000 changes to notes, assignments, teams, rooms and preferences. Audit entries
-        retain identifiers, not note bodies or credentials.
+        Last 1,000 changes · identifiers only. Notes and credentials excluded.
       </p>
       <button
         className="figma-button"

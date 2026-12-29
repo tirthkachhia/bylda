@@ -185,10 +185,9 @@ export function FigmaNotifications({ variant = "page" }: { variant?: "page" | "d
           Notification preferences
         </Link>
       </div>
-      <p className="mt-3 text-xs text-by-text-secondary">
-        Shows the latest 100 notifications available to your account. Behavioral alert categories
-        are shown when the corresponding saved events exist.
-      </p>
+      {rows.length >= 100 && (
+        <p className="mt-3 text-xs text-by-text-secondary">Latest 100 notifications</p>
+      )}
     </section>
   );
 }

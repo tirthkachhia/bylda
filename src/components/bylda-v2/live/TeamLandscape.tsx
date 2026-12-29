@@ -84,15 +84,13 @@ export function TeamLandscape({
           </div>
           <div>
             <h3>Check the sample size</h3>
-            <p>
-              Each focus needs 15 chances across 3 calls. Select a count to inspect the exchange.
-            </p>
+            <p>Minimum · 15 chances across 3 calls.</p>
           </div>
         </div>
       )}
       <Section
-        title={onHome ? "Team behavioral matrix" : "By rep"}
-        meta={onHome ? "Eligible opportunities in this period" : "Done out of total chances"}
+        title="By rep"
+        meta={measure === "Rate" || !onHome ? "Done / chances" : undefined}
         action={
           onHome ? (
             <div className="studio-measures" role="group" aria-label="Behavior measure">
@@ -222,7 +220,7 @@ export function TeamLandscape({
               </tbody>
             </table>
           </div>
-          {!people.length && <Notice>No representatives are linked to this workspace yet.</Notice>}
+          {!people.length && <Notice>No reps yet.</Notice>}
           {samples.some((q) => q.isError) && (
             <Notice>
               Some behavior measurements could not load.{" "}
@@ -240,10 +238,7 @@ export function TeamLandscape({
           {visible < matchingPeople.length && (
             <Action onClick={() => setVisible((n) => n + 10)}>Show more representatives</Action>
           )}
-          <p className="b2-meta">
-            {(!onHome || measure === "Rate") &&
-              "The dot shows the rep’s rate. The tick shows the team’s rate when available."}
-          </p>
+          <p className="b2-meta">{(!onHome || measure === "Rate") && "Dot · rep / Tick · team"}</p>
         </QueryState>
         {selected && selectedIndex >= 0 && (
           <HomeBehaviorInspector

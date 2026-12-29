@@ -113,11 +113,10 @@ export function DeliveryChannels() {
   return (
     <section className="rounded-xl border p-4 space-y-4" aria-label="Report delivery channels">
       <h2>Report delivery</h2>
-      <p className="text-xs">
-        New reports queue a private workspace link for each enabled destination. Webhook URLs and
-        email destinations are encrypted on the server. A provider acceptance is not confirmation
-        that a recipient read the report.
-      </p>
+      <details>
+        <summary>Delivery details</summary>Destinations are encrypted on the server. Provider
+        acceptance doesn’t confirm a read.
+      </details>{" "}
       {permission.data && (
         <section className="rounded-xl border p-4 space-y-2" aria-label="Email sender status">
           <h3>Email sender</h3>
@@ -128,7 +127,7 @@ export function DeliveryChannels() {
                 ? "Sender status could not load."
                 : sender.data?.ready
                   ? `${sender.data.from} · ${sender.data.provider}`
-                  : "Google mail needs its app credential configured before delivery can start."}
+                  : "Configure Gmail credentials to send email."}
           </p>
           <button
             className="figma-button"
@@ -182,9 +181,14 @@ export function DeliveryChannels() {
             />
           </label>
           <p className="text-xs">
-            Saving enables delivery of newly generated reports to this destination. Email requires a
-            configured email sender. Generic webhook hosts must be approved in the server allowlist.
-            Slack and Teams use their incoming webhook / workflow URLs.
+            Saving sends private links for new reports to this destination.{" "}
+            {kind === "email"
+              ? "Requires a configured sender."
+              : kind === "webhook"
+                ? "Use an approved host."
+                : kind === "teams"
+                  ? "Use a Teams workflow URL."
+                  : "Use a Slack webhook URL."}
           </p>
           <button
             className="figma-button"

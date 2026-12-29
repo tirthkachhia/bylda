@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { periodDate } from "@/lib/bylda-v2/format";
 
@@ -10,7 +11,6 @@ export function ReportArchiveRow({
   calls,
   headline,
   children,
-  badge = "REPORT",
 }: {
   title: string;
   start: string;
@@ -19,17 +19,11 @@ export function ReportArchiveRow({
   calls: number | null;
   headline: string;
   children: ReactNode;
-  badge?: string;
 }) {
   return (
     <article className="b2-archive-row">
       <div className="b2-document-thumbnail" aria-hidden="true">
-        <strong>Bylda</strong>
-        <span>{badge}</span>
-        <i />
-        <i />
-        <i />
-        <i />
+        <FileText size={22} strokeWidth={1.6} />
       </div>
       <div>
         <p className="b2-meta">
@@ -42,7 +36,6 @@ export function ReportArchiveRow({
         </p>
       </div>
       <div className="b2-archive-finding">
-        <p className="b2-meta">HEADLINE FINDING</p>
         <h3 className="b2-editorial">{headline}</h3>
       </div>
       <div>{children}</div>

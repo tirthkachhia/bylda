@@ -172,7 +172,7 @@ export function CallRecording({
           {failed || q.error
             ? "Recording could not be loaded. You can still review transcript evidence."
             : !path && !direct
-              ? "Recording unavailable; timestamp links open the transcript."
+              ? "No audio · timestamp links open the transcript."
               : "Loading recording…"}
           {path && (q.error || failed) && (
             <button

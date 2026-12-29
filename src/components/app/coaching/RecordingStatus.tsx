@@ -59,7 +59,6 @@ export function RecordingStatus({
         <div>
           {!first && <p className="page30-label">Calls</p>}
           <h1>{first ? "First recording" : "Recording status"}</h1>
-          <p className="page30-muted">Review processing, recovery, and saved call feedback.</p>
         </div>
         <Link className="figma-button" to="/app/crm/calls">
           Back to Calls

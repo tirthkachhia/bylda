@@ -128,7 +128,7 @@ export function AgentRoster({
   return (
     <section className="b2-team-roster">
       <h2>Representatives</h2>
-      <p>Manage recording profiles here. Sign-in access is managed separately.</p>
+      <p>Recording profiles don’t grant access.</p>
       <AddRepresentative
         organizationId={org}
         userId={userId}

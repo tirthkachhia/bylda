@@ -42,9 +42,7 @@ export function MethodLibrary({
       <summary>
         Coaching library · {methods.length} exercises and {libraryEntries.length} lessons
       </summary>
-      <p>
-        Choose an exercise to add its guidance to your draft. Edit it for your team before saving.
-      </p>
+      <p>Add an exercise, then edit your draft.</p>
       <div className="sales-pair">
         <label>
           Conversation stage

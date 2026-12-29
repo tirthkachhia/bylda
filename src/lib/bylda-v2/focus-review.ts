@@ -213,11 +213,7 @@ export function focusTask(o: LiveObjective, now = Date.now()) {
       if (waiting) return { priority: 0, title: "The window ended below the planned sample" };
       return {
         priority: 4,
-        title:
-          remaining +
-          " more " +
-          (remaining === 1 ? "opportunity" : "opportunities") +
-          " to reach the planned sample",
+        title: remaining + (remaining === 1 ? " more opportunity" : " more opportunities"),
       };
   }
 }

@@ -1718,31 +1718,14 @@
   margin-bottom: 8px;
 }
 .b2-document-thumbnail {
-  width: 50px;
-  height: 73px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  background: var(--b2-white);
   border: 1px solid var(--b2-line);
-  padding: 4px;
-  background: white;
-  font-size: 10px;
-}
-.b2-document-thumbnail strong {
-  display: block;
-  border-bottom: 1px solid var(--b2-text);
-  padding-bottom: 3px;
-}
-.b2-document-thumbnail span {
-  font:
-    9px "Geist Mono",
-    monospace;
-}
-.b2-document-thumbnail i {
-  display: block;
-  height: 1px;
-  background: var(--b2-line);
-  margin-top: 5px;
-}
-.b2-document-thumbnail i:nth-last-child(2) {
-  width: 70%;
+  border-radius: 6px;
+  color: var(--accent, var(--b2-action));
 }
 .b2-report-layout {
   display: grid;
@@ -2652,10 +2635,6 @@
   .b2-archive-row {
     grid-template-columns: 42px 1fr;
     padding-inline: 0;
-  }
-  .b2-document-thumbnail {
-    width: 40px;
-    height: 65px;
   }
   .b2-archive-row > div:last-child {
     grid-column: 2;
@@ -4113,7 +4092,7 @@
   }
 }
 
-/* The saved narrative owns the middle track. CRM loading, errors and expansion
+/* The saved narrative follows the contents. CRM loading, errors and expansion
    stay in their own row and never participate in publication placement. */
 @media screen {
   .b2-live .b2-surface > :is(.b2-report-reader, .b2-team-reader) {
@@ -4121,8 +4100,8 @@
     max-width: 1308px;
   }
   .b2-report-reader .b2-format-reader {
-    grid-template-columns: 220px minmax(0, 820px) 220px;
-    grid-template-areas: "contents publication coverage";
+    grid-template-columns: 220px minmax(0, 820px);
+    grid-template-areas: "contents publication";
   }
   .b2-report-reader .b2-report-contents {
     grid-area: contents;
@@ -4135,14 +4114,6 @@
   }
   .b2-report-reader .b2-format-reader > .b2-publication {
     grid-area: publication;
-  }
-  .b2-report-reader .b2-inspector {
-    grid-area: coverage;
-    overflow-wrap: anywhere;
-  }
-  .b2-report-reader .b2-inspector > h2 + p {
-    font-size: 13px;
-    text-wrap: balance;
   }
   .b2-report-reader .b2-format-recipient,
   .b2-report-reader > .b2-meta,
@@ -4229,6 +4200,7 @@
   font-variant-numeric: tabular-nums;
 }
 .b2-live .b2-team-archive .b2-link {
+  flex-shrink: 0;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -4273,6 +4245,7 @@
   flex-shrink: 0;
 }
 .b2-team-item {
+  flex-wrap: wrap;
   border-top: 1px solid var(--b2-line);
   padding: 14px 0;
   overflow-wrap: anywhere;

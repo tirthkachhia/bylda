@@ -52,8 +52,7 @@ export function ScopedRecordedOutcomes({
     <section className="rounded-xl border p-4 space-y-3">
       <h2>Manager-recorded outcomes</h2>
       <p className="text-xs">
-        {callId ? "Records for this call." : "Latest 1,000 imported records."} These business
-        records are separate from transcript findings and do not establish cause and effect.
+        {!callId && "Latest 1,000 records · "}Outcomes don’t prove what caused them.
       </p>
       {q.error ? (
         <p role="alert">

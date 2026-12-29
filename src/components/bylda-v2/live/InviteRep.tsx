@@ -22,7 +22,7 @@ export function InviteRep({
       </Action>
       <Modal
         title="Invite rep"
-        description="Give a rep access to their own calls, coaching and reports. Existing users can accept in Bylda."
+        description="Reps see their own calls, coaching and reports."
         returnFocus={trigger}
         open={open}
         onClose={() => setOpen(false)}

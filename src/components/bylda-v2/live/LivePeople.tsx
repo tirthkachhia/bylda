@@ -98,7 +98,7 @@ export function LivePeople() {
       </QueryState>
       <Modal
         title="Add representative"
-        description="Add as many recording profiles as you need. No invitation will be sent."
+        description="No invitation will be sent."
         open={adding && c.manager}
         onClose={() => setAdding(false)}
       >

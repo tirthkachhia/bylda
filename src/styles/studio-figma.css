@@ -76,7 +76,7 @@
     transform: none;
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: 1fr 1fr minmax(76px, 1.3fr) minmax(56px, 1fr);
     gap: 3px;
     width: auto;
     margin: 0;
@@ -97,7 +97,7 @@
     border-radius: 999px;
     background: transparent;
     color: #d6d3d1;
-    font-size: 11px;
+    white-space: nowrap;
     line-height: 1;
   }
   .b2-figma .studio-dock .ed-nav button:after {
@@ -430,7 +430,11 @@
     color: var(--accent);
   }
   .b2-figma .studio-manager-focus .ed-lead h3 .ed-finding {
-    padding-inline-start: 6px;
+    padding-inline-start: 0;
+    border: none;
+  }
+  .b2-figma .studio-manager-focus .ed-missed-label {
+    text-transform: none;
   }
   .b2-figma .studio-manager-focus .ed-lead p {
     margin: 9px 0;
@@ -536,9 +540,8 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
-  .studio-brief-body h3 {
-    margin: 12px 0 10px;
-    font: 680 clamp(26px, 3.15vw, 46px)/1.14 var(--display);
+  .studio-brief-body h2 {
+    margin: 0 0 8px;
     letter-spacing: -0.035em;
     overflow-wrap: anywhere;
     text-wrap: balance;
@@ -653,7 +656,7 @@
     padding: 18px 0 20px;
   }
   .studio-manager-links {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .studio-rep-evidence {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.45fr) minmax(0, 1fr);
@@ -768,11 +771,6 @@
     .studio-wave {
       align-self: start;
       max-width: max(340px, 49vh);
-    }
-  }
-  @media (min-width: 881px) and (max-height: 820px) {
-    .studio-brief-body h3 {
-      font-size: clamp(28px, 2.55vw, 39px);
     }
   }
   @media (max-width: 660px) {

@@ -735,9 +735,7 @@ export function LiveCalls() {
                   <OverviewOutcome outcome={callOutcome(current)} />
                   <section className="b2-section b2-overview-section" aria-label="Call findings">
                     {active && moments.length > 0 && (
-                      <Notice>
-                        New analysis is in progress. These findings are from the previous review.
-                      </Notice>
+                      <Notice>Reanalyzing · showing previous review.</Notice>
                     )}
                     <QueryState
                       pending={sources.isPending}
@@ -820,7 +818,7 @@ export function LiveCalls() {
       </QueryState>
       <Modal
         title="Import calls"
-        description="Upload one recording or TXT transcript per call to avoid duplicates."
+        description="Use one recording or TXT file per call to avoid duplicates."
         open={importing}
         returnFocus={importTrigger}
         onClose={() => {
@@ -832,7 +830,6 @@ export function LiveCalls() {
       {c.manager && (
         <Modal
           title="Import outcomes"
-          description="Match a CSV to calls in this workspace."
           open={importOutcomes}
           returnFocus={outcomeTrigger}
           onClose={() => setImportOutcomes(false)}
@@ -969,11 +966,11 @@ function LiveImport({
               ? "Your recording profile is unavailable. Ask your manager to check your team access."
               : reps.data?.length
                 ? "Import each rep’s files separately."
-                : "Add the rep who handled the call. A recording profile lets you import calls without sending an invitation."}
+                : "Add a rep profile to import without an invite."}
           </Notice>
         )}
       </QueryState>
-      {busy && <p role="status">Keep this window open until your files finish transferring.</p>}
+      {busy && <p role="status">Keep this window open during upload.</p>}
     </>
   );
 }
@@ -1109,7 +1106,7 @@ export function LiveCallReview() {
               <Notice>
                 New analysis is in progress.{" "}
                 {hasReview
-                  ? "Retained evidence stays visible from the previous review until the new result is ready."
+                  ? "Retained evidence is shown below."
                   : "Findings will appear when the review finishes."}
               </Notice>
             )}

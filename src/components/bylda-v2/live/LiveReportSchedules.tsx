@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { repsQuery } from "@/lib/queries";
 import { coachingPreferencesQuery } from "@/lib/coaching/preferences";
 import { useWorkspace } from "../context";
-import { Action, Field, Notice } from "../primitives";
+import { Action, Field } from "../primitives";
 import { QueryState } from "./QueryState";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -84,11 +84,13 @@ export function LiveReportSchedules() {
   return (
     <section>
       <h2>Report schedules</h2>
-      <Notice>
-        Recurrence follows the selected local clock across daylight-saving changes. With no
-        first-run time, weekly schedules start Monday at 08:00; daily schedules start at the next
-        08:00. Report source windows remain rolling UTC periods.
-      </Notice>
+      <details>
+        <summary>Default times</summary>
+        <p>
+          Daily reports start at the next 08:00, weekly reports on Monday at 08:00. Delivery follows
+          local time, including daylight saving. Report periods use UTC.
+        </p>
+      </details>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data?.length === 0 && <p>No report schedules yet.</p>}
         {q.data?.map((s) => (

@@ -32,25 +32,26 @@ export function PrivacySettings() {
     <section className="space-y-4">
       <h1>Data & privacy</h1>
       <p className="text-sm leading-6">
-        Call audio is private. Signed-in workspace members can review shared calls; private
-        discussion rooms require membership. Human notes remain separate from retained AI evidence.
-        Re-analysis preserves previous analysis runs and does not re-transcribe audio.
+        Audio is private. Workspace members can review shared calls. Private rooms require
+        membership.
       </p>
+      <details>
+        <summary>Analysis history</summary>Reanalysis reuses the transcript and keeps earlier
+        reviews. Human notes stay separate.
+      </details>
       <button className="figma-button" disabled={busy} onClick={() => void exportData()}>
         {busy ? "Preparing export…" : "Export workspace call data"}
       </button>
       <p className="text-xs">
-        Owner/admin access is required. The JSON export includes calls, transcripts, retained
-        analyses, notes, assignments, guidance and generated reports. It excludes credentials,
-        private-room messages and billing records.
+        Owners and admins can export calls, transcripts, analyses, notes, assignments, guidance and
+        reports as JSON. Credentials, private messages and billing records are excluded.
       </p>
       <Link className="figma-button" to="/app/crm/calls">
         Review or delete individual calls
       </Link>
       <p className="text-xs">
-        Deleting a call removes its source and dependent analysis history. Previously generated
-        report quotations or manually copied discussion content may remain. Timed deletion and
-        organization-wide redaction are not enabled by a display preference.
+        Deleting a call removes the source and its analyses. Report quotes and copied messages may
+        remain. Display preferences don’t schedule deletion or redact workspace data.
       </p>
       {message && <p role="status">{message}</p>}
     </section>

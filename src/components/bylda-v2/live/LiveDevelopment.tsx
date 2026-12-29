@@ -74,7 +74,7 @@ export function LiveDevelopment() {
                 void qc.invalidateQueries({ queryKey: ["sales-evidence", c.organizationId] });
               }}
             >
-              Refresh measurements
+              Refresh
             </Action>
           </div>
         )}
@@ -126,12 +126,7 @@ export function LiveDevelopment() {
           </QueryState>
         </>
       )}
-      <Modal
-        title="Set coaching focus"
-        description="Choose one behavior and when to check it."
-        open={creating}
-        onClose={() => setCreating(false)}
-      >
+      <Modal title="Set coaching focus" open={creating} onClose={() => setCreating(false)}>
         <ObjectivePlanner
           presetBehavior={presetBehavior}
           presetRepId={presetBehavior ? location.id : undefined}
@@ -347,7 +342,7 @@ function ObjectivePlanner({
                 {(baseline.sampleAdequate === false ||
                   baseline.eligible < minimum ||
                   baseline.calls < Math.max(3, chosen?.minimum_calls ?? 3)) && (
-                  <Notice>Practice only. Collect a larger baseline before measuring change.</Notice>
+                  <Notice>Practice only · baseline too small.</Notice>
                 )}
 
                 {c.manager && (
@@ -634,10 +629,7 @@ function BehaviorDefinitions() {
   return (
     <>
       <h2>How behaviors are checked</h2>
-      <Notice>
-        We check four behaviors against the transcript. We compare periods only when each has at
-        least 15 chances across 3 or more calls. Existing focus areas keep their original rules.
-      </Notice>
+      <Notice>Each period needs 15 chances across 3 calls. Existing plans keep their rules.</Notice>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {q.data
           ?.filter((d) => d.behavior_key !== "premature")

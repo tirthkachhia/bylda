@@ -164,6 +164,7 @@ export function Modal({
     >
       <DialogContent
         className="b2-modal"
+        {...(!description && { "aria-describedby": undefined })}
         onCloseAutoFocus={(event) => {
           const target = returnFocus?.current;
           if (!target?.isConnected) return;

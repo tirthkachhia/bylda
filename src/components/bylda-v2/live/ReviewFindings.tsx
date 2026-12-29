@@ -256,31 +256,35 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
       <div className="b2-coach-grid">
         <div>
           {!pending && item.explanation && <Interpretation text={clean(item.explanation)} />}
-          <h3>Call evidence</h3>
-          <ul className="b2-finding-summary">
-            <li>{item.observed ? info.win : info.question}</li>
-          </ul>
-          {info.turns.map((t) => (
-            <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>
-              <Go area="call" id={item.call_id} view={source(t.turn_id)}>
-                {t.start_s === null ? "Source" : time(t.start_s)}
-              </Go>
-              <strong>
-                {t.speaker === "customer" ? "Buyer" : t.speaker === "rep" ? "Rep" : "Speaker"}
-              </strong>
-              <span>{t.text}</span>
-            </div>
-          ))}
-          <Go area="call" view={source(item.anchor)} id={item.call_id}>
-            Inspect source
-          </Go>
+          <details open={pending || !item.explanation}>
+            <summary>Call evidence</summary>
+            <ul className="b2-finding-summary">
+              <li>{item.observed ? info.win : info.question}</li>
+            </ul>
+            {info.turns.map((t) => (
+              <div key={t.turn_id} className="b2-speech" data-speaker={t.speaker}>
+                <Go area="call" id={item.call_id} view={source(t.turn_id)}>
+                  {t.start_s === null ? "Source" : time(t.start_s)}
+                </Go>
+                <strong>
+                  {t.speaker === "customer" ? "Buyer" : t.speaker === "rep" ? "Rep" : "Speaker"}
+                </strong>
+                <span>{t.text}</span>
+              </div>
+            ))}
+            <Go area="call" view={source(item.anchor)} id={item.call_id}>
+              Inspect source{" "}
+            </Go>
+          </details>{" "}
         </div>
         <aside className="b2-audit-panel b2-overview b2-review-advice">
-          <h3>Why it may matter</h3>
-          <p>{info.why}</p>
-          {!info.script?.stop && !item.observed && (
-            <p className="b2-secondary">{info.alternative}</p>
-          )}
+          <details>
+            <summary>Why it may matter</summary>
+            <p>{info.why}</p>
+            {!info.script?.stop && !item.observed && (
+              <p className="b2-secondary">{info.alternative}</p>
+            )}
+          </details>
           <h3>{primary ? "Try next" : "Practice option"}</h3>
           {info.script && disputes.isSuccess && !pending && !flag ? (
             <Script
@@ -302,8 +306,10 @@ function Finding({ item, primary }: { item: CanonicalObservation; primary: boole
             item.behavior_key !== "premature" && (
               <TeamPracticeNote org={c.organizationId} user={c.userId} skill={item.behavior_key} />
             )}
-          <h3>Practice check</h3>
-          <p>{info.check}</p>
+          <details>
+            <summary>Practice check</summary>
+            <p>{info.check}</p>
+          </details>
           {primary && item.rep_id && (
             <Go area="development" view={"create:" + item.behavior_key} id={item.rep_id}>
               Set coaching focus

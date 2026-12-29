@@ -244,7 +244,7 @@ function General() {
   return (
     <section>
       <h1>Workspace</h1>
-      <p className="mt-2 text-xs text-by-text-secondary">Applies to everyone in this workspace.</p>
+
       {q.error ? (
         <p role="alert" className="mt-5">
           Workspace could not load.{" "}
@@ -269,24 +269,19 @@ function General() {
               onChange={(e) => setWebsite(e.target.value)}
               placeholder="https://company.com"
             />
-            <small>
-              Workspace membership is controlled through verified invitations under Users.
-            </small>
+            <small>Manage invitations in Users.</small>
           </FigmaField>
           <FigmaRow label="Time zone" detail="Briefs and ‘yesterday’ use this.">
             <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
               Configure workspace time zone
             </Link>
           </FigmaRow>
-          <FigmaRow label="Week starts on" detail="Weekly report schedule">
+          <FigmaRow label="Week starts on">
             <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
               Configure calendar week
             </Link>
           </FigmaRow>
-          <FigmaRow
-            label="Default language for analysis"
-            detail="Transcription and behavior detection"
-          >
+          <FigmaRow label="Default language for analysis">
             <Link className="figma-button" to="/app/settings" search={{ tab: "analysis" }}>
               Configure coaching language
             </Link>
@@ -348,7 +343,6 @@ function Profile() {
       </FigmaField>
       <FigmaField label="Email">
         <input value={user?.email ?? ""} disabled />
-        <small>Used to identify your account.</small>
       </FigmaField>
       <button
         className="figma-button figma-button-primary"
@@ -480,9 +474,7 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
           Export
         </button>
       </div>
-      <p className="mt-2 text-xs text-by-text-secondary">
-        Workspace access uses the roles supported by your account.
-      </p>
+
       {!rolesOnly && currentOrgId && user && (manage || mine?.role === "manager") && (
         <div className="mt-4">
           <AgentRoster key={currentOrgId} org={currentOrgId} userId={user.id} />

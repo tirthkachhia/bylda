@@ -92,8 +92,7 @@ export function BehaviorTable({
       <div className="b2-explorer">
         <div>
           <Section
-            title="Behavioral landscape"
-            meta="Success rate · lowest first"
+            title="Observed rates"
             action={
               <div className="b2-actions">
                 <Action aria-expanded={trends} onClick={() => setTrends(!trends)}>
@@ -158,7 +157,7 @@ export function BehaviorTable({
                         }}
                       >
                         <Rate value={current} />
-                        <small>{counts(current)}</small>
+                        {current.eligible > 0 && <small>{counts(current)}</small>}
                       </button>
                     </div>
                     <span role="cell" data-label="Calls">
@@ -203,14 +202,17 @@ export function BehaviorTable({
                 );
               })}
             </div>
-            <p className="b2-meta">
-              One call can include several chances. Changes need the same reps and at least 15
-              chances across 3 calls in each period.
-            </p>
+            <details>
+              <summary>How rates work</summary>
+              <p>
+                One call can include several chances. To compare the same reps, each period needs 15
+                chances across at least 3 calls.
+              </p>
+            </details>
             {!rows.length && <p>No behaviors measured in the last {days} days.</p>}
           </Section>
           {spread && selected && selected.spread.length > 0 && (
-            <Section title="By representative" meta={behaviorLabels[selected.behavior]}>
+            <Section title="By rep" meta={behaviorLabels[selected.behavior]}>
               {selected.spread.map((r) => (
                 <button
                   key={r.rep_id}
@@ -237,18 +239,14 @@ export function BehaviorTable({
             </Section>
           )}
           {!!q.data?.eligibleCalls && (
-            <Section title="Recurring sequences" meta={"Last " + days + " days"}>
+            <Section title="Call sequence" meta={"Last " + days + " days"}>
               <div className="b2-sequence">
                 <span>Needs explored</span> → <span>Understanding checked</span> →{" "}
                 <span>Next step confirmed</span>
                 <strong>
-                  {q.data.sequenceCalls} of {q.data.eligibleCalls} calls
-                </strong>
-              </div>
-              <p className="b2-meta">
-                Calls with all three behaviors in this order, out of calls with a measured
-                opportunity.
-              </p>
+                  {q.data.sequenceCalls} of {q.data.eligibleCalls} eligible calls{" "}
+                </strong>{" "}
+              </div>{" "}
             </Section>
           )}
         </div>
@@ -262,21 +260,21 @@ export function BehaviorTable({
               Last {days} days · {selected.current.calls}{" "}
               {selected.current.calls === 1 ? "call" : "calls"}
             </p>
-            <h3>What we checked</h3>
-            <p>{guide.question}</p>
+            <details>
+              <summary>What counts?</summary>
+              <p>{guide.question}</p>
+            </details>
             {selected.current.eligible > 0 && (
               <>
-                <h3>What happened</h3>
-                <p>
-                  {selected.current.eligible - selected.current.observed} missed out of{" "}
-                  {selected.current.eligible} opportunities.
-                </p>
                 {!selected.current.sampleAdequate && (
-                  <p className="b2-secondary">This sample is too small to establish a trend.</p>
+                  <p className="b2-secondary">Too few examples for a trend.</p>
                 )}
-                <h3>What to test</h3>
+                <h3>Try next</h3>
                 <p>{guide.action}</p>
-                <p className="b2-secondary">{guide.check}</p>
+                <details>
+                  <summary>Check progress</summary>
+                  <p>{guide.check}</p>
+                </details>
                 <div className="b2-actions">
                   <button className="b2-link" onClick={() => openCalls(selected.behavior)}>
                     Supporting calls · {selected.current.calls} ›

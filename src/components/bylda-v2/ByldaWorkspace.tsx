@@ -385,7 +385,7 @@ export function ByldaWorkspace({
             <div className="b2-demo-label">Illustrative demo · no backend writes</div>
           )}
           {entry ? (
-            <main id="b2-main" ref={content} tabIndex={-1}>
+            <main aria-label={title} id="b2-main" ref={content} tabIndex={-1}>
               <Page />
             </main>
           ) : (
@@ -458,14 +458,13 @@ export function ByldaWorkspace({
                     {service.mode === "demo" ? (role === "manager" ? "TB" : "JR") : "Me"}
                   </button>
                 </header>
-                <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
-                  {live &&
-                    !children &&
-                    !["home", "calls", "call", "reports", "report", "admin"].includes(area) && (
-                      <div className="ed-tools">
-                        <strong>{title}</strong>
-                      </div>
-                    )}
+                <main
+                  aria-label={title}
+                  id="b2-main"
+                  ref={content}
+                  tabIndex={-1}
+                  className="b2-surface"
+                >
                   {loading ? (
                     <div className="b2-skeleton" aria-busy="true" role="status">
                       <p>Loading…</p>
@@ -521,12 +520,7 @@ export function ByldaWorkspace({
               }
             />
           )}
-          <Modal
-            title="Account"
-            description="Profile and workspace access."
-            open={account}
-            onClose={() => setAccount(false)}
-          >
+          <Modal title="Account" open={account} onClose={() => setAccount(false)}>
             <div className="b2-account-links">
               {service.mode === "live" && service.context && (
                 <>
@@ -576,12 +570,7 @@ export function ByldaWorkspace({
               )}
             </div>
           </Modal>
-          <Modal
-            title="Notifications"
-            description="Call and coaching updates."
-            open={notifications}
-            onClose={() => setNotifications(false)}
-          >
+          <Modal title="Notifications" open={notifications} onClose={() => setNotifications(false)}>
             {service.mode === "demo" ? (
               <>
                 <p>Clarification before response: below your watch level since Nov 23.</p>

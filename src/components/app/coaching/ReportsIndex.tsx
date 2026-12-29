@@ -401,9 +401,7 @@ export function ReportsIndex({
           </div>
           {!rows.length && (
             <p className="page30-glass page30-report-card">
-              {q.data?.length
-                ? "No reports match these filters."
-                : "No reports yet. Select a rep to generate a report from analyzed calls."}
+              {q.data?.length ? "No reports match these filters." : "No reports yet."}
             </p>
           )}
           {!cadence && !reportId && latest?.report && (

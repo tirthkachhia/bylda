@@ -212,7 +212,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
           <p className="mt-2 text-[13px] leading-6 text-by-text-secondary">
             {selected
               ? `Version ${selected.current?.version ?? "unknown"} · updated ${formatWhen(selected.updated_at)}`
-              : "How your team sells. Calls are judged against the recorded playbook version."}
+              : "Calls use the playbook version saved at review."}
           </p>
         </div>
         {!selected && !creating && (
@@ -282,8 +282,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
               <BookOpen className="mb-5 text-by-text-tertiary" size={24} />
               <h2 className="text-xl">No sales playbook yet</h2>
               <p className="mt-3 max-w-lg text-sm leading-6 text-by-text-secondary">
-                Describe how your team sells. Bylda saves a version and extracts the observable
-                guidelines used in call review.
+                Add your sales process to guide call reviews.
               </p>
               <Button className="mt-5" onClick={newPlaybook}>
                 Build your playbook
@@ -291,9 +290,7 @@ export function PlaybooksPanel({ draft }: { draft?: { name: string; content: str
             </div>
           )}
           <p className="text-xs leading-6 text-by-text-secondary">
-            Assign a playbook from Calls. An unassigned rep uses the organization’s only active
-            playbook when exactly one exists. Execution and general sales effectiveness remain
-            separate judgments.
+            Assign in Calls. A single active playbook applies to all unassigned reps.
           </p>
         </>
       ) : (

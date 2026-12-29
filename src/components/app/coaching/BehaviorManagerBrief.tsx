@@ -69,11 +69,7 @@ export function BehaviorManagerBrief({
   if (!runs.length)
     return (
       <section className="rounded-xl border border-by-border-engraved p-8">
-        <h2 className="text-lg">No behavioral history yet</h2>
-        <p className="mt-2 text-sm leading-6 text-by-text-secondary">
-          Analyze this rep’s calls to build their profile. Existing reports remain available; they
-          are not converted into behavioral facts.
-        </p>
+        <h2 className="text-lg">No call history to measure yet</h2>
       </section>
     );
   const byRun = new Map(runs.map((r) => [r.id, r]));

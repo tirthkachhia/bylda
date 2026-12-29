@@ -45,7 +45,6 @@ export function Reports() {
           {reports.map((r) => (
             <ReportArchiveRow
               key={r.id}
-              badge={r.scope === "personal" ? "WEEK" : "REPORT"}
               title={r.title}
               start={r.period.start}
               end={r.period.end}

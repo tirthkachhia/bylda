@@ -64,10 +64,9 @@ function BehaviorProfile({
   return (
     <>
       <section className="studio-profile" aria-label="Behavioral profile">
-        <h2>Behavioral profile</h2>
         {active ? (
           <>
-            <small>Selected · {behaviorLabels[active.behavior]}</small>
+            <h2>{behaviorLabels[active.behavior]}</h2>
             <button className="studio-profile-graphic" onClick={() => onOpen(active.behavior)}>
               <svg viewBox="0 0 160 160" aria-hidden="true">
                 {rows.map((row, index) => {
@@ -116,7 +115,7 @@ function BehaviorProfile({
       </section>
       <section className="studio-rates" aria-label="Observed behavioral rates">
         <header>
-          <h2>Observed behavioral rates</h2>
+          <h2>Behaviors</h2>
           <div className="studio-measures" role="group" aria-label="Behavior measure">
             {measures.map((item) => (
               <button key={item} aria-pressed={item === measure} onClick={() => setMeasure(item)}>
@@ -322,10 +321,7 @@ export function LiveHome() {
             <h1>{c.manager ? "Team intelligence" : "Your development"}</h1>
             <p>
               {!c.manager && name && <>{name} · </>}
-              {q.data?.eligibleCalls ?? 0} conversations with behavioral evidence
-              {!c.manager && personalSample?.eligible
-                ? ` · ${personalSample.eligible} eligible opportunities`
-                : ""}
+              {q.data?.eligibleCalls ?? 0} calls with evidence
             </p>
           </div>
           <div className="studio-title-actions">
@@ -341,7 +337,7 @@ export function LiveHome() {
             {c.manager && (
               <>
                 <InviteRep organizationId={c.organizationId} managerId={c.userId} />
-                <Go area="development">Coaching agenda</Go>
+                <Go area="development">Coaching</Go>
                 <Go area="reports" view="team">
                   Team report
                 </Go>
@@ -368,7 +364,7 @@ export function LiveHome() {
             <div className="studio-manager-top">
               <TeamLandscape days={days} presentation="home" />
               <aside className="studio-manager-focus">
-                <h2>Significant developments</h2>
+                <h2>Team focus</h2>
                 {ready && behavior && lead ? (
                   <div className="ed-feature">
                     <div className="ed-lead" aria-live="polite" key={behavior}>
@@ -493,7 +489,7 @@ export function LiveHome() {
             </div>
             <div className="studio-manager-links">
               <section className="studio-side-note">
-                <h2>Development priorities</h2>
+                <h2>Coaching</h2>
                 {active ? (
                   <>
                     <p>
@@ -505,27 +501,12 @@ export function LiveHome() {
                   </>
                 ) : (
                   <>
-                    <p>{lead?.action ?? "Review coaching activities and assign the next focus."}</p>
                     <Go area="development">Review coaching plan</Go>
                   </>
                 )}
               </section>
               <section className="studio-side-note">
-                <h2>Emerging patterns</h2>
-                <p>
-                  {rows.some((row) => row.recurring)
-                    ? "Explore behaviors that recurred across calls."
-                    : "Review the patterns supported by call evidence."}
-                </p>
-                <Go area="intelligence">Explore behaviors</Go>
-              </section>
-              <section className="studio-side-note">
-                <h2>Behavioral relationships</h2>
-                <p>Check meeting attendance against the buyer’s response.</p>
-                <Go area="intelligence">Open the behavioral landscape</Go>
-              </section>
-              <section className="studio-side-note">
-                <h2>Team progression</h2>
+                <h2>Team progress</h2>
                 {changes.length ? (
                   <ul className="b2-progression-bars">
                     {changes.map(({ behavior, current, previous }) => {
@@ -553,7 +534,7 @@ export function LiveHome() {
                     })}
                   </ul>
                 ) : (
-                  <p>No measured change across comparable periods.</p>
+                  <p>No comparable changes.</p>
                 )}
                 <Go area="intelligence" view="trends">
                   Weekly rates
@@ -681,18 +662,12 @@ export function LiveHome() {
           <>
             <div className="studio-rep-top">
               <section className="studio-brief">
-                <h2>Development briefing</h2>
-                <small>{active ? "Active objective" : "Latest verified call evidence"}</small>
                 <div className="studio-brief-body">
                   <div>
-                    <h3>
+                    <h2>
                       {active?.title ??
-                        (miss
-                          ? "Practice on your next call."
-                          : win
-                            ? coachingFor(win).win
-                            : "Your next call starts here.")}
-                    </h3>
+                        (miss ? "Next call" : win ? coachingFor(win).win : "Your first call")}
+                    </h2>
                     <p>
                       {active
                         ? focusTask(active).title
@@ -700,8 +675,8 @@ export function LiveHome() {
                           ? coachingFor(miss).action
                           : (personalGuide?.action ??
                             (!review.length
-                              ? "Add a recording or a TXT transcript to review the buyer’s words and practice your response."
-                              : "Review recent conversations for your next coaching focus."))}
+                              ? "Upload a recording or TXT transcript."
+                              : "Review a call to choose a focus."))}
                     </p>
                     <div className="studio-brief-actions">
                       {!active && !review.length && !calls.isPending && !calls.error && (
@@ -742,8 +717,8 @@ export function LiveHome() {
                 </div>
               </section>
               <section className="studio-recent">
-                <h2>Recent conversations</h2>
-                <small>Newest first</small>
+                <h2>Recent calls</h2>
+
                 <QueryState pending={calls.isPending} error={calls.error} retry={refreshHome}>
                   {clips.map(({ call, item }) => (
                     <button
@@ -778,7 +753,7 @@ export function LiveHome() {
             <div className="studio-rep-evidence">
               <BehaviorProfile rows={rows} onOpen={openPersonalEvidence} />
               <section className="studio-side-note">
-                <h2>Winning behaviors</h2>
+                <h2>Strengths</h2>
                 {win ? (
                   <>
                     <p>{coachingFor(win).win}</p>
@@ -787,22 +762,18 @@ export function LiveHome() {
                       id={win.call_id}
                       view={"canonical:" + win.run_id + ":" + win.anchor}
                     >
-                      Review winning example
+                      Review example
                     </Go>
                   </>
                 ) : (
-                  <p>Verified examples will appear as your calls are analyzed.</p>
+                  <p>No examples yet.</p>
                 )}
               </section>
             </div>
             <div className="studio-rep-lower">
               <section className="studio-side-note">
-                <h2>Individual progression</h2>
-                <p>
-                  {active?.followUp
-                    ? `Latest check-in · ${counts(active.followUp)}`
-                    : "Compare verified behaviors over time."}
-                </p>
+                <h2>Progress</h2>
+                {active?.followUp && <p>Latest check-in · {counts(active.followUp)}</p>}
                 {progression && (
                   <div className="studio-progression">
                     <svg
@@ -829,9 +800,7 @@ export function LiveHome() {
                 <Go area="reports">View reports</Go>
               </section>
               <section className="studio-side-note">
-                <h2>Shared examples</h2>
-                <p>Review the examples and instructions attached to your coaching.</p>
-                <Go area="knowledge">Open knowledge</Go>
+                <Go area="knowledge">Shared examples</Go>
               </section>
             </div>
           </>

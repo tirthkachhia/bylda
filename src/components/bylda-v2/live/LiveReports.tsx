@@ -1,12 +1,12 @@
 import { SalesEvidence } from "./SalesEvidence";
 import { salesDb } from "@/lib/bylda-v2/sales-service";
 import { ReportArchiveRow } from "../ReportArchiveRow";
-import { ReportCallCount, StoredPublication } from "./StoredPublication";
+import { StoredPublication } from "./StoredPublication";
 import { useRef, useState } from "react";
 import type { RepReport } from "@/lib/coaching/types";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
-import { Action, Empty, Field, Go, Modal, Notice } from "../primitives";
+import { Action, Empty, Field, Go, Modal } from "../primitives";
 import { QueryState } from "./QueryState";
 import { loadReportPage, liveReportQuery } from "@/lib/bylda-v2/live-reports";
 import { generateRepReport, repsQuery } from "@/lib/queries";
@@ -149,62 +149,21 @@ export function LiveReports() {
       {kind !== "team" && (
         <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
           {!rows.length ? (
-            <section className="ph-card ph-report">
-              <div>
-                <h2>
-                  {rep
-                    ? "No saved reports for this rep"
-                    : c.manager
-                      ? "Build your first coaching report"
-                      : "No reports yet"}
-                </h2>
-                <p>
-                  {c.manager
-                    ? "Use the same dates to combine rep reports."
-                    : "Reports shared with you will appear here."}
-                </p>
-                {c.manager && (
-                  <div className="b2-actions">
-                    <Action primary onClick={() => setGenerate(true)}>
-                      Create first report
-                    </Action>
-                    <Action onClick={() => setSchedules(true)}>Schedule a brief</Action>
-                  </div>
-                )}
-              </div>
-              <div className="ph-paper">
-                <strong>Report preview</strong>
-                {["Behavior summary", "Supporting calls", "Coaching priorities"].map((t) => (
-                  <span key={t}>
-                    {t}
-                    <i />
-                  </span>
-                ))}
-              </div>
-            </section>
+            <Empty title={rep && c.manager ? "No reports for this rep" : "No reports yet"} />
           ) : (
             <div className="b2-report-archive">
               <p className="b2-meta">
-                REPORT ARCHIVE · {q.data?.pages[0]?.total ?? rows.length}{" "}
-                {(q.data?.pages[0]?.total ?? rows.length) === 1 ? "REPORT" : "REPORTS"}
+                {q.data?.pages[0]?.total ?? rows.length}{" "}
+                {(q.data?.pages[0]?.total ?? rows.length) === 1 ? "report" : "reports"}
               </p>
               {rows.map((r) => (
                 <ReportArchiveRow
                   key={r.id}
-                  badge={
-                    r.publication_cadence === "weekly"
-                      ? "WEEK"
-                      : r.publication_cadence === "monthly"
-                        ? "MONTH"
-                        : r.publication_cadence === "daily"
-                          ? "DAY"
-                          : "REPORT"
-                  }
-                  title={`${reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Rep"} · coaching report`}
+                  title={reps.data?.find((x) => x.id === r.rep_id)?.name ?? "Coaching report"}
                   start={r.period_start}
                   end={r.period_end}
                   audience={[
-                    r.publication_cadence ?? "Report",
+                    r.publication_cadence,
                     r.status,
                     r.publication_version && "v" + r.publication_version,
                   ]
@@ -248,7 +207,6 @@ export function LiveReports() {
       {c.manager && kind !== "personal" && <LiveTeamReports />}
       <Modal
         title="Generate a report"
-        description="Choose a rep and reporting period. Your earlier reports stay in the archive."
         open={generate}
         onClose={() => {
           if (!busy) setGenerate(false);
@@ -289,7 +247,7 @@ export function LiveReports() {
             </Field>
           </>
         )}
-        <Notice>The report uses verified findings from calls in the selected period.</Notice>
+
         {error && <p role="alert">{error}</p>}
         <Action
           disabled={
@@ -302,7 +260,6 @@ export function LiveReports() {
       </Modal>
       <Modal
         title="Report scheduling and delivery"
-        description="Manage schedules and check delivery."
         open={schedules}
         onClose={() => {
           setSchedules(false);
@@ -332,7 +289,7 @@ function ReportContents({ id, report }: { id: string; report: RepReport }) {
   if (report.call_reviews?.length) sections.push({ id: root + "-calls", title: "Call by call" });
   return (
     <nav className="b2-report-contents b2-no-print" aria-label="Report contents">
-      <strong>CONTENTS</strong>
+      <strong>Contents</strong>
       {sections.map((section) => (
         <a key={section.id} href={"#" + section.id}>
           {section.title}
@@ -376,6 +333,7 @@ export function LiveReportReader() {
     <>
       <div className="b2-toolbar b2-no-print">
         <Go area="reports">Back to archive</Go>
+        {format === "reader" && <Go area="development">Review coaching focus</Go>}
         <select
           aria-label="Report presentation"
           value={format}
@@ -403,11 +361,7 @@ export function LiveReportReader() {
                 <SalesEvidence report={q.data.id} />
               </div>
             )}
-            {format === "recipient" && (
-              <p className="b2-meta b2-no-print">
-                Saved publication only · Live manager notes hidden
-              </p>
-            )}
+            {format === "recipient" && <p className="b2-meta b2-no-print">Manager notes hidden</p>}
             <div className={`b2-report-layout b2-format-${format}`}>
               {format === "reader" && <ReportContents id={q.data.id} report={q.data.report} />}
               <StoredPublication
@@ -415,21 +369,6 @@ export function LiveReportReader() {
                 org={c.organizationId}
                 format={format === "recipient" ? "reader" : format}
               />
-              {format === "reader" && (
-                <aside className="b2-inspector b2-no-print">
-                  <p className="b2-meta">SAVED REPORT</p>
-                  <h2>Coverage and sources</h2>
-                  <p>
-                    <ReportCallCount count={q.data.call_count} /> · {q.data.period_start} –{" "}
-                    {q.data.period_end}
-                  </p>
-                  <Notice>
-                    Every source link opens the retained evidence behind this publication. A newer
-                    analysis never replaces its saved narrative.
-                  </Notice>
-                  <Go area="development">Review coaching focus</Go>
-                </aside>
-              )}
             </div>
           </div>
         ) : c.manager ? (

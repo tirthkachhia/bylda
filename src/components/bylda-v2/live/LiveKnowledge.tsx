@@ -80,14 +80,12 @@ export function LiveKnowledgeLibrary() {
         <ExistingPlaybooks />
       ) : (
         <>
-          <Notice>Results can vary. Private calls stay private.</Notice>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!objects.length ? (
               <Empty title="No shared guidance yet" />
             ) : (
               <div className="b2-intelligence-layout b2-knowledge-collections">
                 <nav aria-label="Knowledge collections">
-                  <h2>Collections</h2>
                   {collections.map(({ name, entries }) => (
                     <button
                       key={name}
@@ -100,16 +98,15 @@ export function LiveKnowledgeLibrary() {
                     </button>
                   ))}
                 </nav>
-                <section className="min-w-0">
-                  <h2>{collection}</h2>
+                <section className="min-w-0" aria-label={collection}>
                   {visible.length ? (
                     <div className="b2-table-scroll">
                       <table>
                         <thead>
                           <tr>
-                            <th>Knowledge</th>
-                            <th>Maturity</th>
-                            <th>Evidence</th>
+                            <th>Guidance</th>
+                            <th>Status</th>
+                            <th>Exchanges</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -124,21 +121,18 @@ export function LiveKnowledgeLibrary() {
                                 </button>
                               </th>
                               <td>{k.status.replaceAll("_", " ")}</td>
-                              <td className="b2-count">{k.evidenceIds.length} linked exchanges</td>
+                              <td className="b2-count">{k.evidenceIds.length}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   ) : (
-                    <p className="b2-meta">
-                      No objects in this collection among the loaded results.
-                    </p>
+                    <p className="b2-meta">No matching guidance.</p>
                   )}
                 </section>
                 {current && (
                   <aside className="b2-inspector" aria-label="Selected knowledge">
-                    <p className="b2-meta">SELECTED KNOWLEDGE</p>
                     <KnowledgeCard key={`${current.id}:${current.version}`} knowledge={current} />
                   </aside>
                 )}
@@ -152,7 +146,7 @@ export function LiveKnowledgeLibrary() {
       )}
       <Modal
         title="Create knowledge draft"
-        description="Save a personal candidate. Organization review is a separate action and does not immediately publish it."
+        description="Save a draft first. Review and publication are separate."
         open={create}
         onClose={() => setCreate(false)}
       >
@@ -173,10 +167,7 @@ function ExistingPlaybooks() {
   const q = useQuery(playbooksQuery(c.organizationId));
   return (
     <>
-      <Notice>
-        {!c.manager && "Read-only. "}These playbooks define how calls are evaluated. Guidance is
-        reviewed separately.
-      </Notice>
+      <Notice>{!c.manager && "Read-only. "}Playbooks guide call scoring.</Notice>
       {c.manager ? (
         <PlaybooksPanel />
       ) : (
@@ -244,7 +235,7 @@ function KnowledgeCard({ knowledge: k }: { knowledge: Knowledge }) {
       {k.evidenceIds.length > 0 && <KnowledgeSources ids={k.evidenceIds} />}
       <div className="b2-actions">
         {k.canEdit && k.status !== "submitted" && (
-          <Action onClick={() => setEdit(true)}>Create next draft revision</Action>
+          <Action onClick={() => setEdit(true)}>New revision</Action>
         )}
         {k.canEdit && ["draft", "changes_requested", "rejected"].includes(k.status) && (
           <Action disabled={busy} onClick={() => void decide("submit")}>
@@ -274,7 +265,7 @@ function KnowledgeCard({ knowledge: k }: { knowledge: Knowledge }) {
       )}
       {error && <p role="alert">{error}</p>}
       <details>
-        <summary>Immutable revision history</summary>
+        <summary>Version history</summary>
         {k.history.map((v) => (
           <section key={v.version}>
             <h3>
@@ -289,7 +280,7 @@ function KnowledgeCard({ knowledge: k }: { knowledge: Knowledge }) {
       </details>
       <Modal
         title="Create candidate revision"
-        description="An edit creates a new draft. The prior reviewed version stays published until a later approval."
+        description="The current version stays live until approval."
         open={edit}
         onClose={() => setEdit(false)}
       >
@@ -370,10 +361,7 @@ function KnowledgeEditor({
       {evidence.length > 0 ? (
         <KnowledgeSources ids={evidence} />
       ) : (
-        <Notice>
-          This is authored guidance without a linked evidence source. Saving it does not establish
-          an observed pattern or efficacy.
-        </Notice>
+        <Notice>No call evidence linked. This is unverified guidance.</Notice>
       )}
       <Action disabled={busy || !title.trim() || !guidance.trim()} onClick={() => void save()}>
         {busy ? "Saving…" : "Save candidate revision"}

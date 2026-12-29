@@ -733,7 +733,7 @@ describe("PR #11 layout with the live backend", () => {
   ] as const)("renders %s calls consistently in every report format", (count, label) => {
     state.reportCalls = count;
     render("report", true, undefined, report.id);
-    expect(host.querySelector("aside")?.textContent).toContain(`${label} ·`);
+    expect(host.querySelectorAll(".b2-report-reader .b2-publication-header + p")).toHaveLength(1);
     const format = host.querySelector<HTMLSelectElement>('[aria-label="Report presentation"]')!;
     for (const value of ["reader", "email", "print"]) {
       act(() => {
@@ -755,7 +755,7 @@ describe("PR #11 layout with the live backend", () => {
       expect(host.querySelector(".b2-report-sales")?.textContent).toContain(
         "Checking sales records",
       );
-      expect([...layout.children].map((n) => n.tagName)).toEqual(["NAV", "ARTICLE", "ASIDE"]);
+      expect([...layout.children].map((n) => n.tagName)).toEqual(["NAV", "ARTICLE"]);
       state.loadingSales = false;
       render("report", manager, undefined, report.id);
       expect(layout.children[1]).toBe(article);
@@ -815,12 +815,20 @@ describe("PR #11 layout with the live backend", () => {
     render("call", true, undefined, call.id);
     const card = host.querySelector('[data-finding-id="canonical-event"]')!;
     expect(card.textContent).toContain("Here is the offer.");
-    expect([...card.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+    expect([...card.querySelectorAll("h3, details > summary")].map((h) => h.textContent)).toEqual([
       "Call evidence",
       "Why it may matter",
       "Try next",
       "Practice check",
     ]);
+    const evidence = card.querySelector<HTMLDetailsElement>("details")!;
+    expect(evidence.open).toBe(false);
+    const interpretation = card.querySelector(".bylda-interpretation p");
+    expect(interpretation?.textContent).toContain("Answer came first.");
+    expect(interpretation?.closest("details")).toBeNull();
+    act(() => evidence.querySelector("summary")!.click());
+    expect(evidence.open).toBe(true);
+    expect(evidence.querySelector(".b2-speech")?.textContent).toContain("Here is the offer.");
     expect(card.textContent).toContain("next 5 objections");
     expect(host.textContent).not.toContain("Learning moments");
     act(() => card.querySelector<HTMLButtonElement>(".b2-speech button")!.click());
@@ -835,7 +843,7 @@ describe("PR #11 layout with the live backend", () => {
     expect(host.textContent).not.toContain("Outcome association");
     act(() => rows[1].querySelector<HTMLButtonElement>(".b2-behavior-choice")!.click());
     expect(host.querySelector("aside h2")?.textContent).toContain("Clarifies before answering");
-    expect(host.querySelector(".b2-sequence")?.textContent).toContain("3 of 12 calls");
+    expect(host.querySelector(".b2-sequence")?.textContent).toContain("3 of 12 eligible calls");
     act(() => rows[0].querySelector<HTMLButtonElement>(".b2-link")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, {
       behavior: "listening",
@@ -1131,7 +1139,9 @@ describe("PR #11 layout with the live backend", () => {
   it("renders the designed personal home with actual recent calls", () => {
     render("home", false);
     expect(host.querySelector("h1")?.textContent).toBe("Your development");
-    expect(host.textContent).toContain("Observed behavioral rates");
+    expect(host.querySelector(".studio-rates h2")?.textContent).toBe("Behaviors");
+    expect(host.querySelector(".studio-brief h2")?.textContent).toBe("A real objective");
+    expect(host.textContent).not.toContain("Development briefing");
     expect(host.textContent).toContain("Live company");
     expect(host.textContent).not.toContain("Jordan Richards");
   });

@@ -1,0 +1,124 @@
+/* The first layer owns screen typography across lazy routes and portals.
+   Important declarations in a named layer outrank old, unlayered theme
+   overrides regardless of chunk order. Keep print and chart artwork separate. */
+@layer bylda-type {
+  @media screen {
+    :where(
+      .b2-root,
+      .b2-modal,
+      .by-picker,
+      .access,
+      .page30-entry,
+      .page30-dialog,
+      .figma-auth,
+      .figma-connector-dialog,
+      [data-slot="dialog-content"],
+      [data-slot="popover-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-sonner-toaster]
+    ) {
+      --type-caption: 0.75rem;
+      --type-body: 0.875rem;
+      --type-lead: 1rem;
+      --type-section: 1.25rem;
+      --type-title: 1.75rem;
+      --type-sans: Geist, system-ui, sans-serif;
+      --type-display: Sora, var(--type-sans);
+      font-family: var(--type-sans) !important;
+      font-size: var(--type-body) !important;
+      font-weight: 400 !important;
+      line-height: 1.5 !important;
+      letter-spacing: normal !important;
+      font-variant-numeric: tabular-nums;
+      & :where(*:not(svg, svg *, .sr-only)) {
+        font-family: inherit !important;
+        font-size: inherit !important;
+        font-weight: inherit !important;
+        line-height: inherit !important;
+        letter-spacing: inherit !important;
+      }
+      &
+        :is(
+          button,
+          input,
+          select,
+          textarea,
+          label,
+          summary,
+          th,
+          [role="tab"],
+          [role="button"],
+          .by-choice
+        ) {
+        font-family: var(--type-sans) !important;
+        font-size: var(--type-body) !important;
+        font-weight: 500 !important;
+        line-height: 1.35 !important;
+        letter-spacing: normal !important;
+      }
+      & :is(input, textarea, p, li, td, blockquote, dd) {
+        font-weight: 400 !important;
+      }
+      & :is(strong, b, .font-semibold, .font-bold, [aria-selected="true"]) {
+        font-weight: 600 !important;
+      }
+      & :is(h1, h2, h3, h4, h5, h6, [role="heading"], .studio-profile-graphic strong) {
+        font-family: var(--type-display) !important;
+        font-size: var(--type-lead) !important;
+        line-height: 1.3 !important;
+        font-weight: 600 !important;
+        letter-spacing: -0.025em !important;
+      }
+      &
+        :is(
+          h2,
+          :where(.studio-manager-focus .ed-lead) h3,
+          .studio-profile-graphic strong,
+          .b2-big-measure
+        ) {
+        font-size: var(--type-section) !important;
+      }
+      & :is(h1, .studio-brief-body h2) {
+        font-size: var(--type-title) !important;
+        line-height: 1.2 !important;
+        letter-spacing: -0.035em !important;
+      }
+      &
+        :is(
+          .bylda-takeaway,
+          .b2-practice-line,
+          .b2-finding-summary li,
+          .bylda-interpretation > p,
+          .b2-report-action
+        ) {
+        font-size: var(--type-lead) !important;
+        font-weight: 600 !important;
+        line-height: 1.45 !important;
+      }
+      &
+        :is(
+          small,
+          time,
+          figcaption,
+          .b2-meta,
+          .text-xs,
+          .by-picker-group,
+          .ed-caption,
+          .studio-dock .ed-nav button,
+          .bylda-script-source,
+          .bylda-interpretation > span
+        ) {
+        font-family: var(--type-sans) !important;
+        font-size: var(--type-caption) !important;
+        font-weight: 500 !important;
+        letter-spacing: normal !important;
+        line-height: 1.4 !important;
+      }
+      @media (max-width: 768px) {
+        & :is(input, textarea, select) {
+          font-size: var(--type-lead) !important;
+        }
+      }
+    }
+  }
+}

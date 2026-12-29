@@ -168,7 +168,7 @@ export function RepReportPanel({
                 <p className="text-[12px] text-by-text-secondary">
                   {selected
                     ? `${formatDate(selected.period_start)} – ${formatDate(selected.period_end)} · ${selected.call_count} call${selected.call_count === 1 ? "" : "s"}`
-                    : "No report yet for this rep."}
+                    : "No report yet."}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -271,7 +271,7 @@ export function RepReportPanel({
               <p className="mt-6 text-sm text-neutral-500">
                 {selectedId || selected
                   ? "The requested report is unavailable for this rep. Choose another report from history."
-                  : "Generate a report once this rep has scored and analyzed calls in the period. Reports include coaching patterns, evidence and a practice drill."}
+                  : "Reports need scored, analyzed calls for this period."}
               </p>
             )}
           </section>

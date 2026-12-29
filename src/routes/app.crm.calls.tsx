@@ -318,11 +318,6 @@ function CallsWorkspace({ organizationId, userId }: { organizationId: string; us
               <h1 className="text-xl">
                 {search.callId && search.view === "calls" ? "Call review" : title}
               </h1>
-              <p className="mt-2 text-[13px] text-by-text-secondary">
-                {search.view === "calls"
-                  ? "Understand what happened, with the evidence to hear it."
-                  : "Select a rep to review their behavioral evidence and coaching reports."}
-              </p>
             </div>
             <div className="flex gap-2">
               {search.view === "calls" && (
@@ -376,7 +371,7 @@ function CallsWorkspace({ organizationId, userId }: { organizationId: string; us
             </div>
           )}
           {rep?.status !== "active" && rep && (
-            <p className="text-xs text-by-text-secondary">Viewing archived rep history.</p>
+            <p className="text-xs text-by-text-secondary">Archived history</p>
           )}
           {search.view === "report" && (
             <Link

@@ -791,10 +791,10 @@ function IntegrationsPage() {
           [
             "Calls & meetings",
             [
-              ["zoom", "Zoom", "Meeting recorder", false],
+              ["zoom", "Zoom", "", false],
               ["gong", "Gong", "Recorder + transcripts", false],
               ["aircall", "Aircall", "Dialer", false],
-              ["googlemeet", "Google Meet", "Meeting recorder", false],
+              ["googlemeet", "Google Meet", "", false],
               ["readymode", "ReadyMode", "Chrome extension or completed-call webhook", true],
               ["close_io", "Close", "Calls and CRM", true],
             ],
@@ -802,21 +802,21 @@ function IntegrationsPage() {
           [
             "CRM · outcomes",
             [
-              ["hubspot", "HubSpot", "CRM", true],
-              ["salesforce", "Salesforce", "CRM", true],
+              ["hubspot", "HubSpot", "", true],
+              ["salesforce", "Salesforce", "", true],
               ["gohighlevel", "GoHighLevel", "Calls and CRM", true],
             ],
           ],
-          ["Calendar", [["google_calendar", "Google Calendar", "Account connection", true]]],
+          ["Calendar", [["google_calendar", "Google Calendar", "", true]]],
         ] as const)
       : ([
           [
             "Delivery channels",
             [
-              ["slack", "Slack", "Account connection; configure report delivery below", true],
-              ["teams", "Microsoft Teams", "Report delivery", false],
+              ["slack", "Slack", "Connect here, set delivery below", true],
+              ["teams", "Microsoft Teams", "", false],
               ["email", "Email", "Daily brief delivery", false],
-              ["webhook", "Webhook", "Report delivery", false],
+              ["webhook", "Webhook", "", false],
             ],
           ],
         ] as const);
@@ -876,7 +876,7 @@ function IntegrationsPage() {
                       <IntegrationIcon name={name} />
                       <div className="min-w-0 flex-1">
                         <p>{name}</p>
-                        <p className="text-xs text-by-text-secondary">{detail}</p>
+                        {detail && <p className="text-xs text-by-text-secondary">{detail}</p>}
                       </div>
                       <span className="integration-status">
                         {active
@@ -952,31 +952,22 @@ function IntegrationsPage() {
         )}
       </section>
       <aside className="p-6">
-        <h2 className="text-xs uppercase">Health</h2>
+        <h2 className="text-xs uppercase">All-time calls</h2>
         <FigmaRow label="Imported calls">
           <span>{home.data?.importedCalls ?? "—"}</span>
         </FigmaRow>
         <FigmaRow label="Analyzed">
           <span>{home.data?.analyzedCalls ?? "—"}</span>
         </FigmaRow>
-        <FigmaRow label="Failed">
-          <span>—</span>
-        </FigmaRow>
-        <FigmaRow label="Waiting">
-          <span>—</span>
-        </FigmaRow>
-        <FigmaRow label="CRM match">
-          <span>—</span>
-        </FigmaRow>
-        <p className="mt-3 text-[11px] text-by-text-secondary">
-          Call totals are all time for this workspace. Unavailable metrics remain blank.
-        </p>
+
         <section className="mt-5 rounded-lg border border-by-border-engraved p-4">
-          <h3 className="text-[11px] uppercase">What Bylda reads</h3>
-          <p className="mt-2 text-xs">
-            Available audio, transcripts, participants and timestamps, plus connected CRM context.
-            Connector permissions govern access.
-          </p>
+          <details>
+            <summary>What Bylda reads</summary>
+            <p className="mt-2 text-xs">
+              Available audio, transcripts, participants and timestamps, plus connected CRM context.
+              Connector permissions govern access.{" "}
+            </p>
+          </details>
         </section>
       </aside>
     </div>

@@ -175,7 +175,7 @@ it("loads only the requested focus, opens the cited turn and hides stale evidenc
   expect(actions.open).toHaveBeenCalledWith("call", "canonical:run-id:0", "call-id", {
     behavior: "clarification",
   });
-  await click("Refresh measurements");
+  await click("Refresh");
   await waitForText("The sample has changed");
   expect(host.textContent).not.toContain("Too expensive");
 });

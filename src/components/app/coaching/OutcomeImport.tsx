@@ -187,10 +187,7 @@ function OutcomeForm({ org, callIds }: { org: string; callIds?: string[] }) {
   return (
     <section className="rounded-xl border p-4 space-y-3 min-w-0">
       {!idsInView && <h2>Import recorded outcomes</h2>}
-      <p className="text-sm">
-        Match outcomes to saved calls. These records are manager-reported and stay separate from
-        verified CRM results.
-      </p>
+      <p className="text-sm">CSV outcomes are manager-reported. CRM results stay separate.</p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

@@ -34,10 +34,8 @@ function reviewPrompts(report: RepReport, citations: ReportCitation[]) {
       : undefined);
   return (
     guide ?? {
-      question:
-        "Pause before the rep’s response. What did the buyer need at that moment? Rehearse the suggested line and compare it with the original.",
-      check:
-        "Mark each of the next 5 times this situation comes up. Record whether you used the skill and what the buyer said next.",
+      question: "What did the buyer need? Compare both replies.",
+      check: "Track the skill and buyer response over 5 chances.",
     }
   );
 }
@@ -49,7 +47,7 @@ function coachingNote(pattern: RepReport["patterns"][number], focus?: string) {
   if (/\b(next step|follow[- ]up|appointment)\b/i.test(pattern.title))
     return reportGuidance["next-step"].why;
   if (/\b(flat reply|buyer (?:was |stayed )?(?:still )?(?:open|engaged))\b/i.test(pattern.title))
-    return "When a buyer volunteers a detail, a short acknowledgment can end the thread. Pick one detail and ask how it affects their decision.";
+    return "Pick one detail and ask how it affects the buyer’s decision.";
   return guideFor(focus)?.why;
 }
 
@@ -173,15 +171,10 @@ export function StoredPublication({
         </p>
       )}
       <div className="b2-publication-title">
-        <p className="b2-meta">BEHAVIORAL INTELLIGENCE REPORT</p>
         <h1 className="b2-editorial b2-publication-headline">{report.headline}</h1>
         {report.recheck && <p>{report.recheck}</p>}
         {report.since_last?.limitation && <p>{report.since_last.limitation}</p>}
-        {row.call_count < 3 && !report.since_last?.limitation && (
-          <p>
-            Use these examples for practice. This period has too few calls to establish a trend.
-          </p>
-        )}
+        {row.call_count < 3 && !report.since_last?.limitation && <p>Too few calls for a trend.</p>}
       </div>
       {measures.length > 0 && (
         <section className="b2-report-chapter" id={"publication-" + row.id + "-coverage"}>
@@ -210,10 +203,8 @@ export function StoredPublication({
             </tbody>
           </table>
           <p className="b2-report-note">
-            Each count uses only opportunities for that skill. Rates require at least 15
-            opportunities across 3 calls.{" "}
-            {measures.some((m) => m.eligible === 0) &&
-              "“No chances” means the calls lacked a verified opportunity to assess that skill. It does not count as a miss."}
+            Rates require 15 chances across 3 calls per skill.{" "}
+            {measures.some((m) => m.eligible === 0) && "“No chances” doesn’t count as a miss."}
           </p>
         </section>
       )}
@@ -259,12 +250,8 @@ export function StoredPublication({
           <strong>{report.drill.focus}</strong>
         </p>
         <p className="b2-report-action">{report.drill.line_to_practice}</p>
-        <p>
-          <strong>Discuss together</strong> {prompts.question}
-        </p>
-        <p>
-          <strong>Check progress</strong> {prompts.check}
-        </p>
+        <p>{prompts.question}</p>
+        <p>{prompts.check}</p>
       </section>
       {!!report.call_reviews?.length && (
         <section className="b2-report-chapter" id={"publication-" + row.id + "-calls"}>
@@ -277,7 +264,7 @@ export function StoredPublication({
         </section>
       )}
       <footer>
-        <p>These counts describe the calls reviewed. Speaker labels and times are estimates.</p>
+        <p>Speaker labels and times are estimates.</p>
       </footer>
     </article>
   );

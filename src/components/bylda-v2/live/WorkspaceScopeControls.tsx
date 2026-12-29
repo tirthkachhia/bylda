@@ -62,7 +62,7 @@ export function RepresentativeFilter({ label }: { label: string }) {
       )}
       <Modal
         title="Add representative"
-        description="Add as many recording profiles as you need. No invitation will be sent."
+        description="No invitation will be sent."
         open={adding}
         onClose={() => setAdding(false)}
       >

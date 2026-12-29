@@ -38,7 +38,7 @@ export function CoachingCatalog({ choose }: { choose: (method: SalesMethod) => v
   return (
     <details className="sales-catalog">
       <summary>
-        Explore lessons and sources <span>{entries.length} sources</span>
+        Browse lessons <span>{entries.length} sources</span>
       </summary>
       <p>
         Bylda wrote these lessons. Manager lessons guide team decisions. Only rep lessons can inform

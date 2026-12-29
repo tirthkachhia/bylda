@@ -126,7 +126,7 @@ function Editor({ org, rows, manager }: { org: string; rows: Row[]; manager: boo
           : ""}
         {readOnly
           ? "Only sales managers can change the offer and examples."
-          : "Changes apply to new analyses and practice. Past grades stay the same."}
+          : "Only new analyses and practice change."}
       </p>
       <form
         onSubmit={(e) => {
