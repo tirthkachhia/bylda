@@ -1,4 +1,5 @@
 import { AssignmentDelivery, DeliveryNotice } from "./AssignmentDelivery";
+import { ChartNoAxesCombined, ClipboardCheck, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -137,7 +138,7 @@ export function AssignmentForm({
           )}
           <DeliveryNotice people={recipients} />
           <button
-            className="figma-button"
+            className="figma-button page30-primary"
             type="button"
             disabled={busy || !repId || !focus.trim() || !date}
             onClick={() => void save()}
@@ -237,12 +238,14 @@ function AssignmentCard({
           </h3>
           <span className="page30-chip">{row.status}</span>
         </div>
-        <p>{row.note}</p>
-        <span className="page30-muted">Check-in {row.check_in_at}</span>
+        {row.note && <p>{row.note}</p>}
         {delivery}
-        <Link className="figma-button" to="/app/coaching" search={{ assignment: row.id }}>
-          Open coaching focus
-        </Link>
+        <footer>
+          <span className="page30-muted">Check-in {row.check_in_at}</span>
+          <Link className="figma-button" to="/app/coaching" search={{ assignment: row.id }}>
+            Open coaching focus
+          </Link>
+        </footer>
       </article>
     );
   return (
@@ -519,21 +522,25 @@ export function CoachingAssignments({
       </section>
     );
   return (
-    <section
-      className="page30-glass page30-setup-panel space-y-5"
-      data-design-screen="coaching-list"
-    >
-      <div className="flex justify-between gap-3">
+    <section className="coaching-list" data-design-screen="coaching-list">
+      <header className="coaching-heading">
         <h1>{access.manager ? "Coaching follow-up" : "My coaching"}</h1>
-        {access.manager && (
-          <button className="figma-button" onClick={() => setForm((v) => !v)}>
+        {access.manager ? (
+          <button
+            type="button"
+            className="figma-button figma-button-primary"
+            onClick={() => setForm(true)}
+          >
+            <Plus aria-hidden size={16} />
             Assign coaching
           </button>
-        )}
-      </div>
-      <p className="text-xs text-by-text-secondary">
-        Saved focus, source calls and manager check-ins.
-      </p>
+        ) : access.rep ? (
+          <Link className="figma-button" to="/app/coaching" search={{ view: "progress" }}>
+            <ChartNoAxesCombined aria-hidden size={16} />
+            View progress
+          </Link>
+        ) : null}
+      </header>
       <Dialog open={form} onOpenChange={setForm}>
         <DialogContent
           className="page30-dialog max-h-[85dvh] overflow-auto"
@@ -543,15 +550,10 @@ export function CoachingAssignments({
           <AssignmentForm onSaved={() => setForm(false)} />
         </DialogContent>
       </Dialog>
-      {!access.manager && access.rep && (
-        <Link className="figma-button" to="/app/coaching" search={{ view: "progress" }}>
-          My coaching progress
-        </Link>
-      )}
       <nav className="figma-tabs" aria-label="Coaching status">
         {(["active", "follow_up", "completed"] as const).map((t) => (
-          <button key={t} aria-pressed={filter === t} onClick={() => setFilter(t)}>
-            {t.replaceAll("_", " ")}
+          <button type="button" key={t} aria-pressed={filter === t} onClick={() => setFilter(t)}>
+            {{ active: "Active", follow_up: "Follow-up", completed: "Completed" }[t]}
           </button>
         ))}
       </nav>
@@ -575,12 +577,18 @@ export function CoachingAssignments({
           />
         ))
       ) : (
-        <p className="figma-empty">
-          No {filter.replaceAll("_", " ")} coaching assignments.{" "}
-          {access.manager
-            ? "Assign a focus from a call or the button above."
-            : "Your manager’s assignments will appear here."}
-        </p>
+        <div className="figma-empty" role="status">
+          <ClipboardCheck aria-hidden size={24} strokeWidth={1.7} />
+          <p>
+            {
+              {
+                active: "No active assignments",
+                follow_up: "No follow-ups due",
+                completed: "No completed assignments yet",
+              }[filter]
+            }
+          </p>
+        </div>
       )}
     </section>
   );

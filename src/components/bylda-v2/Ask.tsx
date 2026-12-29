@@ -113,6 +113,16 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     setAboveLatest(false);
   }, [lastMessage, showThreads, starters, restored]);
 
+  useEffect(() => {
+    if (!scopeOpen || !room.current) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest(".ed-scope"))
+        setScopeOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [scopeOpen]);
+
   function switchScope(next: string) {
     setScopeOpen(false);
     if (!service.listThreads) return setScope(next);
@@ -387,28 +397,24 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
     );
   const scopeMenu = scopeOpen && (
     <div className="b2-ask-scope">
-      <Action
-        onClick={() => {
-          switchScope(currentScope);
-        }}
-      >
+      <button type="button" aria-pressed={currentView} onClick={() => switchScope(currentScope)}>
         Current view
-      </Action>
-      <Action
-        onClick={() => {
-          switchScope(`personal:${personalId} · own and shared evidence`);
-        }}
+      </button>
+      <button
+        type="button"
+        aria-pressed={!currentView && subject === "personal"}
+        onClick={() => switchScope(`personal:${personalId} · own and shared evidence`)}
       >
         My conversations
-      </Action>
+      </button>
       {role === "manager" && (
-        <Action
-          onClick={() => {
-            switchScope("workspace · Authorized retained evidence");
-          }}
+        <button
+          type="button"
+          aria-pressed={!currentView && subject === "workspace"}
+          onClick={() => switchScope("workspace · Authorized retained evidence")}
         >
           Team workspace
-        </Action>
+        </button>
       )}
     </div>
   );
@@ -456,7 +462,21 @@ export function Ask({ onClose, scenario }: { onClose: () => void; scenario?: str
           <button onClick={onClose} aria-label="Return to workspace">
             <Signature />
           </button>
-          <div className="ed-scope">
+          <div
+            className="ed-scope"
+            onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                setScopeOpen(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && scopeOpen) {
+                event.preventDefault();
+                event.stopPropagation();
+                setScopeOpen(false);
+                event.currentTarget.querySelector("button")?.focus();
+              }
+            }}
+          >
             <button
               disabled={busy || !restored}
               aria-expanded={scopeOpen}

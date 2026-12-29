@@ -41,12 +41,14 @@
   --by-graphite-900: #1b1b1e;
   --by-ink: #0b0b0c;
 
-  /* Page 30 pearl, lime and Regular Glass surfaces. */
+  /* Page 30 pearl, brand and Regular Glass surfaces. */
   --by-page30-ink: #19181e;
   --by-page30-muted: #574f63;
   --by-page30-canvas: #f3eef0;
   --by-page30-opaque: #f8f5f4;
-  --by-page30-lime: #a6f83b;
+  --by-brand: #8d2436;
+  --by-brand-hover: #691a2b;
+  --by-on-brand: var(--by-white);
   --by-page30-green: #23511a;
   --by-page30-rule: #d7cdd8;
   --by-page30-rim: rgb(255 252 249 / 0.88);

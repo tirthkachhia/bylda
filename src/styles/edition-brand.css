@@ -27,8 +27,8 @@
   .access {
     --paper: #f5f5f4;
     --ink: #20211c;
-    --accent: #8d2436;
-    --accent-deep: #691a2b;
+    --accent: var(--by-brand, #8d2436);
+    --accent-deep: var(--by-brand-hover, #691a2b);
     --accent-on-dark: #ee98a7;
     --dim: #676860;
     --line: #d6d3d1;

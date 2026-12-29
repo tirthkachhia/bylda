@@ -140,7 +140,7 @@ export function CallRecording({
                   setSpeed(value);
                   if (audio.current) audio.current.playbackRate = value;
                 }}
-                className="bg-transparent p-1"
+                className="by-playback-speed"
               >
                 {[1, 1.25, 1.5, 2].map((value) => (
                   <option key={value} value={value}>

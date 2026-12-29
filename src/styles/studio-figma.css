@@ -9,6 +9,9 @@
   .b2-figma .b2-shell .b2-surface {
     padding-bottom: 106px;
   }
+  .b2-figma .ed-logo {
+    flex: none;
+  }
   .b2-figma .ed-logo .ed-sign {
     width: 103px;
   }
@@ -23,11 +26,19 @@
   .b2-figma .b2-context .b2-scope-controls {
     position: static;
     display: flex;
+    flex: 0 0 auto;
+    order: 0;
     gap: 8px;
     width: auto;
     margin: 0;
   }
+  .b2-figma :is(.b2-context, .b2-toolbar) select {
+    --field-start: 10px;
+    --field-end: 32px;
+    --arrow-inset: 10px;
+  }
   .b2-figma .b2-context .b2-scope-controls select {
+    flex: none;
     min-height: 36px;
     max-width: 180px;
     padding: 0 28px 0 10px;
@@ -743,7 +754,6 @@
     }
     .b2-figma .b2-context .b2-scope-controls select {
       min-width: 0;
-      max-width: 126px;
     }
     .studio-brief-body {
       grid-template-columns: minmax(0, 1fr) minmax(115px, 30%);
@@ -756,5 +766,39 @@
     .b2-figma .ed-imprint .ed-slice {
       animation: none;
     }
+  }
+}
+
+/* Keep account controls clear of the wordmark. Put the filters below
+   when two controls are present or the phone is particularly narrow. */
+@media screen and (max-width: 680px) {
+  .b2-live.b2-figma .b2-shell .b2-context {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 68px;
+    padding-block: 14px;
+    row-gap: 12px;
+  }
+  .b2-live.b2-figma .b2-shell .b2-context .b2-scope-controls:has(select + select) {
+    order: 5;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+  }
+  .b2-figma .b2-context .b2-scope-controls:has(select + select) select {
+    max-width: 100%;
+    flex: 1 1 114px;
+  }
+  .b2-figma .b2-context .b2-scope-controls:has(select + select) select + select {
+    flex: 2 1 162px;
+  }
+}
+@media screen and (max-width: 374px) {
+  .b2-live.b2-figma .b2-shell .b2-context .b2-scope-controls {
+    order: 5;
+    flex: 0 0 100%;
+  }
+  .b2-figma .b2-context .b2-scope-controls select:only-child {
+    max-width: none;
+    width: 100%;
   }
 }

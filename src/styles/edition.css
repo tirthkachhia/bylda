@@ -1218,6 +1218,7 @@
   }
   .b2-live .b2-surface .b2-call-review .page30-transcript-line[aria-current="true"] {
     background: #f6e0e5 !important;
+    color: var(--ink);
     box-shadow: inset 3px 0 var(--accent);
   }
   .b2-live .b2-surface .b2-call-review,
@@ -1334,9 +1335,14 @@
     flex-wrap: wrap;
   }
   .b2-live .b2-surface .ed-tools .b2-scope-controls select {
-    max-width: 54%;
-    padding: 0 25px 0 9px;
-    background-position: right 7px center;
+    --arrow-inset: 10px;
+    --field-start: 10px;
+    --field-end: 32px;
+    max-width: 100%;
+    flex: 1 1 116px;
+  }
+  .b2-live .b2-surface .ed-tools .b2-scope-controls select[aria-label="Workspace representative"] {
+    flex: 2 1 162px;
   }
   .ed-tools {
     gap: 10px;
@@ -1494,5 +1500,63 @@
   .ed-room header:has([aria-label="Saved chats"]) > button {
     min-width: 30px;
     justify-content: center;
+  }
+}
+
+/* The Ask scope selector switches conversations, so its options remain actions. */
+.ed-room .ed-scope > button[aria-expanded] {
+  padding-inline: 5px 13px;
+  gap: 8px;
+  min-width: 0;
+}
+.ed-room .ed-scope > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ed-room .ed-scope .b2-ask-scope {
+  --by-shift: -5px;
+  width: min(222px, 100vw - 24px);
+  padding: 5px;
+  border-radius: 12px;
+  box-shadow:
+    0 12px 32px -10px rgb(32 33 28 / 21%),
+    0 2px 5px rgb(32 33 28 / 5%);
+  transform-origin: top;
+  color: var(--ink);
+  background: white;
+}
+.ed-room .ed-scope .b2-ask-scope button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 9px 10px;
+  font:
+    400 15px/1.4 Geist,
+    sans-serif;
+  border-radius: 7px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ed-room .ed-scope > button[aria-expanded] svg {
+    transition: transform 0.18s ease;
+  }
+}
+
+@media (max-width: 500px) {
+  .ed-room header .ed-scope {
+    min-width: 0;
+    margin-left: 4px;
+    padding: 0 3px;
+  }
+  .ed-room header .ed-scope > button[aria-expanded] {
+    max-width: 100%;
+    padding-inline: 5px 9px;
+  }
+  .ed-room header .ed-scope > button[aria-expanded] span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ed-room header .ed-scope > button[aria-expanded] svg {
+    flex: none;
   }
 }

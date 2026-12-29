@@ -10,6 +10,8 @@ import { AuthProvider } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
 import { Sentry } from "@/lib/observability";
 import { ScreenMotion } from "@/components/app/ScreenMotion";
+import { useEffect } from "react";
+import { installByldaPickers } from "@/ui/bylda-picker";
 import appCss from "../styles.css?url";
 
 interface RouterContext {
@@ -97,6 +99,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  useEffect(installByldaPickers, []);
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>

@@ -80,12 +80,7 @@ export function LiveDevelopment() {
         )}
       </div>
       {tab === "Assignments" ? (
-        <>
-          <Notice>
-            Finishing coaching marks the follow-up done. We check behavior on later calls.
-          </Notice>
-          <CoachingAssignments assignmentId={location.id} />
-        </>
+        <CoachingAssignments assignmentId={location.id} />
       ) : tab === "Monitors" ? (
         <LiveMonitors />
       ) : tab === "Methodology" ? (

@@ -1,15 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { createRep, repsQuery } from "@/lib/queries";
 
 const NEW_REP = "__new__";
@@ -64,10 +55,13 @@ export function RepPicker({
           </button>
         </p>
       )}
-      <Select
+      <select
+        aria-label="Rep"
+        className={control + " w-full min-w-0"}
         disabled={repsQ.isPending || !!repsQ.error}
         value={creating ? NEW_REP : (value ?? "")}
-        onValueChange={(next) => {
+        onChange={(event) => {
+          const next = event.currentTarget.value;
           if (next === NEW_REP) {
             setCreating(true);
             onChange(null);
@@ -77,30 +71,16 @@ export function RepPicker({
           }
         }}
       >
-        <SelectTrigger aria-label="Rep" className={control}>
-          <SelectValue placeholder={repsQ.isPending ? "Loading reps…" : "Choose a rep"} />
-        </SelectTrigger>
-        <SelectContent className="rounded-by-menu border-by-border-engraved bg-by-surface-raised text-by-text-primary shadow-by-float">
-          {(repsQ.data ?? []).map((rep) => (
-            <SelectItem
-              key={rep.id}
-              value={rep.id}
-              className="rounded-by-control text-[12px] focus:bg-by-surface-hover"
-            >
-              {rep.name}
-            </SelectItem>
-          ))}
-          {(repsQ.data?.length ?? 0) > 0 && <SelectSeparator className="bg-by-border-engraved" />}
-          <SelectItem
-            value={NEW_REP}
-            className="rounded-by-control text-[12px] font-semibold focus:bg-by-surface-hover"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Plus className="h-3.5 w-3.5" /> New rep…
-            </span>
-          </SelectItem>
-        </SelectContent>
-      </Select>
+        <option value="" disabled>
+          {repsQ.isPending ? "Loading reps…" : "Choose a rep"}
+        </option>
+        {(repsQ.data ?? []).map((rep) => (
+          <option key={rep.id} value={rep.id}>
+            {rep.name}
+          </option>
+        ))}
+        <option value={NEW_REP}>+ New rep…</option>
+      </select>
       {creating && (
         <div className="flex gap-2">
           <input
