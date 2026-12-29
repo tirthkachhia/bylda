@@ -331,6 +331,9 @@
     max-width: 1512px;
     margin-inline: auto;
   }
+  .studio-refresh-icon {
+    display: none;
+  }
   .studio-home[data-manager="false"] .studio-page-title {
     align-items: center;
     gap: 16px 24px;
@@ -748,6 +751,59 @@
     justify-content: space-between;
     color: var(--dim);
     font-size: 12px;
+  }
+  /* Keep the briefing clear of the fixed dock on shorter laptop screens. */
+  @media (max-height: 920px) {
+    .studio-home[data-manager="false"] .studio-page-title {
+      padding-block: 14px;
+    }
+    .studio-home[data-manager="false"] .studio-page-title + .sales-panel {
+      padding-block: 4px;
+    }
+    .studio-rep-top {
+      padding-block: 18px;
+    }
+    .studio-wave {
+      align-self: start;
+      max-width: max(340px, 49vh);
+    }
+  }
+  @media (min-width: 881px) and (max-height: 820px) {
+    .studio-brief-body h3 {
+      font-size: clamp(28px, 2.55vw, 39px);
+    }
+  }
+  @media (max-width: 660px) {
+    .studio-home[data-manager="false"] .studio-page-title {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px 12px;
+    }
+    .studio-home[data-manager="false"] .studio-page-title > div:first-child {
+      display: contents;
+    }
+    .studio-home[data-manager="false"] .studio-page-title p {
+      grid-column: 1 / -1;
+      margin: 0;
+    }
+    .studio-home[data-manager="false"] .studio-title-actions {
+      grid-area: 1 / 2;
+    }
+    .studio-home[data-manager="false"] .studio-title-actions button {
+      width: 38px;
+      padding-inline: 0;
+    }
+    .studio-refresh-icon {
+      display: block;
+    }
+    .studio-refresh-icon + span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   @media (max-width: 880px) {
     .studio-manager-top,

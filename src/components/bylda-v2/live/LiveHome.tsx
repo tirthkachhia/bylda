@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   AudioLines,
+  RefreshCw,
 } from "lucide-react";
 import { useSales } from "@/lib/bylda-v2/sales-service";
 import { priorities } from "@/lib/bylda-v2/sales";
@@ -334,7 +335,8 @@ export function LiveHome() {
               onClick={refreshHome}
               disabled={q.isFetching || calls.isFetching}
             >
-              Refresh home
+              {!c.manager && <RefreshCw className="studio-refresh-icon" size={16} aria-hidden />}
+              <span>Refresh home</span>
             </button>
             {c.manager && (
               <>
