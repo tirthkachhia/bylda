@@ -893,6 +893,25 @@ describe("PR #11 layout with the live backend", () => {
       "check understanding",
     );
   });
+  it.each([true, false])("toggles the monitor editor with a button (manager: %s)", (manager) => {
+    render("development", manager, "monitors");
+    const trigger = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Create a monitor",
+    )!;
+    const editor = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+    expect(trigger.type).toBe("button");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(editor.hidden).toBe(true);
+    act(() => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(editor.hidden).toBe(false);
+    expect(editor.textContent).toContain("Approved definition");
+    expect(editor.querySelector("button")?.disabled).toBe(true);
+    expect(host.textContent).not.toContain("No monitors yet");
+    act(() => trigger.click());
+    expect(editor.hidden).toBe(true);
+    expect(trigger.textContent).toBe("Create a monitor");
+  });
   it("keeps coaching tabs in the URL", () => {
     render("development");
     act(() =>

@@ -1,5 +1,6 @@
 import { behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
-import { useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { repsQuery } from "@/lib/queries";
@@ -54,6 +55,8 @@ export function LiveMonitors() {
     }),
     definitions = useQuery(behaviorDefinitionsQuery(c.organizationId)),
     reps = useQuery(repsQuery(c.organizationId));
+  const editorId = useId();
+  const [creating, setCreating] = useState(false);
   const [definition, setDefinition] = useState(""),
     [participants, setParticipants] = useState<string[]>(c.manager ? [] : [c.representativeId!]),
     [windowDays, setWindowDays] = useState(30),
@@ -103,49 +106,27 @@ export function LiveMonitors() {
     }
   }
   return (
-    <Section title="Monitors">
-      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
-        {!q.data?.length ? (
-          <Empty title="No monitors configured">Choose a behavior and a threshold below.</Empty>
-        ) : (
-          q.data.map((m) => (
-            <article className="b2-card" key={m.id}>
-              <h3>
-                {m.definition?.source_family === "canonical"
-                  ? behaviorLabels[m.definition.behavior_key as BehaviorKey]
-                  : (m.definition?.label ?? "Behavior")}{" "}
-                · {m.enabled ? "enabled" : "paused"}
-              </h3>
-              <p>
-                Alert me when the rate is{" "}
-                {m.definition?.source_family === "canonical" &&
-                m.definition.behavior_key === "premature"
-                  ? "above"
-                  : "below"}{" "}
-                {Math.round(Number(m.threshold) * 100)}% over {m.window_days} days.
-              </p>
-              <p>
-                {m.last_checked_at
-                  ? "Last checked " +
-                    new Date(m.last_checked_at).toLocaleDateString() +
-                    " · " +
-                    m.last_state.replaceAll("_", " ")
-                  : "Waiting for the first check."}
-              </p>
-              <Action disabled={busy} onClick={() => void save(m)}>
-                {m.enabled ? "Pause" : "Resume"}
-              </Action>
-            </article>
-          ))
-        )}
-      </QueryState>
-      <details>
-        <summary>Create a monitor</summary>
+    <Section
+      title="Monitors"
+      action={
+        <button
+          type="button"
+          className={creating ? "figma-button" : "figma-button figma-button-primary"}
+          aria-controls={editorId}
+          aria-expanded={creating}
+          onClick={() => setCreating((open) => !open)}
+        >
+          {creating ? <X aria-hidden size={16} /> : <Plus aria-hidden size={16} />}
+          {creating ? "Close" : "Create a monitor"}
+        </button>
+      }
+    >
+      <div id={editorId} hidden={!creating} className="b2-card">
         <Notice>
-          A monitor tracks an approved definition’s selected-event sample. It does not monitor all
-          exposure or infer a commercial outcome. An in-app notice is created only when a valid
-          sample crosses below your watch level; muted notification types remain muted.
+          Monitors use sampled opportunities, not every call or sales outcome. You’ll get an in-app
+          alert when a valid sample crosses your watch level, unless notifications are muted.
         </Notice>
+
         <Field label="Approved definition">
           <select
             value={definition}
@@ -222,8 +203,45 @@ export function LiveMonitors() {
         >
           Confirm monitor
         </Action>
-      </details>
+      </div>
       {error && <p role="alert">{error}</p>}
+      <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+        {!q.data?.length
+          ? !creating && (
+              <Empty title="No monitors yet">
+                Get notified when a behavior crosses your watch level.
+              </Empty>
+            )
+          : q.data.map((m) => (
+              <article className="b2-card" key={m.id}>
+                <h3>
+                  {m.definition?.source_family === "canonical"
+                    ? behaviorLabels[m.definition.behavior_key as BehaviorKey]
+                    : (m.definition?.label ?? "Behavior")}{" "}
+                  · {m.enabled ? "enabled" : "paused"}
+                </h3>
+                <p>
+                  Alert me when the rate is{" "}
+                  {m.definition?.source_family === "canonical" &&
+                  m.definition.behavior_key === "premature"
+                    ? "above"
+                    : "below"}{" "}
+                  {Math.round(Number(m.threshold) * 100)}% over {m.window_days} days.
+                </p>
+                <p>
+                  {m.last_checked_at
+                    ? "Last checked " +
+                      new Date(m.last_checked_at).toLocaleDateString() +
+                      " · " +
+                      m.last_state.replaceAll("_", " ")
+                    : "Waiting for the first check."}
+                </p>
+                <Action disabled={busy} onClick={() => void save(m)}>
+                  {m.enabled ? "Pause" : "Resume"}
+                </Action>
+              </article>
+            ))}
+      </QueryState>
     </Section>
   );
 }
