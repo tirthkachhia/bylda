@@ -279,6 +279,7 @@ export function CallDetail({
     </section>
   );
   const execution = analysis?.execution;
+  const playbook = execution?.playbook ?? vertical.playbook;
   const legacyItems = Array.isArray(vertical.playbook_adherence) ? vertical.playbook_adherence : [];
   const items = (execution?.items ?? legacyItems).filter(
     (item: { status: string; source_evidence?: unknown[] }) =>
@@ -614,35 +615,23 @@ export function CallDetail({
           />
         </>
       ) : tab === "methodology" ? (
-        <section>
-          <h2 className="text-base">
-            {execution?.playbook
-              ? `${execution.playbook.name} · v${execution.playbook.version}`
-              : vertical.playbook
-                ? `${vertical.playbook.name} · v${vertical.playbook.version}`
-                : "No playbook recorded"}
-          </h2>
-          <p className="mt-2 text-xs leading-6 text-by-text-secondary">
-            Execution against the analysis-time version. Adaptation can fulfill an objective;
-            unknown evidence is not a missed step.
-          </p>
-          <ul className="mt-4 divide-y divide-by-border-engraved">
+        <section className="call-playbook" aria-label="Playbook review">
+          <h2>{playbook ? playbook.name + " · v" + playbook.version : "Playbook review"}</h2>
+          <ul>
             {items.map((item, index) => (
-              <li key={item.guideline_id ?? item.code ?? index} className="py-4 text-[13px]">
-                <div className="flex flex-wrap items-start gap-3">
-                  <span className="font-mono text-xs text-by-text-tertiary">{item.code}</span>
-                  <strong className="flex-1 font-medium">{item.guideline}</strong>
-                  <span
-                    className={`rounded-full px-2 py-1 text-[11px] ${["followed", "adapted"].includes(item.status) ? "bg-emerald-100 text-emerald-900" : ["partial", "missed"].includes(item.status) ? "bg-amber-100 text-amber-900" : "bg-neutral-100 text-neutral-600"}`}
-                  >
+              <li key={item.guideline_id ?? item.code ?? index}>
+                <div className="playbook-step">
+                  <h3>
+                    {item.code && <span>{item.code} </span>}
+                    {item.guideline}
+                  </h3>
+                  <span className="playbook-status" data-status={item.status}>
                     {item.status === "not_observable"
                       ? "Unknown"
                       : (item.status?.replaceAll("_", " ") ?? "Unknown")}
                   </span>
                 </div>
-                {item.note && (
-                  <p className="mt-2 text-xs leading-6 text-by-text-secondary">{item.note}</p>
-                )}
+                {item.note && <p>{item.note}</p>}
                 {item.source_evidence?.length ? (
                   <EvidenceLinks
                     evidence={item.source_evidence}
@@ -650,16 +639,14 @@ export function CallDetail({
                     onSelect={selectEvidence}
                   />
                 ) : item.evidence_quote ? (
-                  <blockquote className="mt-3 rounded-md bg-by-surface-hover p-3 text-xs leading-6">
-                    “{item.evidence_quote}”
-                  </blockquote>
+                  <blockquote>“{item.evidence_quote}”</blockquote>
                 ) : null}
               </li>
             ))}
           </ul>
           {!items.length && (
             <p className="py-8 text-sm text-by-text-secondary">
-              No guideline judgments are available for this call.
+              No playbook steps were assessed for this call.
             </p>
           )}
         </section>

@@ -80,7 +80,7 @@ export function LiveDevelopment() {
         )}
       </div>
       {tab === "Assignments" ? (
-        <CoachingAssignments assignmentId={location.id} />
+        <CoachingAssignments embedded assignmentId={location.id} />
       ) : tab === "Monitors" ? (
         <LiveMonitors />
       ) : tab === "Methodology" ? (

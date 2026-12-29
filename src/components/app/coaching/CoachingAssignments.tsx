@@ -416,10 +416,12 @@ function AssignmentCard({
 }
 export function CoachingAssignments({
   initialFilter = "active",
+  embedded = false,
   assignmentId,
   progress = false,
 }: {
   initialFilter?: "active" | "follow_up" | "completed";
+  embedded?: boolean;
   assignmentId?: string;
   progress?: boolean;
 }) {
@@ -514,7 +516,7 @@ export function CoachingAssignments({
   return (
     <section className="coaching-list" data-design-screen="coaching-list">
       <header className="coaching-heading">
-        <h1>{access.manager ? "Coaching follow-up" : "My coaching"}</h1>
+        {!embedded && <h1>{access.manager ? "Coaching follow-up" : "My coaching"}</h1>}
         {access.manager ? (
           <button
             type="button"

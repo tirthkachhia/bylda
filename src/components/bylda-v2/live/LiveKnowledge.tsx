@@ -167,17 +167,28 @@ function ExistingPlaybooks() {
   const q = useQuery(playbooksQuery(c.organizationId));
   return (
     <>
-      <Notice>{!c.manager && "Read-only. "}Playbooks guide call scoring.</Notice>
       {c.manager ? (
         <PlaybooksPanel />
       ) : (
         <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
+          {!q.data?.length && <Empty title="No playbooks yet" />}
           {q.data?.map((p) => (
-            <article className="b2-card" key={p.id}>
+            <article className="b2-card library-playbook" key={p.id}>
               <h2>
                 {p.name} · version {p.current?.version ?? "unavailable"}
               </h2>
-              <p className="whitespace-pre-wrap">{p.current?.content ?? "No current guidance"}</p>
+              {(p.current?.content || "No current guidance")
+                .split(/^(?=#{1,6} +)/m)
+                .map((block, i) => {
+                  const heading = block.match(/^#{1,6} +(.+)/);
+                  const body = block.slice(heading?.[0].length ?? 0).trim();
+                  return (
+                    <div key={i}>
+                      {heading && <h3>{heading[1]}</h3>}
+                      {body && <p className="whitespace-pre-wrap">{body}</p>}
+                    </div>
+                  );
+                })}
             </article>
           ))}
         </QueryState>

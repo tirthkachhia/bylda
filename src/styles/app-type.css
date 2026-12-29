@@ -114,6 +114,10 @@
         letter-spacing: normal !important;
         line-height: 1.4 !important;
       }
+      & .call-playbook .call-sources blockquote {
+        font-size: var(--type-body) !important;
+        line-height: 1.5 !important;
+      }
       @media (max-width: 768px) {
         & :is(input, textarea, select) {
           font-size: var(--type-lead) !important;

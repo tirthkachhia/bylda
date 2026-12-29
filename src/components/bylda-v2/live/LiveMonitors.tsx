@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { repsQuery } from "@/lib/queries";
 import { behaviorDefinitionsQuery, coachingWrite } from "@/lib/bylda-v2/development-service";
 import { useWorkspace } from "../context";
-import { Action, Empty, Field, Notice, Section } from "../primitives";
+import { Action, Field, Notice, Section } from "../primitives";
 import { QueryState } from "./QueryState";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -107,7 +107,7 @@ export function LiveMonitors() {
   }
   return (
     <Section
-      title="Monitors"
+      title="Behavior alerts"
       action={
         <button
           type="button"
@@ -122,10 +122,7 @@ export function LiveMonitors() {
       }
     >
       <div id={editorId} hidden={!creating} className="b2-card">
-        <Notice>
-          Unless muted, alerts fire when sampled behavior crosses your threshold. Sales outcomes are
-          excluded.
-        </Notice>
+        <Notice>Track how often a behavior occurs in reviewed calls.</Notice>
 
         <Field label="Approved definition">
           <select
@@ -163,7 +160,7 @@ export function LiveMonitors() {
             ))}
           </fieldset>
         )}
-        <Field label="Rolling source days">
+        <Field label="Lookback (days)">
           <input
             type="number"
             min={1}
@@ -176,7 +173,7 @@ export function LiveMonitors() {
           />
         </Field>
         <Field
-          label={`Watch ${definitions.data?.find((rule) => rule.id === definition)?.behavior_key === "premature" && definitions.data?.find((rule) => rule.id === definition)?.source_family === "canonical" ? "above" : "below"} observed opportunity share (%)`}
+          label={`Alert when rate is ${definitions.data?.find((rule) => rule.id === definition)?.behavior_key === "premature" && definitions.data?.find((rule) => rule.id === definition)?.source_family === "canonical" ? "above" : "below"} (%)`}
         >
           <input
             type="number"
@@ -195,7 +192,7 @@ export function LiveMonitors() {
             checked={reviewed}
             onChange={(e) => setReviewed(e.target.checked)}
           />
-          I reviewed the scope, source limitation and watch level.
+          I’ve checked the behavior, time period and threshold.
         </label>
         <Action
           disabled={!reviewed || !definition || !participants.length || busy}
@@ -207,7 +204,11 @@ export function LiveMonitors() {
       {error && <p role="alert">{error}</p>}
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!q.data?.length
-          ? !creating && <Empty title="No monitors yet" />
+          ? !creating && (
+              <p className="b2-meta" role="status">
+                No alerts configured.
+              </p>
+            )
           : q.data.map((m) => (
               <article className="b2-card" key={m.id}>
                 <h3>

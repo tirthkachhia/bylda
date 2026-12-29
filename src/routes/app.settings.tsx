@@ -104,7 +104,7 @@ function Settings() {
   if (!access.manager) {
     const active = raw === "notifications" ? "notifications" : "profile";
     return (
-      <div className="space-y-4" data-design-screen="settings">
+      <div className="rep-settings" data-design-screen="settings">
         <WorkspaceToolsNav active={active} />
         <div className="figma-panel">
           {raw !== "general" && raw !== active && (

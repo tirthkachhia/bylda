@@ -10,7 +10,7 @@ export function EvidenceLinks({
   onSelect?: (evidence: Evidence) => void;
 }) {
   return (
-    <ul className="mt-3 space-y-2">
+    <ul className="call-sources mt-3 space-y-2">
       {evidence.map((e) => (
         <li
           key={e.turn_id}
@@ -28,8 +28,8 @@ export function EvidenceLinks({
             >
               {timeLabel(e.start_s)}
             </button>
-            <p className="mt-1 text-[10px] uppercase text-by-text-secondary">{e.speaker}</p>
-            <span className="text-[9px] text-by-text-tertiary">Turn {e.turn_id}</span>
+            <p className="mt-1 text-[10px] capitalize text-by-text-secondary">{e.speaker}</p>
+            <span className="sr-only">Turn {e.turn_id}</span>
           </div>
           <blockquote className="whitespace-pre-wrap leading-5">“{e.text}”</blockquote>
         </li>

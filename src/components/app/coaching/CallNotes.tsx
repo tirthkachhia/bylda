@@ -63,8 +63,7 @@ export function CallNotes({ callId }: { callId: string }) {
     >
       <h2 className="text-base">Notes</h2>
       <p className="text-xs text-by-text-secondary">
-        Shared with this workspace. You can edit or delete your own notes. Notes do not change the
-        retained AI analysis.
+        Visible to your workspace. Notes don’t change the analysis.
       </p>
       <label className="block text-sm">
         {editing ? "Edit your note" : "Add a note"}

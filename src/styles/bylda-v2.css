@@ -709,7 +709,7 @@
 }
 .b2-root input[type="checkbox"],
 .b2-modal input[type="checkbox"] {
-  accent-color: #0059b8;
+  accent-color: var(--by-brand, #8d2436);
   width: 16px;
   height: 16px;
 }

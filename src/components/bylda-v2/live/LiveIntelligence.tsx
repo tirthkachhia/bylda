@@ -38,7 +38,7 @@ export function LiveProspects() {
         ) : (
           <div className="b2-behavioral-layout">
             <div>
-              <Section title="Observed buyer responses" meta="Examples grouped by behavior">
+              <Section title="Buyer responses">
                 <ul className="b2-buyer-groups">
                   {groups.map(({ family, items }) => (
                     <li key={family}>

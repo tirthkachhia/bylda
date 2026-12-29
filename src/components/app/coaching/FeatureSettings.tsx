@@ -18,10 +18,11 @@ import { PrivacySettings } from "./PrivacySettings";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 export function FeatureSettings({ tab }: { tab: string }) {
+  const { user } = useAuth();
   if (tab === "teams") return <WorkspaceTeams />;
   if (tab === "api") return <ApiKeysSettings />;
   if (tab === "privacy") return <PrivacySettings />;
-  if (tab === "notifications") return <NotificationSettings />;
+  if (tab === "notifications") return <NotificationSettings key={user?.id} />;
   if (tab === "rules" || tab === "objections" || tab === "success")
     return <PolicyLibrary key={tab} category={tab} />;
   if (tab === "audit") return <CoachingAudit />;
@@ -150,57 +151,77 @@ export function NotificationSettings() {
   const { user } = useAuth();
   const q = useQuery(notificationPreferencesQuery(user?.id ?? "")),
     qc = useQueryClient();
-  const [muted, setMuted] = useState<string[]>([]),
-    [message, setMessage] = useState("");
-  useEffect(() => {
-    if (q.data) setMuted(q.data);
-  }, [q.data]);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const muted = draft ?? q.data ?? [];
+  const allMuted = muted.includes("*");
   const types = [
-    ["*", "All in-app notifications"],
+    ["*", "Enable notifications"],
     ["coaching_report", "Report ready"],
-    ["coaching_assignment", "Coaching assignment / check-in"],
+    ["coaching_assignment", "Coaching assignments and check-ins"],
     ["tool_output", "Other workspace activity"],
   ];
+  async function save() {
+    if (!user || busy || q.isPending || q.error) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await saveNotificationPreferences(user.id, muted);
+      qc.setQueryData(["notification-preferences", user.id], muted);
+      setDraft(null);
+      setMessage("Preferences saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Couldn’t save preferences.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <section className="space-y-4">
-      <h1>Notification preferences</h1>
-      <p className="text-xs">Applies to future in-app alerts only.</p>
+    <section className="notification-options">
+      <h1>In-app alerts</h1>
       {q.error ? (
         <p role="alert">
           Preferences could not load. <button onClick={() => void q.refetch()}>Retry</button>
         </p>
+      ) : q.isPending ? (
+        <p role="status">Loading preferences…</p>
       ) : (
-        types.map(([type, label]) => (
-          <label className="flex gap-3 text-sm" key={type}>
-            <input
-              type="checkbox"
-              checked={!muted.includes(type)}
-              onChange={(e) =>
-                setMuted((v) => (e.target.checked ? v.filter((t) => t !== type) : [...v, type]))
-              }
-            />
-            {label}
-          </label>
-        ))
+        <fieldset disabled={busy}>
+          <legend className="sr-only">In-app notifications</legend>
+          {types.map(([type, label]) => {
+            const inactive = type !== "*" && allMuted;
+            return (
+              <label key={type}>
+                <input
+                  type="checkbox"
+                  disabled={inactive}
+                  checked={!inactive && !muted.includes(type)}
+                  onChange={(e) => {
+                    setDraft(e.target.checked ? muted.filter((t) => t !== type) : [...muted, type]);
+                    setMessage("");
+                  }}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </fieldset>
       )}
-      <button
-        className="figma-button"
-        disabled={!user || q.isPending || !!q.error}
-        onClick={() =>
-          void saveNotificationPreferences(user!.id, muted)
-            .then(async () => {
-              await qc.invalidateQueries({ queryKey: ["notification-preferences", user!.id] });
-              setMessage("Notification preferences saved.");
-            })
-            .catch((e) => setMessage(e.message))
-        }
-      >
-        Save preferences
-      </button>
+      <div className="notification-actions">
+        <button
+          type="button"
+          className="figma-button figma-button-primary"
+          disabled={!user || busy || q.isPending || !!q.error}
+          onClick={save}
+        >
+          {busy ? "Saving…" : "Save preferences"}
+        </button>
+        <Link className="figma-button" to="/app/integrations" search={{ tab: "delivery" } as never}>
+          Delivery settings
+        </Link>
+      </div>
       {message && <p role="status">{message}</p>}
-      <Link className="figma-button" to="/app/integrations" search={{ tab: "delivery" } as never}>
-        Manage delivery connections
-      </Link>
     </section>
   );
 }

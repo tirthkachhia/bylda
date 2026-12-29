@@ -497,3 +497,165 @@
     }
   }
 }
+
+@media screen {
+  .b2-live .rep-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    max-width: 760px;
+    margin-block: 16px;
+  }
+  .b2-live .rep-settings > .figma-panel {
+    padding: clamp(16px, 3vw, 24px);
+    background: white;
+    border-radius: 14px;
+  }
+  .b2-live .notification-options {
+    display: grid;
+    gap: 16px;
+    max-width: 680px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .b2-live .notification-options > :is(h1, fieldset, p) {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    border: 0;
+  }
+  .b2-live .notification-options fieldset label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    margin: 0;
+    padding: 10px 0;
+    color: var(--ink);
+    cursor: pointer;
+    border-block-start: 1px solid var(--line);
+  }
+  .b2-live .notification-options label:has(input:disabled) {
+    color: var(--dim);
+    cursor: default;
+  }
+  .b2-live .notification-options label input[type="checkbox"] {
+    appearance: auto;
+    flex: none;
+    width: 17px;
+    height: 17px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--accent);
+  }
+  .b2-live .notification-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .b2-live .notification-actions .figma-button {
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .b2-live .b2-explorer .b2-audit-panel > details {
+    margin-block: 8px;
+  }
+  .b2-live .b2-explorer .b2-audit-panel > details > summary {
+    padding-block: 6px;
+  }
+  .b2-live .b2-explorer .b2-audit-panel > h3 {
+    margin-block: 16px 8px;
+    color: var(--accent);
+  }
+  .b2-live .b2-surface > button.call-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    gap: 4px;
+    margin-block: 6px;
+  }
+  .b2-live .b2-call-review .page30-call-tabs {
+    background: var(--mist);
+    border-radius: 8px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .b2-live .b2-call-review .page30-call-tabs button {
+    min-height: 34px;
+    padding: 6px 14px;
+    border-radius: 6px;
+  }
+  .b2-live .b2-call-review .page30-call-tabs button[aria-pressed="true"] {
+    color: var(--accent);
+  }
+  .b2-live .library-playbook {
+    overflow-wrap: anywhere;
+    max-width: 86ch;
+  }
+  .b2-live .library-playbook h3 {
+    margin: 20px 0 6px;
+  }
+  .b2-live .library-playbook p {
+    color: var(--dim);
+    line-height: 1.55;
+  }
+  .b2-live .b2-surface > .b2-focus-toolbar {
+    align-items: center;
+    padding-block: 12px;
+  }
+  .b2-live .b2-surface > .b2-focus-toolbar > :is(.b2-tabs, .b2-toolbar) {
+    margin: 0;
+  }
+  .b2-live .rep-settings .figma-button {
+    min-height: 40px;
+  }
+  .b2-live .rep-settings .figma-panel > section > section > h2 {
+    margin-bottom: 12px;
+  }
+  .b2-live .rep-settings .figma-panel > section > .figma-button + .figma-row {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .b2-live .b2-focus-toolbar + .coaching-list {
+    margin-top: 8px;
+    gap: 16px;
+  }
+  @media (min-width: 661px) {
+    .b2-live .b2-focus-toolbar + .coaching-list {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .b2-live .b2-focus-toolbar + .coaching-list > * {
+      grid-column: 1/-1;
+    }
+    .b2-live .b2-focus-toolbar + .coaching-list > .coaching-heading {
+      grid-area: 1/2;
+    }
+    .b2-live .b2-focus-toolbar + .coaching-list > .figma-tabs {
+      grid-area: 1/1;
+    }
+  }
+  .b2-live .b2-focus-toolbar + .coaching-list .figma-tabs {
+    margin: 0;
+  }
+  .b2-live .b2-focus-toolbar + .coaching-list .figma-empty {
+    min-height: 120px;
+    margin: 0;
+  }
+  .b2-live .b2-objective-detail > .focus-review {
+    margin-block: 12px;
+  }
+  .b2-live .b2-objective-detail > .focus-review .fr-score {
+    border-top: 0;
+    padding-top: 0;
+  }
+  @media (max-width: 520px) {
+    .b2-live .notification-actions .figma-button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+}

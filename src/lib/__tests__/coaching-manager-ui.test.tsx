@@ -154,7 +154,7 @@ describe("manager source and uncertainty behavior", () => {
     expect(source.getAttribute("href")).toContain("eventId=event");
     expect(source.getAttribute("href")).toContain("turnId=0&at=0");
     act(() => button("Trends").click());
-    expect(host.textContent).toContain("Not enough comparable evidence");
+    expect(host.textContent?.match(/Not enough comparable evidence/g)).toHaveLength(1);
     expect(host.textContent).not.toContain("Improving");
   });
   it("shows zero opportunities when there are runs without events and no feedback query", () => {

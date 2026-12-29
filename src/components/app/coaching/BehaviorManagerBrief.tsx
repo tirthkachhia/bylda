@@ -112,10 +112,12 @@ export function BehaviorManagerBrief({
       family,
       selected,
       trend,
+      unobservable: selected.filter((e) => e.result === "unobservable").length,
       strengths: selected.filter((e) => e.result === "strength"),
       concerns: selected.filter((e) => e.result === "concern" || e.result === "mixed"),
     };
   });
+  const sharedLimit = ready && groups.every((g) => g.trend.state === "insufficient_evidence");
   const examples =
     tab === "Evidence"
       ? eligible
@@ -131,7 +133,8 @@ export function BehaviorManagerBrief({
         <div>
           <h2 className="text-lg">Behavioral profile</h2>
           <p className="mt-1 text-xs text-by-text-secondary">
-            {runs.length} calls · last {historyDays} days · latest analysis per call
+            {runs.length} {runs.length === 1 ? "call" : "calls"} · Last {historyDays} days ·
+            Selected moments
           </p>
         </div>
         <div
@@ -171,36 +174,45 @@ export function BehaviorManagerBrief({
               key={g.family}
               className="rounded-xl border border-by-border-engraved bg-by-surface-hover p-4"
             >
-              <h3 className="text-[13px] font-medium">{BEHAVIOR_LABELS[g.family]}</h3>
-              <p className="mt-3 text-xl tabular-nums">
-                <strong>{ready ? g.selected.length : "—"}</strong>{" "}
-                <span className="text-xs text-by-text-secondary">
-                  {ready && g.selected.length === 1
-                    ? "selected opportunity"
-                    : "selected opportunities"}
-                </span>
-              </p>
+              <h3>{BEHAVIOR_LABELS[g.family]}</h3>
+              {ready && g.selected.length > 0 && (
+                <strong>
+                  {g.selected.length} {g.selected.length === 1 ? "opportunity" : "opportunities"}
+                </strong>
+              )}
               {ready && (
-                <p className="mt-2 text-xs text-by-text-secondary">
-                  {g.strengths.length} {g.strengths.length === 1 ? "strength" : "strengths"} ·{" "}
-                  {g.concerns.length} mixed or concerning ·{" "}
-                  {g.selected.filter((e) => e.result === "unobservable").length} unobservable
+                <p className="text-by-text-secondary">
+                  {g.selected.length
+                    ? [
+                        g.strengths.length &&
+                          g.strengths.length +
+                            (g.strengths.length === 1 ? " strength" : " strengths"),
+                        g.concerns.length && g.concerns.length + " mixed or concerning",
+                        g.unobservable && g.unobservable + " unobservable",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "No opportunities"}
                 </p>
               )}
-              <p className="mt-4 text-xs font-medium">
-                {ready ? trendLabels[g.trend.state] : "Comparison unavailable"}
-              </p>
-              {tab === "Trends" && ready && g.trend.scope && (
-                <p className="mt-2 text-xs leading-5 text-by-text-secondary">
-                  {g.trend.current.successful} / {g.trend.current.judged} reviewed opportunities
-                  now, versus {g.trend.previous.successful} / {g.trend.previous.judged} in the
-                  previous 30 days. {g.trend.current.calls} and {g.trend.previous.calls} calls
-                  respectively.
-                </p>
+              {ready && !sharedLimit && g.selected.length > 0 && (
+                <div>
+                  <p className="font-medium">{trendLabels[g.trend.state]}</p>
+                  {tab === "Trends" && g.trend.scope && (
+                    <p className="mt-2 text-xs text-by-text-secondary">
+                      {g.trend.current.successful}/{g.trend.current.judged} across{" "}
+                      {g.trend.current.calls} calls · Previous 30 days {g.trend.previous.successful}
+                      /{g.trend.previous.judged} across {g.trend.previous.calls} calls
+                    </p>
+                  )}
+                </div>
               )}
             </article>
           ))}
         </div>
+      )}
+      {tab === "Trends" && sharedLimit && (
+        <p className="b2-meta">Not enough comparable evidence for a trend.</p>
       )}
       {tab === "Overview" && ready && (
         <RepPerformanceBreakdown
@@ -218,17 +230,15 @@ export function BehaviorManagerBrief({
         <details className="text-sm leading-6 text-by-text-secondary">
           <summary className="cursor-pointer font-medium">How comparisons work</summary>
           <p className="mt-2 max-w-prose">
-            Each 30-day period needs at least five accurately reviewed opportunities across three
-            calls. We match the model, prompt, taxonomy, objective, stage and buyer constraints.
-            Changes in behavior alone cannot establish a coaching effect or a sales outcome.
+            Each 30-day period needs five reviewed opportunities across three calls. We compare
+            similar situations using the same analysis rules. A change alone doesn’t prove coaching
+            improved sales.
           </p>
         </details>
       ) : (
         ready && (
           <div className="space-y-3">
-            <h3 className="text-xs font-medium uppercase tracking-wide">
-              {tab === "Evidence" ? "Selected source-backed opportunities" : "Examples to review"}
-            </h3>
+            <h3>{tab === "Evidence" ? "Call examples" : "Examples to review"}</h3>
             {examples.length ? (
               examples.map((e) => (
                 <article
@@ -311,16 +321,12 @@ export function BehaviorManagerBrief({
               ))
             ) : (
               <p className="rounded-xl border border-by-border-engraved p-5 text-sm text-by-text-secondary">
-                No eligible source-backed examples to recommend. Missing evidence is not failure.
+                No eligible source-backed examples yet.
               </p>
             )}
           </div>
         )
       )}
-      <p className="text-[11px] leading-5 text-by-text-tertiary">
-        Counts describe selected observed opportunities, not every opportunity in each recording.
-        Different objectives and analysis versions are not one comparable series.
-      </p>
     </section>
   );
 }

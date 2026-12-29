@@ -82,6 +82,48 @@ const call: CoachingCall = {
   insight: { id: "insight", summary: "Summary", sales_profile: null, vertical_insights: {} },
 };
 describe("snapshot call review", () => {
+  it("shows scored steps without an empty code or a misleading missing-playbook heading", () => {
+    const sourceAnalysis = {
+      ...analysis,
+      execution: {
+        playbook: null,
+        items: [
+          {
+            code: null,
+            guideline: "Identify the buyer",
+            status: "followed",
+            note: "Asked about priorities.",
+            evidence_quote: turns[0].text,
+            source_evidence: turns,
+          },
+        ],
+      },
+    };
+    const onTab = vi.fn();
+    act(() =>
+      root.render(
+        <CallDetail
+          call={call}
+          presentation="workspace"
+          tab="methodology"
+          sourceState="ready"
+          sourceAnalysis={sourceAnalysis}
+          sourceRunId="run"
+          sourceTurns={turns}
+          onTab={onTab}
+        />,
+      ),
+    );
+    expect(host.querySelector(".call-playbook h2")?.textContent).toBe("Playbook review");
+    expect(host.querySelector(".playbook-step h3")?.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(host.querySelector(".playbook-step h3")?.textContent).toBe("Identify the buyer");
+    const links = host.querySelectorAll<HTMLButtonElement>(".call-sources button");
+    expect(links[0].textContent).toBe("0:00");
+    expect(links[1].textContent).toBe("Time unknown");
+    act(() => links[0].click());
+    expect(onTab).toHaveBeenCalledWith("transcript");
+  });
+
   it("opens Share for the retained turn linked from a Home inspector", () => {
     act(() =>
       root.render(

@@ -514,11 +514,11 @@ export function LiveCalls() {
             <div>
               {fingerprints ? (
                 <>
-                  <div className="b2-fingerprint-status" role="status">
-                    <span>
-                      {profilesLoading ? "Loading fingerprints…" : "Select two calls to compare."}
-                    </span>
-                  </div>
+                  {profilesLoading && (
+                    <div className="b2-fingerprint-status" role="status">
+                      Loading fingerprints…
+                    </div>
+                  )}
                   <div className="b2-live-fingerprints">
                     {visibleCards.map((call) => (
                       <div
@@ -829,9 +829,7 @@ export function LiveCalls() {
             {compared.map((x) => (
               <div key={x.id}>
                 <strong>{callName(x)}</strong>
-                <small>
-                  {x.repName} · #{x.id.replaceAll("-", "").slice(-6)}
-                </small>
+                <small>{[x.repName, formatCallTime(x)].filter(Boolean).join(" · ")}</small>
                 <div className="b2-comparison-fingerprint">
                   <MeasuredFingerprint
                     rows={profile(x.id)?.rows}
@@ -1049,7 +1047,10 @@ export function LiveCallReview() {
   const resolution = target ? resolveBehaviorSource(target, retained.data ?? null) : null;
   return (
     <>
-      <Go area="calls">Back to calls</Go>
+      <button type="button" className="b2-link call-back" onClick={() => go("calls")}>
+        <ChevronLeft size={16} aria-hidden />
+        Back to calls
+      </button>
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!call ? (
           <Empty title="Conversation unavailable" />
