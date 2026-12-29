@@ -468,7 +468,7 @@ export function Users({ rolesOnly, bulk = false }: { rolesOnly: boolean; bulk?: 
       {!rolesOnly && currentOrgId && user && (manage || mine?.role === "manager") && (
         <div className="mt-4">
           <AgentRoster key={currentOrgId} org={currentOrgId} userId={user.id} />
-          <h2 className="mt-6">Workspace access</h2>
+          <h2 className="settings-subheading">Workspace access</h2>
           <p className="my-2 text-sm">
             To link a rep to their calls, use{" "}
             <a className="underline" href="/app/settings?tab=teams">
@@ -680,7 +680,7 @@ function Billing() {
           >
             Manage billing
           </button>
-          <h2 className="mt-6">Invoices</h2>
+          <h2 className="settings-subheading">Invoices</h2>
           {invoices.error ? (
             <p role="alert" className="text-xs">
               Invoices could not load.{" "}
@@ -731,10 +731,6 @@ function Billing() {
           ) : (
             <p className="mt-3 text-xs text-by-text-secondary">No invoices available.</p>
           )}
-          <p className="mt-5 rounded-lg bg-amber-50 p-4 text-xs">
-            Billing products and checkout use your configured Stripe prices. Prices are not inferred
-            from a design mockup.
-          </p>
         </>
       )}
     </section>
@@ -780,7 +776,7 @@ function RolePermissions() {
     <section className="space-y-5">
       <Users rolesOnly />
       <div className="rounded-lg border p-4 text-sm leading-6">
-        <h2>Workspace access</h2>
+        <h2 className="access-title">Workspace access</h2>
         <p>
           Owners and admins manage access. Managers review assigned teams and invite reps. Reps see
           their own calls, coaching and reports. Only authors can change their notes. Private rooms

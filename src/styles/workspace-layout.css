@@ -931,3 +931,82 @@
     cursor: pointer;
   }
 }
+@media screen {
+  .b2-live .figma-settings-main .settings-subheading {
+    margin: 24px 0 8px;
+  }
+  .b2-live .figma-settings-main .access-title {
+    margin-bottom: 8px;
+  }
+  .b2-live .figma-settings-main :is(.policy-library, .privacy-controls) > h1 {
+    margin: 0;
+  }
+  .b2-live .billing-plans {
+    display: grid;
+    gap: 12px;
+    margin: 20px 0;
+  }
+  .b2-live .billing-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 12px;
+  }
+  .b2-live .billing-options article {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    overflow-wrap: anywhere;
+  }
+  .b2-live .billing-options article h3 {
+    margin: 0;
+  }
+  .b2-live .team-invite-form {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .b2-live .team-invite-form > label {
+    flex: 1 1 175px;
+    min-width: 0;
+    gap: 6px;
+  }
+  .b2-live .team-invite-form > label input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+  }
+  .b2-live .team-invite-form > p {
+    align-self: end;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    overflow-wrap: anywhere;
+  }
+  .b2-live .definition-editor {
+    border-top: 1px solid var(--line);
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  .b2-live .definition-editor > summary {
+    cursor: pointer;
+    padding: 16px 0;
+    color: var(--accent-deep);
+  }
+  .b2-live .definition-editor form {
+    max-width: 680px;
+    padding-bottom: 12px;
+  }
+  @media (max-width: 620px) {
+    .b2-live .team-invite-form > :is(label, button, fieldset) {
+      flex-basis: 100%;
+    }
+    .b2-live .team-invite-form > p {
+      min-height: 0;
+    }
+  }
+}

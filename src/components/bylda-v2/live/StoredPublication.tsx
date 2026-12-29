@@ -66,7 +66,6 @@ function PublicationDates({ row }: { row: RepReportRow }) {
   const matches = window?.every((date, i) => format(date, zone) === format(period[i], "UTC"));
   return (
     <>
-      {" "}
       <p className="publication-dates">
         {range}
         {matches && " · " + zone} · <ReportCallCount count={row.call_count} /> · saved{" "}

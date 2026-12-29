@@ -58,7 +58,7 @@ export function BillingPlans({ existingSubscription }: { existingSubscription: b
     }
   }
   return (
-    <section className="my-5 space-y-3">
+    <section className="billing-plans">
       <h2>Available plans</h2>
       <p className="text-xs">
         {existingSubscription
@@ -75,11 +75,11 @@ export function BillingPlans({ existingSubscription }: { existingSubscription: b
       ) : q.isPending ? (
         <p>Loading prices…</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="billing-options">
           {q.data?.prices.map((p) => (
-            <article key={p.lookup_key} className="rounded border p-4">
+            <article key={p.lookup_key}>
               <h3>{p.name}</h3>
-              <p className="my-2">
+              <p>
                 {new Intl.NumberFormat(undefined, {
                   style: "currency",
                   currency: p.currency,

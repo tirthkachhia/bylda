@@ -645,116 +645,119 @@ function BehaviorDefinitions() {
           ))}
       </QueryState>
       {canApprove && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void publish();
-          }}
-        >
-          <Field label="Behavior">
-            <select
-              value={key}
-              onChange={(e) => {
-                setKey(e.target.value);
-                setApproved(false);
-              }}
-            >
-              {Object.entries(behaviorLabels)
-                .filter(([k]) => k !== "premature")
-                .map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
+        <details className="definition-editor">
+          <summary>Edit a definition</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void publish();
+            }}
+          >
+            <Field label="Behavior">
+              <select
+                value={key}
+                onChange={(e) => {
+                  setKey(e.target.value);
+                  setApproved(false);
+                }}
+              >
+                {Object.entries(behaviorLabels)
+                  .filter(([k]) => k !== "premature")
+                  .map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            <Field label="Definition and eligibility rule">
+              <textarea
+                minLength={8}
+                maxLength={4000}
+                value={definition}
+                onChange={(e) => {
+                  setDefinition(e.target.value);
+                  setApproved(false);
+                }}
+              />
+            </Field>
+            <Field label="Existing evidence family">
+              <select
+                value={family}
+                onChange={(e) => {
+                  setFamily(e.target.value);
+                  setApproved(false);
+                }}
+              >
+                <option value="discovery_recommendation">Discovery and recommendation</option>
+                <option value="objection_resolution">Objection resolution</option>
+                <option value="commitment_next_step">Commitment and next step</option>
+              </select>
+            </Field>
+            <Field label="Source stage">
+              <select
+                value={stage}
+                onChange={(e) => {
+                  setStage(e.target.value);
+                  setApproved(false);
+                }}
+              >
+                <option value="">All recorded stages</option>
+                {[
+                  "discovery",
+                  "recommendation",
+                  "decision",
+                  "application",
+                  "follow_up",
+                  "service",
+                ].map((s) => (
+                  <option key={s} value={s}>
+                    {s.replaceAll("_", " ")}
                   </option>
                 ))}
-            </select>
-          </Field>
-          <Field label="Definition and eligibility rule">
-            <textarea
-              minLength={8}
-              maxLength={4000}
-              value={definition}
-              onChange={(e) => {
-                setDefinition(e.target.value);
-                setApproved(false);
-              }}
-            />
-          </Field>
-          <Field label="Existing evidence family">
-            <select
-              value={family}
-              onChange={(e) => {
-                setFamily(e.target.value);
-                setApproved(false);
-              }}
+              </select>
+            </Field>
+            <Field label="Minimum eligible events">
+              <input
+                type="number"
+                min={5}
+                max={10000}
+                value={minimum}
+                onChange={(e) => {
+                  setMinimum(Number(e.target.value));
+                  setApproved(false);
+                }}
+              />
+            </Field>
+            <Field label="Minimum calls">
+              <input
+                type="number"
+                min={3}
+                max={1000}
+                value={calls}
+                onChange={(e) => {
+                  setCalls(Number(e.target.value));
+                  setApproved(false);
+                }}
+              />
+            </Field>
+            <label className="b2-checkbox">
+              <input
+                type="checkbox"
+                checked={approved}
+                onChange={(e) => setApproved(e.target.checked)}
+              />
+              I approve this source and the evidence minimums for this workspace.
+            </label>
+            <Action
+              type="submit"
+              primary
+              disabled={!approved || busy || definition.trim().length < 8}
             >
-              <option value="discovery_recommendation">Discovery and recommendation</option>
-              <option value="objection_resolution">Objection resolution</option>
-              <option value="commitment_next_step">Commitment and next step</option>
-            </select>
-          </Field>
-          <Field label="Source stage">
-            <select
-              value={stage}
-              onChange={(e) => {
-                setStage(e.target.value);
-                setApproved(false);
-              }}
-            >
-              <option value="">All recorded stages</option>
-              {[
-                "discovery",
-                "recommendation",
-                "decision",
-                "application",
-                "follow_up",
-                "service",
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {s.replaceAll("_", " ")}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Minimum eligible events">
-            <input
-              type="number"
-              min={5}
-              max={10000}
-              value={minimum}
-              onChange={(e) => {
-                setMinimum(Number(e.target.value));
-                setApproved(false);
-              }}
-            />
-          </Field>
-          <Field label="Minimum calls">
-            <input
-              type="number"
-              min={3}
-              max={1000}
-              value={calls}
-              onChange={(e) => {
-                setCalls(Number(e.target.value));
-                setApproved(false);
-              }}
-            />
-          </Field>
-          <label className="b2-checkbox">
-            <input
-              type="checkbox"
-              checked={approved}
-              onChange={(e) => setApproved(e.target.checked)}
-            />
-            I approve this source and the evidence minimums for this workspace.
-          </label>
-          <Action
-            type="submit"
-            primary
-            disabled={!approved || busy || definition.trim().length < 8}
-          >
-            {busy ? "Publishing…" : "Publish new version"}
-          </Action>
-        </form>
+              {busy ? "Publishing…" : "Publish new version"}
+            </Action>
+          </form>
+        </details>
       )}
       {error && <p role="alert">{error}</p>}
       <Go area="intelligence">Inspect source evidence</Go>

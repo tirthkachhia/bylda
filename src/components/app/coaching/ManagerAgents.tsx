@@ -125,7 +125,7 @@ export function ManagerAgents({
           <h2>Invite rep</h2>
         </>
       )}
-      <form className={dialog ? "grid gap-4" : "flex flex-wrap items-end gap-3"} onSubmit={invite}>
+      <form className={dialog ? "grid gap-4" : "team-invite-form"} onSubmit={invite}>
         <label className="grid gap-1 text-sm">
           Work email
           <input
