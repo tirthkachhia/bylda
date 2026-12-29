@@ -3,7 +3,7 @@ import { SalesEvidence } from "./SalesEvidence";
 import { salesDb } from "@/lib/bylda-v2/sales-service";
 import { ReportArchiveRow } from "../ReportArchiveRow";
 import { StoredPublication } from "./StoredPublication";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RepReport } from "@/lib/coaching/types";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "../context";
@@ -322,6 +322,16 @@ export function LiveReports() {
 
 function ReportContents({ id, report }: { id: string; report: RepReport }) {
   const root = "publication-" + id;
+  // The browser can resolve the fragment before the report fetch finishes.
+  // Wait for the workspace's initial scroll restoration, then honor this publication only.
+  useEffect(() => {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (!target || !document.getElementById(root)?.contains(target)) return;
+    const frame = requestAnimationFrame(() => {
+      if (window.location.hash === "#" + target.id) target.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [root]);
   const sections = [{ id: root, title: "Summary" }];
   if (report.measures?.length)
     sections.push({ id: root + "-coverage", title: "Skills across calls" });
@@ -346,7 +356,10 @@ function ReportContents({ id, report }: { id: string; report: RepReport }) {
         aria-label="Jump to report section"
         value=""
         onChange={(event) => {
-          document.getElementById(event.currentTarget.value)?.scrollIntoView({ block: "start" });
+          const target = event.currentTarget.value;
+          if (window.location.hash === "#" + target)
+            document.getElementById(target)?.scrollIntoView({ block: "start" });
+          else window.location.hash = target;
         }}
       >
         <option disabled value="">
