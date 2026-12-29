@@ -1,3 +1,4 @@
+import { reportingWindow } from "../../../../supabase/functions/_shared/coaching/report-window";
 import { SalesEvidence } from "./SalesEvidence";
 import { salesDb } from "@/lib/bylda-v2/sales-service";
 import { ReportArchiveRow } from "../ReportArchiveRow";
@@ -19,7 +20,8 @@ export function LiveReports() {
     c = service.context!,
     qc = useQueryClient();
   const [rep, setRep] = useState(c.manager ? "" : (c.representativeId ?? "")),
-    [generate, setGenerate] = useState(location.view === "generate"),
+    [draftRep, setDraftRep] = useState(""),
+    [generate, setGenerate] = useState(c.manager && location.view === "generate"),
     [schedules, setSchedules] = useState(
       ["schedule", "settings", "delivery"].includes(location.view ?? ""),
     ),
@@ -46,7 +48,28 @@ export function LiveReports() {
       return data as { id: string; date: string; issue: string }[];
     },
   });
-  const generationKey = useRef(crypto.randomUUID());
+  // Keep the request key across uncertain responses, scoped to the exact request.
+  const generationKeys = useRef(new Map<string, string>());
+  const dates = aligned
+    ? { start: `${sourceStart}T00:00:00Z`, end: `${sourceEnd}T00:00:00Z` }
+    : undefined;
+  const today = new Date().toISOString().slice(0, 10);
+  let windowError = "";
+  let duration = days;
+  if (dates && sourceStart && sourceEnd) {
+    try {
+      duration = reportingWindow(days, dates.start, dates.end).days;
+    } catch {
+      windowError =
+        sourceEnd <= sourceStart
+          ? "Choose an end date after the start date."
+          : sourceEnd > today
+            ? "Choose today or an earlier UTC end date."
+            : "Choose a range of 1 to 365 days.";
+    }
+  }
+  const canCreate =
+    c.manager && draftRep && !busy && (!aligned || (sourceStart && sourceEnd && !windowError));
   const q = useInfiniteQuery({
     queryKey: ["v2-reports", c.organizationId, rep, c.userId, c.manager],
     initialPageParam: 0,
@@ -70,17 +93,15 @@ export function LiveReports() {
     );
   };
   async function create() {
-    if (!rep) return;
+    if (!canCreate) return;
     setBusy(true);
     setError("");
     try {
-      const result = await generateRepReport(
-        rep,
-        days,
-        generationKey.current,
-        aligned ? { start: `${sourceStart}T00:00:00Z`, end: `${sourceEnd}T00:00:00Z` } : undefined,
-      );
-      generationKey.current = crypto.randomUUID();
+      const scope = JSON.stringify([draftRep, duration, dates]);
+      const key = generationKeys.current.get(scope) ?? crypto.randomUUID();
+      generationKeys.current.set(scope, key);
+      const result = await generateRepReport(draftRep, duration, key, dates);
+      generationKeys.current.delete(scope);
       await qc.invalidateQueries({ queryKey: ["v2-reports"] });
       setGenerate(false);
       go("report", undefined, result.report_id);
@@ -119,7 +140,14 @@ export function LiveReports() {
         <span className="b2-spacer" />
         <Action onClick={() => setSchedules(true)}>Schedules</Action>
         {c.manager && (
-          <Action primary onClick={() => setGenerate(true)}>
+          <Action
+            primary
+            onClick={() => {
+              setDraftRep(rep);
+              setError("");
+              setGenerate(true);
+            }}
+          >
             <img src="/figma/master-plus.svg" alt="" /> Generate report
           </Action>
         )}
@@ -212,52 +240,68 @@ export function LiveReports() {
         title="Generate a report"
         open={generate}
         onClose={() => {
-          if (!busy) setGenerate(false);
+          if (busy) return;
+          setGenerate(false);
+          if (location.view === "generate") go("reports");
         }}
       >
-        <Field label="Representative">
-          <select value={rep} onChange={(e) => setRep(e.target.value)}>
-            <option value="">Choose a representative</option>
-            {reps.data?.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Rolling reporting window">
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={90}>Last 90 days</option>
-          </select>
-        </Field>
-        <label className="b2-checkbox">
-          <input type="checkbox" checked={aligned} onChange={(e) => setAligned(e.target.checked)} />
-          Choose exact dates (UTC)
-        </label>
-        {aligned && (
-          <>
-            <Field label="Source start (UTC, inclusive)">
-              <input
-                type="date"
-                value={sourceStart}
-                onChange={(e) => setSourceStart(e.target.value)}
-              />
+        <fieldset disabled={busy} onChange={() => setError("")}>
+          <Field label="Representative">
+            <select value={draftRep} onChange={(e) => setDraftRep(e.target.value)}>
+              <option value="">Choose a representative</option>
+              {reps.data?.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {!aligned && (
+            <Field label="Rolling reporting window">
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
             </Field>
-            <Field label="Source end (UTC, exclusive)">
-              <input type="date" value={sourceEnd} onChange={(e) => setSourceEnd(e.target.value)} />
-            </Field>
-          </>
-        )}
+          )}
+          <label className="b2-checkbox">
+            <input
+              type="checkbox"
+              checked={aligned}
+              onChange={(e) => setAligned(e.target.checked)}
+            />
+            Choose exact dates (UTC)
+          </label>
+          {aligned && (
+            <>
+              <Field label="Source start (UTC, inclusive)">
+                <input
+                  type="date"
+                  max={today}
+                  value={sourceStart}
+                  onChange={(e) => setSourceStart(e.target.value)}
+                />
+              </Field>
+              <Field label="Source end (UTC, exclusive)">
+                <input
+                  type="date"
+                  max={today}
+                  value={sourceEnd}
+                  onChange={(e) => setSourceEnd(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
 
-        {error && <p role="alert">{error}</p>}
-        <Action
-          disabled={
-            !rep || busy || (aligned && (!sourceStart || !sourceEnd || sourceEnd <= sourceStart))
-          }
-          onClick={() => void create()}
-        >
+          {aligned && !windowError && sourceStart && sourceEnd && (
+            <p className="b2-meta">
+              {duration} {duration === 1 ? "day" : "days"} · End date excluded
+            </p>
+          )}
+        </fieldset>
+        {(windowError || error) && <p role="alert">{windowError || error}</p>}
+        <Action disabled={!canCreate} onClick={() => void create()}>
           {busy ? "Generating…" : "Generate report"}
         </Action>
       </Modal>

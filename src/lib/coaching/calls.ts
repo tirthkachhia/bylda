@@ -40,6 +40,7 @@ export type CoachingCall = {
   company: string;
   dealName: string | null;
   transcript: string | null;
+  hasTranscriptRecord?: boolean;
   segments: unknown[];
   insight: CallInsight | null;
 };
@@ -218,6 +219,7 @@ async function hydrateCalls(
     dealValue:
       typeof l.get(row.lead_id)?.value === "number" ? (l.get(row.lead_id)?.value ?? null) : null,
     transcript: t.get(row.id)?.transcript_text ?? null,
+    hasTranscriptRecord: t.has(row.id),
     segments: Array.isArray(t.get(row.id)?.speaker_segments)
       ? (t.get(row.id)?.speaker_segments ?? [])
       : [],

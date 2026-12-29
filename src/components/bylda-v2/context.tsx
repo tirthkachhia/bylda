@@ -37,6 +37,9 @@ export type CallViewMemory = {
   checked: string[];
   filters: boolean;
   lens: string;
+  fingerprints?: boolean;
+  cardPage?: number;
+  days?: number;
 };
 export type WorkspaceContextValue = {
   sourceFilter?: {
