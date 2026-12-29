@@ -10,7 +10,7 @@ import {
 import { useEffect, useState } from "react";
 import { AuthenticatorGate } from "@/components/app/AuthenticatorGate";
 import { ConnectedWorkspace } from "@/components/bylda-v2/ConnectedWorkspace";
-import { redesignedDestination } from "@/lib/bylda-v2/legacy-navigation";
+import { retainedArea, redesignedDestination } from "@/lib/bylda-v2/legacy-navigation";
 
 import { useAuth } from "@/lib/auth";
 import { saveLastAppPath } from "@/lib/session-restore";
@@ -106,7 +106,7 @@ function AppLayout() {
       />
     );
   return (
-    <ConnectedWorkspace location={{ area: path.includes("calls") ? "call" : "admin" }}>
+    <ConnectedWorkspace location={{ area: retainedArea(path) }}>
       <Outlet />
     </ConnectedWorkspace>
   );

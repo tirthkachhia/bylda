@@ -31,3 +31,15 @@ export function redesignedDestination(
       return null;
   }
 }
+
+/** Match the parent label and Ask context without changing the saved detail URL. */
+export function retainedArea(path: string): LocationState["area"] {
+  switch (path.replace(/\/$/, "")) {
+    case "/app/coaching":
+      return "development";
+    case "/app/reports":
+      return "reports";
+    default:
+      return path.includes("calls") ? "call" : "admin";
+  }
+}

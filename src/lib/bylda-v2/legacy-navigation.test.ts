@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redesignedDestination } from "./legacy-navigation";
+import { retainedArea, redesignedDestination } from "./legacy-navigation";
 
 describe("retired workspace landing pages", () => {
   it.each([
@@ -45,4 +45,14 @@ describe("retired workspace landing pages", () => {
       q: "customer",
     });
   });
+});
+
+it.each([
+  ["/app/coaching", "development"],
+  ["/app/coaching/", "development"],
+  ["/app/reports", "reports"],
+  ["/app/crm/calls", "call"],
+  ["/app/settings", "admin"],
+])("uses the correct workspace for retained %s detail links", (path, area) => {
+  expect(retainedArea(path)).toBe(area);
 });

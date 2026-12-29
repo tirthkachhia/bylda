@@ -1,5 +1,5 @@
 import { AssignmentDelivery, DeliveryNotice } from "./AssignmentDelivery";
-import { ChartNoAxesCombined, ClipboardCheck, Plus } from "lucide-react";
+import { ArrowLeft, ChartNoAxesCombined, ClipboardCheck, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -464,18 +464,10 @@ export function CoachingAssignments({
   const targetRep = selected?.rep_id ?? access.rep?.id;
   if (progress)
     return (
-      <section
-        className="page30-glass page30-setup-panel space-y-4"
-        data-design-screen="coaching-progress"
-      >
-        <header className="page30-section-header">
-          <div>
-            <p className="page30-label">Coaching / Progress</p>
-            <h1>{access.manager ? "Rep coaching progress" : "My coaching progress"}</h1>
-          </div>
-          <Link className="figma-button" to="/app/coaching" search={{ assignment: selected?.id }}>
-            Back to coaching
-          </Link>
+      <section className="coaching-progress" data-design-screen="coaching-progress">
+        <header className="coaching-heading">
+          <h1>{access.manager ? "Rep coaching progress" : "My coaching progress"}</h1>
+          <BackToCoaching id={selected?.id} />
         </header>
         {selected && (
           <p>
@@ -504,9 +496,7 @@ export function CoachingAssignments({
   if (assignmentId && !q.isPending && !q.error)
     return (
       <section className="space-y-4" data-design-screen="coaching-detail">
-        <Link className="figma-button" to="/app/coaching">
-          Back to coaching
-        </Link>
+        <BackToCoaching />
         {selected ? (
           <AssignmentCard
             key={access.manager ? selected.id + selected.updated_at : selected.id}
@@ -591,5 +581,18 @@ export function CoachingAssignments({
         </div>
       )}
     </section>
+  );
+}
+
+function BackToCoaching({ id }: { id?: string }) {
+  return (
+    <Link
+      className="figma-button"
+      to="/app/v2"
+      search={{ area: "development", view: "assignments", id }}
+    >
+      <ArrowLeft size={16} aria-hidden />
+      {id ? "Back to assignment" : "Back to assignments"}
+    </Link>
   );
 }

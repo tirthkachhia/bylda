@@ -169,7 +169,7 @@ export function BehaviorManagerBrief({
         </p>
       ) : null}
       {tab !== "Evidence" && (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="coaching-metrics grid gap-3 md:grid-cols-3">
           {groups.map((g) => (
             <article
               key={g.family}
@@ -177,12 +177,17 @@ export function BehaviorManagerBrief({
             >
               <h3 className="text-[13px] font-medium">{BEHAVIOR_LABELS[g.family]}</h3>
               <p className="mt-3 text-xl tabular-nums">
-                {ready ? g.selected.length : "—"}
-                <span className="ml-2 text-xs text-by-text-secondary">selected opportunities</span>
+                <strong>{ready ? g.selected.length : "—"}</strong>{" "}
+                <span className="text-xs text-by-text-secondary">
+                  {ready && g.selected.length === 1
+                    ? "selected opportunity"
+                    : "selected opportunities"}
+                </span>
               </p>
               {ready && (
                 <p className="mt-2 text-xs text-by-text-secondary">
-                  {g.strengths.length} strengths · {g.concerns.length} concerns / mixed ·{" "}
+                  {g.strengths.length} {g.strengths.length === 1 ? "strength" : "strengths"} ·{" "}
+                  {g.concerns.length} mixed or concerning ·{" "}
                   {g.selected.filter((e) => e.result === "unobservable").length} unobservable
                 </p>
               )}
@@ -214,12 +219,14 @@ export function BehaviorManagerBrief({
         />
       )}
       {tab === "Trends" ? (
-        <p className="rounded-xl border border-by-border-engraved p-4 text-xs leading-6 text-by-text-secondary">
-          Comparisons need matching model, prompt, taxonomy, objective, stage and buyer constraints;
-          at least five accurately reviewed opportunities across three calls in each 30-day period.
-          These comparisons describe behavior. They do not establish a coaching effect or a
-          commercial outcome.
-        </p>
+        <details className="text-sm leading-6 text-by-text-secondary">
+          <summary className="cursor-pointer font-medium">How comparisons work</summary>
+          <p className="mt-2 max-w-prose">
+            Each 30-day period needs at least five accurately reviewed opportunities across three
+            calls. We match the model, prompt, taxonomy, objective, stage and buyer constraints.
+            Changes in behavior alone cannot establish a coaching effect or a sales outcome.
+          </p>
+        </details>
       ) : (
         ready && (
           <div className="space-y-3">
