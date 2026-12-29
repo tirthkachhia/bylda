@@ -287,7 +287,7 @@ export function SalesPanel({
             ? s.reviewed + " of " + s.calls + " reviewed"
             : s.linked
               ? s.won + " won · " + s.lost + " lost · " + s.open + " open"
-              : "0 linked · " + s.calls + " calls"}
+              : `0 of ${s.calls} linked`}
         </span>
         {!!s.corrections.length && <b>{s.corrections.length} to check</b>}
         <span aria-hidden="true">{expanded ? "−" : "+"}</span>
@@ -296,7 +296,8 @@ export function SalesPanel({
         <>
           <p className="sale-note">
             {days ? "Last " + days + " days · " : ""}
-            {s.calls} calls · {s.excluded} excluded · {date(data.asOf)} UTC
+            {s.calls} {s.calls === 1 ? "call" : "calls"} · {s.excluded} excluded · {date(data.asOf)}{" "}
+            UTC
           </p>
           {!!decisions.length && (
             <p className="sale-note">

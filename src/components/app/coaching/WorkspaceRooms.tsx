@@ -63,7 +63,7 @@ export function WorkspaceRooms({ create = false }: { create?: boolean }) {
   }
   return (
     <section className="figma-panel space-y-4">
-      <div className="flex justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Conversations</h1>
         <button className="figma-button" onClick={() => setForm((v) => !v)}>
           Create room
@@ -211,9 +211,7 @@ export function WorkspaceRooms({ create = false }: { create?: boolean }) {
               </button>
             </div>
           ) : (
-            <p className="figma-empty">
-              No rooms yet. Create one for your team's coaching discussion.
-            </p>
+            <p className="figma-empty">No rooms yet.</p>
           )}
         </>
       )}

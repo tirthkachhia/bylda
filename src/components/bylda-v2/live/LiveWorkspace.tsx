@@ -97,7 +97,7 @@ function LiveAdministration() {
   );
   return (
     <>
-      <h1>Workspace settings</h1>
+      <h1>Settings</h1>
       <Tabs
         items={
           c.manager
@@ -159,7 +159,7 @@ function MemberRoster() {
     c = service.context!,
     q = useQuery(organizationMembersQuery(c.organizationId));
   return (
-    <Section title="Server-granted workspace roles">
+    <Section title="Workspace roles">
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         <div className="b2-table-scroll">
           <table>
@@ -191,7 +191,7 @@ function SourceHealth() {
     c = service.context!,
     q = useQuery(integrationsQuery(c.userId));
   return (
-    <Section title="Connected source status">
+    <Section title="Connected sources">
       <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
         {!q.data?.length ? (
           <Empty title="No connected sources" />
@@ -208,7 +208,7 @@ function SourceHealth() {
           ))
         )}
         <a className="b2-link" href="/app/integrations">
-          Manage source permissions and reconnect
+          Manage connections
         </a>
       </QueryState>
     </Section>

@@ -2,6 +2,8 @@ import {
   cloneElement,
   isValidElement,
   useId,
+  useEffect,
+  useRef,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -89,8 +91,25 @@ export function Tabs({
   label?: string;
   orientation?: "horizontal" | "vertical";
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Restore a linked tab without moving the surrounding page.
+    const strip = list.current;
+    const active = strip?.querySelector('[aria-selected="true"]');
+    if (!strip || !active || orientation !== "horizontal") return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+  }, [orientation, value]);
   return (
-    <div role="tablist" aria-label={label} aria-orientation={orientation} className="b2-tabs">
+    <div
+      ref={list}
+      role="tablist"
+      aria-label={label}
+      aria-orientation={orientation}
+      className="b2-tabs"
+    >
       {items.map((item, i) => (
         <button
           key={item}

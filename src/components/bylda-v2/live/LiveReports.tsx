@@ -93,10 +93,7 @@ export function LiveReports() {
   return (
     <>
       <header className="studio-page-title">
-        <div>
-          <h1>Reports</h1>
-          <p>Saved coaching reports and the calls behind them.</p>
-        </div>
+        <h1>Reports</h1>
       </header>
       <SalesEvidence rep={rep || null} days={60} />
       <div className="b2-toolbar b2-report-controls">
@@ -163,7 +160,7 @@ export function LiveReports() {
                 </h2>
                 <p>
                   {c.manager
-                    ? "Review a rep’s progress and supporting calls. Save reports for the same dates to build a team summary."
+                    ? "Use the same dates to combine rep reports."
                     : "Reports shared with you will appear here."}
                 </p>
                 {c.manager && (
@@ -305,7 +302,7 @@ export function LiveReports() {
       </Modal>
       <Modal
         title="Report scheduling and delivery"
-        description="Actual saved schedules, channels and delivery status."
+        description="Manage schedules and check delivery."
         open={schedules}
         onClose={() => {
           setSchedules(false);

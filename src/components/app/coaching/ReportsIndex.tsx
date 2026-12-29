@@ -89,7 +89,6 @@ export function ReportsIndex({
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="page30-label">{access.manager ? "Manager workspace" : "Saved analysis"}</p>
           <h1>
             {ownRep && selectedRep === ownRep.id
               ? "My reports"
@@ -97,9 +96,6 @@ export function ReportsIndex({
                 ? "Team reports"
                 : "Reports"}
           </h1>
-          <p className="mt-2 text-xs text-by-text-secondary">
-            Your saved coaching reports and source evidence.
-          </p>
         </div>
         {access.manager && (
           <button className="figma-button" onClick={() => setScheduling(true)}>

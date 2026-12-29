@@ -70,7 +70,7 @@ export function LivePeople() {
           <TeamLandscape days={days} />
         ) : person && (!location.id || location.id === person.id) ? (
           <>
-            <div className="b2-toolbar">
+            <div className="b2-toolbar b2-person-heading">
               <h1>{person.name}</h1>
               {c.manager && (
                 <AgentStatusButton

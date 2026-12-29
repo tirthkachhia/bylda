@@ -17,7 +17,6 @@ import { Inactive, FigmaRow } from "@/components/app/FigmaPrimitives";
 import { ReadyModeExtensionSetup } from "@/components/app/coaching/ReadyModeExtensionSetup";
 import { RecorderSetup } from "@/components/app/coaching/RecorderSetup";
 import { OutcomeImport } from "@/components/app/coaching/OutcomeImport";
-import { WorkspaceToolsNav } from "@/components/app/WorkspaceToolsNav";
 import { DeliveryChannels } from "@/components/app/coaching/DeliveryChannels";
 import { StatusPill } from "@/components/app/StatusPill";
 import { Button } from "@/components/ui/button";
@@ -826,14 +825,8 @@ function IntegrationsPage() {
       className="figma-surface grid gap-2 xl:grid-cols-[minmax(0,1fr)_344px]"
       data-design-screen="integrations"
     >
-      <div className="xl:col-span-2">
-        <WorkspaceToolsNav active={tab === "delivery" ? "delivery" : "sources"} />
-      </div>
-      <section className="figma-panel min-h-[calc(100dvh-72px)]">
+      <section className="figma-panel">
         <h1>Integrations</h1>
-        <p className="mt-2 text-xs text-by-text-secondary">
-          Data sources feed Bylda. Delivery channels carry Bylda’s intelligence out.
-        </p>
         <div className="figma-tabs" role="tablist" aria-label="Integration category">
           {(
             [
@@ -878,21 +871,21 @@ function IntegrationsPage() {
                   return (
                     <div
                       key={key}
-                      className="flex flex-wrap items-center gap-3 border-b border-by-border-engraved p-3 last:border-0"
+                      className="integration-row border-b border-by-border-engraved last:border-0"
                     >
                       <IntegrationIcon name={name} />
                       <div className="min-w-0 flex-1">
                         <p>{name}</p>
                         <p className="text-xs text-by-text-secondary">{detail}</p>
                       </div>
-                      <span className="text-[11px] text-by-text-secondary">
+                      <span className="integration-status">
                         {active
                           ? isConnected
                             ? "Connected"
                             : "Not connected"
                           : tab === "sources"
                             ? "Webhook / file ingestion"
-                            : "Configure destination below"}
+                            : "Delivery settings"}
                       </span>
                       {active ? (
                         <button

@@ -92,6 +92,7 @@ const groups = [
 ] as const;
 function Settings() {
   const { tab: raw } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const access = useCoachingWorkspaceAccess();
   if (access.pending) return <p role="status">Checking settings access…</p>;
   if (access.error)
@@ -119,8 +120,36 @@ function Settings() {
     groups.map((g) => g[1].find(([key]) => key === tab)?.[1]).find(Boolean) ?? "Settings";
   return (
     <div className="space-y-4" data-design-screen="settings">
-      <WorkspaceToolsNav active={tab} />
       <div className="figma-panel figma-settings">
+        <div className="settings-section-picker">
+          <select
+            aria-label="Settings section"
+            value={tab}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              if (next === "methodology") {
+                void navigate({ to: "/app/crm/calls", search: { view: "playbooks" } });
+              } else if (next === "integrations" || next === "delivery") {
+                void navigate({
+                  to: "/app/integrations",
+                  search: { tab: next === "delivery" ? "delivery" : "sources" },
+                });
+              } else {
+                void navigate({ search: { tab: next } });
+              }
+            }}
+          >
+            {groups.map(([heading, items]) => (
+              <optgroup key={heading} label={heading}>
+                {items.map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
         <nav className="figma-settings-nav" aria-label="Settings sections">
           {groups.map(([heading, items]) => (
             <section key={heading}>

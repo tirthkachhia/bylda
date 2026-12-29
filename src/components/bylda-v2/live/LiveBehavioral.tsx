@@ -19,12 +19,7 @@ export function LiveBehavioral() {
     c = service.context!;
   return (
     <>
-      <header className="studio-page-title">
-        <div>
-          <h1>Behavioral intelligence</h1>
-          <p>Observed behaviors across your selected period.</p>
-        </div>
-      </header>
+      <h1 className="sr-only">Behavioral intelligence</h1>
       <IntelligenceNav />
       <BehaviorTable
         initialTrends={location.view === "trends"}

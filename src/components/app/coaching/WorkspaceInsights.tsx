@@ -51,10 +51,7 @@ export function WorkspaceInsights({ initialTab = "Overview" }: { initialTab?: st
   return (
     <section className="figma-panel space-y-5" data-design-screen="intelligence">
       <h1>Intelligence</h1>
-      <p className="text-xs text-by-text-secondary">
-        Your uploaded and connected calls share the same evidence library. Last {historyDays} days
-        by call date.
-      </p>
+      <p className="text-xs text-by-text-secondary">Last {historyDays} days by call date</p>
       <nav className="figma-tabs" aria-label="Intelligence view">
         {tabs.map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
@@ -76,7 +73,7 @@ export function WorkspaceInsights({ initialTab = "Overview" }: { initialTab?: st
         </p>
       ) : q.data && summary ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid gap-3 min-[440px]:grid-cols-2 lg:grid-cols-4">
             <div className="figma-metric">
               <span>Calls this week</span>
               <strong>{weekStart ? weekCount : "Time zone needs review"}</strong>
@@ -95,9 +92,7 @@ export function WorkspaceInsights({ initialTab = "Overview" }: { initialTab?: st
             <div className="figma-metric">
               <span>Median call length</span>
               <strong>
-                {summary.medianSeconds === null
-                  ? "No recorded durations"
-                  : `${Math.round(summary.medianSeconds)}s`}
+                {summary.medianSeconds === null ? "—" : `${Math.round(summary.medianSeconds)}s`}
               </strong>
               <small>{summary.knownDurations} measured calls</small>
             </div>

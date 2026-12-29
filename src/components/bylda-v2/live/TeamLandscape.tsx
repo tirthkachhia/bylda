@@ -92,11 +92,7 @@ export function TeamLandscape({
       )}
       <Section
         title={onHome ? "Team behavioral matrix" : "By rep"}
-        meta={
-          onHome
-            ? "Eligible opportunities · compare rates within the selected period"
-            : "Done out of total chances"
-        }
+        meta={onHome ? "Eligible opportunities in this period" : "Done out of total chances"}
         action={
           onHome ? (
             <div className="studio-measures" role="group" aria-label="Behavior measure">

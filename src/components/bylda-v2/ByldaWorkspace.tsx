@@ -30,6 +30,7 @@ import "@/styles/phantom.css";
 import "@/styles/edition.css";
 import "@/styles/studio-figma.css";
 import "@/styles/overview.css";
+import "@/styles/workspace-layout.css";
 const demoDestinations: [Destination, string][] = [
   ["home", "Home"],
   ["calls", "Calls"],
@@ -458,22 +459,13 @@ export function ByldaWorkspace({
                   </button>
                 </header>
                 <main id="b2-main" ref={content} tabIndex={-1} className="b2-surface">
-                  {live && (
-                    <div className="ed-tools">
-                      {area !== "home" &&
-                        !["calls", "call", "reports", "report"].includes(area) && (
-                          <strong>{title}</strong>
-                        )}
-                      {live && area === "reports" && (
-                        <button
-                          className="b2-link b2-header-links"
-                          onClick={() => go("reports", "settings")}
-                        >
-                          Report settings <span aria-hidden="true">›</span>
-                        </button>
-                      )}
-                    </div>
-                  )}{" "}
+                  {live &&
+                    !children &&
+                    !["home", "calls", "call", "reports", "report", "admin"].includes(area) && (
+                      <div className="ed-tools">
+                        <strong>{title}</strong>
+                      </div>
+                    )}
                   {loading ? (
                     <div className="b2-skeleton" aria-busy="true" role="status">
                       <p>Loading…</p>
@@ -531,7 +523,7 @@ export function ByldaWorkspace({
           )}
           <Modal
             title="Account"
-            description="Workspace navigation and account settings."
+            description="Profile and workspace access."
             open={account}
             onClose={() => setAccount(false)}
           >
@@ -586,7 +578,7 @@ export function ByldaWorkspace({
           </Modal>
           <Modal
             title="Notifications"
-            description="Current evidence and development notifications."
+            description="Call and coaching updates."
             open={notifications}
             onClose={() => setNotifications(false)}
           >

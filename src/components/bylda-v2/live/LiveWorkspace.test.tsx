@@ -539,6 +539,23 @@ describe("PR #11 layout with the live backend", () => {
       }
     },
   );
+  it.each([true, false])("keeps the saved scheduling link usable for manager=%s", (manager) => {
+    render("reports", manager, "settings");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Report scheduling and delivery",
+    );
+    expect(host.querySelectorAll(".b2-report-controls button")).not.toHaveLength(0);
+  });
+  it.each([true, false])(
+    "keeps a single file picker and duplicate warning for manager=%s",
+    (manager) => {
+      render("calls", manager, "import", undefined, manager ? vi.fn() : undefined);
+      const dialog = document.querySelector('[role="dialog"]')!;
+      expect(dialog.querySelectorAll('input[type="file"]')).toHaveLength(1);
+      expect(dialog.textContent?.match(/avoid duplicates/g)).toHaveLength(1);
+      expect(dialog.querySelectorAll("h2")).toHaveLength(1);
+    },
+  );
   it("discovers new reports while keeping paged archives stable and following active jobs", () => {
     render("reports");
     const options = state.queryOptions.get("v2-reports") as {

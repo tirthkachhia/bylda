@@ -138,9 +138,6 @@ export function WorkspaceSearch({
       data-design-screen={ask ? "ask-bylda" : "search-overlay"}
     >
       <header>
-        <p className="page30-label">
-          {access.manager ? "Manager workspace" : "Personal workspace"}
-        </p>
         <h1>{ask ? "Ask Bylda" : "Search workspace"}</h1>
       </header>
       <form
@@ -157,7 +154,13 @@ export function WorkspaceSearch({
           value={draft}
           maxLength={ask ? 2000 : 240}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder={ask ? "What should I focus on next?" : "Search calls, reports and notes…"}
+          placeholder={
+            ask
+              ? "What should I focus on next?"
+              : access.manager
+                ? "Search calls, reports, reps and notes…"
+                : "Search your calls, reports and notes…"
+          }
         />
         <button
           type="submit"
@@ -207,7 +210,7 @@ export function WorkspaceSearch({
             Retry
           </button>
         </p>
-      ) : q.data ? (
+      ) : query && q.data ? (
         q.data.length ? (
           <ul className="page30-home-list" aria-label="Search results">
             {q.data.map((row) => (
@@ -233,13 +236,7 @@ export function WorkspaceSearch({
         ) : (
           <p role="status">No matching records for “{query}”.</p>
         )
-      ) : (
-        <p className="page30-muted">
-          {access.manager
-            ? "Search team calls, reports, reps and notes."
-            : "Search your calls, reports and notes."}
-        </p>
-      )}
+      ) : null}
     </section>
   );
 }

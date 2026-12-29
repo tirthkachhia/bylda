@@ -34,10 +34,10 @@ type Knowledge = {
 export function LiveKnowledgeLibrary() {
   const { service, location } = useWorkspace(),
     c = service.context!;
-  const [tab, setTab] = useState("Knowledge library"),
+  const [tab, setTab] = useState("Library"),
     [create, setCreate] = useState(location.view === "create"),
     [selected, setSelected] = useState(location.id ?? ""),
-    [collection, setCollection] = useState("All objects");
+    [collection, setCollection] = useState("All guidance");
   const q = useInfiniteQuery({
     queryKey: ["v2-knowledge", c.organizationId],
     initialPageParam: 0,
@@ -46,14 +46,14 @@ export function LiveKnowledgeLibrary() {
         .rpc("list_coaching_knowledge", { p_org: c.organizationId, p_offset: pageParam })
         .abortSignal(signal);
       if (error) throw error;
-      if (!Array.isArray(data)) throw new Error("Knowledge library unavailable.");
+      if (!Array.isArray(data)) throw new Error("Library unavailable.");
       return data;
     },
     getNextPageParam: (p, pages) => (p.length === 50 ? pages.length * 50 : undefined),
   });
   const objects = q.data?.pages.flat() ?? [];
   const collections = [
-    { name: "All objects", entries: objects },
+    { name: "All guidance", entries: objects },
     { name: "Needs review", entries: objects.filter((item) => item.status === "submitted") },
     { name: "Reviewed guidance", entries: objects.filter((item) => item.status === "reviewed") },
   ];
@@ -62,17 +62,25 @@ export function LiveKnowledgeLibrary() {
   return (
     <>
       <IntelligenceNav />
-      <h1>Knowledge</h1>
-      <Tabs items={["Knowledge library", "Existing playbooks"]} value={tab} onChange={setTab} />
-      {tab === "Existing playbooks" ? (
+      <h1 className="sr-only">Knowledge</h1>
+      <div className="b2-toolbar b2-guidance-tools">
+        <Tabs
+          label="Knowledge type"
+          items={["Library", "Playbooks"]}
+          value={tab}
+          onChange={setTab}
+        />
+        {tab === "Library" && (
+          <Action primary onClick={() => setCreate(true)}>
+            Draft guidance
+          </Action>
+        )}
+      </div>
+      {tab === "Playbooks" ? (
         <ExistingPlaybooks />
       ) : (
         <>
-          <Notice>
-            Reviewed tips have been checked by a reviewer. Results can vary. Private calls stay
-            private.
-          </Notice>
-          <Action onClick={() => setCreate(true)}>Draft guidance</Action>
+          <Notice>Results can vary. Private calls stay private.</Notice>
           <QueryState pending={q.isPending} error={q.error} retry={q.refetch}>
             {!objects.length ? (
               <Empty title="No shared guidance yet" />

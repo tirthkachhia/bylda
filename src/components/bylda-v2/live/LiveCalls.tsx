@@ -356,10 +356,7 @@ export function LiveCalls() {
   return (
     <>
       <header className="studio-page-title">
-        <div>
-          <h1>Calls</h1>
-          <p>Find the behavior, then hear the exchange.</p>
-        </div>
+        <h1>Calls</h1>
         <div className="studio-title-actions flex flex-wrap gap-2">
           {c.manager && (
             <Action ref={outcomeTrigger} onClick={() => setImportOutcomes(true)}>
@@ -822,8 +819,8 @@ export function LiveCalls() {
         )}
       </QueryState>
       <Modal
-        title="Import conversations"
-        description="Upload recordings or TXT transcripts."
+        title="Import calls"
+        description="Upload one recording or TXT transcript per call to avoid duplicates."
         open={importing}
         returnFocus={importTrigger}
         onClose={() => {
@@ -953,6 +950,7 @@ function LiveImport({
             userId={c.userId}
             repId={rep.id}
             repName={rep.name}
+            embedded
             personal={!c.manager}
             onBusyChange={onBusyChange}
             onImported={() => {
@@ -970,7 +968,7 @@ function LiveImport({
             {!c.manager
               ? "Your recording profile is unavailable. Ask your manager to check your team access."
               : reps.data?.length
-                ? "Choose the rep who handled these calls. Import each rep’s files separately."
+                ? "Import each rep’s files separately."
                 : "Add the rep who handled the call. A recording profile lets you import calls without sending an invitation."}
           </Notice>
         )}

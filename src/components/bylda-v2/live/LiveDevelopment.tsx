@@ -91,7 +91,7 @@ export function LiveDevelopment() {
             {!q.data?.pages.flat().length ? (
               <section className="ph-card ph-start">
                 <h2>Start a coaching plan</h2>
-                <p>Pick one behavior to practice and use later calls to see what changed.</p>
+                <p>Pick a behavior to track on later calls.</p>
                 <ol>
                   {[
                     "Identify a behavior",

@@ -55,14 +55,11 @@ export function FigmaNotifications({ variant = "page" }: { variant?: "page" | "d
   const selected = q.data?.find((row) => row.id === openId);
   return (
     <section
-      className={`figma-surface ${variant === "drawer" ? "figma-notification-drawer-content" : "figma-panel min-h-[calc(100dvh-72px)]"}`}
+      className={`figma-surface ${variant === "drawer" ? "figma-notification-drawer-content" : "figma-panel"}`}
       data-design-screen="notifications"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          {variant === "page" && <p className="page30-label">Inbox</p>}
-          <h1>{variant === "page" ? "Your intelligence" : "Notifications"}</h1>
-        </div>
+        <h1>Notifications</h1>
         <button
           className="figma-button"
           disabled={busy || !q.data?.some((r) => !r.read)}

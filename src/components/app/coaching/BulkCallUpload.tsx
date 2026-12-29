@@ -30,6 +30,7 @@ export function BulkCallUpload({
   onImported,
   onBusyChange,
   personal = false,
+  embedded = false,
 }: {
   organizationId: string;
   userId: string;
@@ -38,6 +39,7 @@ export function BulkCallUpload({
   onImported: () => void;
   onBusyChange?: (busy: boolean) => void;
   personal?: boolean;
+  embedded?: boolean;
 }) {
   const active = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -143,16 +145,18 @@ export function BulkCallUpload({
     !items.some((item) => item.status === "queued" && item.timeError);
 
   return (
-    <section className="page30-glass page30-setup-panel">
+    <section className={embedded ? "b2-upload" : "page30-glass page30-setup-panel"}>
       <div>
-        <h2>{personal ? "Add your calls" : `Upload calls for ${repName}`}</h2>
-        <p className="mt-1 text-xs text-neutral-500">
-          Choose one recording or TXT transcript per call. Uploading both creates two calls.
-        </p>
+        {!embedded && <h2>{personal ? "Add your calls" : `Upload calls for ${repName}`}</h2>}
+        {!embedded && (
+          <p className="mt-1 text-xs text-neutral-500">
+            Upload one recording or TXT transcript per call to avoid duplicates.
+          </p>
+        )}
         {import.meta.env.VITE_AUDIO_TRANSCRIPTION_VERIFIED !== "true" && (
           <p className="mt-3 rounded-lg border border-by-border-control p-3 text-sm" role="note">
-            <strong>Use TXT to skip transcription.</strong> Audio transcription is having issues. If
-            you already uploaded a recording, check its status before adding another file.
+            <strong>Audio transcription is having issues.</strong> Use TXT to skip it. Check
+            existing uploads before retrying.
           </p>
         )}
       </div>
@@ -170,7 +174,7 @@ export function BulkCallUpload({
         }}
       >
         <Upload size={24} className="text-by-text-secondary" />
-        <span className="font-medium">Drop files here or choose them below</span>
+        <span className="font-medium">Drop files or choose below</span>
         <span className="text-xs text-by-text-tertiary">
           MP3, MP4, M4A, WAV, WebM, OGG or FLAC · 100 MB each
           <br />

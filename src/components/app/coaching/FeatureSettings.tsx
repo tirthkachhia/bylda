@@ -56,11 +56,8 @@ export function AnalysisPreferences() {
   }
   return (
     <section className="space-y-3">
-      <h1>Workspace & analysis preferences</h1>
-      <p className="text-xs">
-        Managers can adjust the workspace’s coaching language, history window and recommendation
-        confidence floor. A lower threshold cannot bypass source-evidence checks.
-      </p>
+      <h1>Analysis preferences</h1>
+      <p className="text-xs">Evidence checks still apply at every confidence level.</p>
       {q.error ? (
         <p role="alert">
           Preferences could not load. <button onClick={() => void q.refetch()}>Retry</button>
@@ -168,8 +165,7 @@ export function NotificationSettings() {
     <section className="space-y-4">
       <h1>Notification preferences</h1>
       <p className="text-xs">
-        These settings control new in-app notifications. Existing notification history is retained.
-        External delivery channels are managed through your connected providers.
+        Changes apply to future in-app alerts. Manage external alerts with your provider.
       </p>
       {q.error ? (
         <p role="alert">
