@@ -195,7 +195,7 @@ vi.mock("@tanstack/react-query", async () => {
         read,
       }));
     if (key === "coaching-call") data = call;
-    if (key === "canonical-call-profiles") {
+    if (key === "canonical-call-profiles" && call.coaching_stage !== "screened") {
       const ids = opts.queryKey[2] as string[];
       if (ids.includes(state.unavailableProfile))
         return {
@@ -1082,6 +1082,26 @@ describe("PR #11 layout with the live backend", () => {
     } finally {
       Object.assign(call, original);
       delete call.hasTranscriptRecord;
+    }
+  });
+  it("keeps a reviewed screening call playable without prompting either role to retry", () => {
+    const original = { ...call };
+    try {
+      Object.assign(call, {
+        coaching_stage: "screened",
+        audio_path: "org/actor/live-call.mp3",
+        transcript: null,
+        insight: null,
+      });
+      for (const manager of [true, false]) {
+        render("call", manager, undefined, call.id);
+        expect(host.textContent).toContain("Automated screening only.");
+        expect(host.textContent).not.toMatch(
+          /Retry transcription|Re-analyze|Upload recording again|Waiting for a transcript/,
+        );
+      }
+    } finally {
+      Object.assign(call, original);
     }
   });
   it("keeps empty transcript receipts, other uploaders and live jobs out of recovery", () => {

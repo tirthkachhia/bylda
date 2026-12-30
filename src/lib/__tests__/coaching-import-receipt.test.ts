@@ -261,3 +261,18 @@ it("never sends audio to another service if the OpenAI queue is offline", async 
   expect(db.inserts).toBe(1);
   expect(enqueue).not.toHaveBeenCalled();
 });
+
+it("returns the reviewed screening receipt without reprocessing the saved recording", async () => {
+  const { db, send, enqueue } = setup({
+    coaching_stage: "failed",
+    audio_review: "automated_screening_no_buyer",
+  });
+  expect(await (await send()).json()).toMatchObject({
+    call_id: id,
+    already_imported: true,
+    transcript_available: false,
+    coaching_stage: "screened",
+  });
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(db.writes).toBe(0);
+});

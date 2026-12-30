@@ -6,6 +6,7 @@ import { formatCallTime, loadCoachingCallsPage, type CoachingCall } from "@/lib/
 import { useCoachingWorkspaceAccess } from "@/lib/coaching/workspace-access";
 
 const stages = {
+  screened: { label: "Automated screening only", icon: AudioLines },
   processing: { label: "Analyzing recordings", icon: Clock3 },
   interrupted: { label: "Analysis needs attention", icon: CircleAlert },
   insufficient: { label: "Feedback unavailable", icon: FileQuestion },
@@ -16,6 +17,7 @@ function recordingState(call: Pick<CoachingCall, "coaching_stage" | "insight">) 
   const stage = call.coaching_stage ?? "";
   if (["queued", "transcribing", "transcribed", "scoring", "analyzing"].includes(stage))
     return "processing";
+  if (stage === "screened") return "screened";
   if (stage.includes("failed")) return "interrupted";
   if (call.insight) return "ready";
   return "insufficient";

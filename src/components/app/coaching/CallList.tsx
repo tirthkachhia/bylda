@@ -5,6 +5,7 @@ function callStageLabel(call: CoachingCall) {
   if (call.coaching_stage === "scoring") return "Scoring…";
   if (call.coaching_stage === "analyzing") return "Analyzing…";
   if (call.coaching_stage === "analysis_failed") return "Analysis needs retry";
+  if (call.coaching_stage === "screened") return "Screening only";
   if (call.coaching_stage === "failed") return "Processing failed";
   return call.insight ? "Analyzed" : call.transcript ? "Transcript ready" : "Awaiting transcript";
 }
@@ -82,7 +83,11 @@ export function CallList({
                 </td>
                 <td className="max-w-sm px-4 py-3 text-xs leading-5">
                   {call.insight?.summary ||
-                    (call.transcript ? "Analysis pending" : "Transcript unavailable")}
+                    (call.coaching_stage === "screened"
+                      ? "No buyer conversation"
+                      : call.transcript
+                        ? "Analysis pending"
+                        : "Transcript unavailable")}
                 </td>
                 <td className="px-4 py-3">
                   <span className="rounded-full border border-by-border-engraved px-2 py-1 text-[11px]">

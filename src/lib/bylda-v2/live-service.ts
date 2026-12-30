@@ -369,13 +369,15 @@ function mapLiveCall(c: CoachingCall): Conversation {
     duration: c.duration,
     outcome: c.disposition,
     finding:
-      status === "failed"
-        ? "Processing failed. Open the existing call review to inspect available sources and retry."
-        : status === "processing"
-          ? "Processing is in progress. A current analysis is not available yet."
-          : status === "analyzed"
-            ? (c.insight?.summary ?? "Behavioral evidence has not been mapped to this view.")
-            : "The current processing state is unavailable.",
+      c.coaching_stage === "screened"
+        ? "Automated screening only. No buyer conversation to score."
+        : status === "failed"
+          ? "Processing failed. Open the existing call review to inspect available sources and retry."
+          : status === "processing"
+            ? "Processing is in progress. A current analysis is not available yet."
+            : status === "analyzed"
+              ? (c.insight?.summary ?? "Behavioral evidence has not been mapped to this view.")
+              : "The current processing state is unavailable.",
     status,
     transcriptStatus: c.transcript?.trim() ? "complete" : "unavailable",
     evidence: [],

@@ -580,6 +580,7 @@ export function LiveCalls() {
                           </span>
                           <span className="b2-live-fingerprint-copy">
                             <strong>{callName(call)}</strong>
+                            {call.coaching_stage === "screened" && <small>Screening only</small>}
                             {stalled(call) && <small>No recent progress</small>}
                             <small>
                               <Clock3 size={13} aria-hidden />{" "}
@@ -649,21 +650,24 @@ export function LiveCalls() {
                         const lead =
                           samples?.find((r) => r.current.observed < r.current.eligible) ??
                           samples?.[0];
-                        const state = canonicalJobActive(profile(x.id))
-                          ? "Processing"
-                          : lead
-                            ? lead.current.observed < lead.current.eligible
-                              ? "Missed"
-                              : "Done"
-                            : reviewState === "complete"
-                              ? "No chance"
-                              : reviewState === "failed"
-                                ? "Failed"
-                                : reviewState === "processing"
-                                  ? stalled(x)
-                                    ? "No recent progress"
-                                    : "Processing"
-                                  : "Not enough evidence";
+                        const state =
+                          x.coaching_stage === "screened"
+                            ? "Screening only"
+                            : canonicalJobActive(profile(x.id))
+                              ? "Processing"
+                              : lead
+                                ? lead.current.observed < lead.current.eligible
+                                  ? "Missed"
+                                  : "Done"
+                                : reviewState === "complete"
+                                  ? "No chance"
+                                  : reviewState === "failed"
+                                    ? "Failed"
+                                    : reviewState === "processing"
+                                      ? stalled(x)
+                                        ? "No recent progress"
+                                        : "Processing"
+                                      : "Not enough evidence";
                         return (
                           <tr
                             key={x.id}
@@ -811,13 +815,15 @@ export function LiveCalls() {
                       )}
                       {!moments.length && (
                         <p>
-                          {stalled(current)
-                            ? "No recent progress. Open the call review for recovery options."
-                            : inProgress
-                              ? "Analysis is in progress"
-                              : profile(current.id)?.reviewState === "complete"
-                                ? "This behavior didn’t come up."
-                                : "No verified finding available yet."}
+                          {current.coaching_stage === "screened"
+                            ? "Automated screening only. No buyer conversation to score."
+                            : stalled(current)
+                              ? "No recent progress. Open the call review for recovery options."
+                              : inProgress
+                                ? "Analysis is in progress"
+                                : profile(current.id)?.reviewState === "complete"
+                                  ? "This behavior didn’t come up."
+                                  : "No verified finding available yet."}
                         </p>
                       )}
                     </QueryState>
@@ -827,9 +833,11 @@ export function LiveCalls() {
                   <Action primary onClick={() => go("call", undefined, current.id)}>
                     Open call review
                   </Action>
-                  <Action onClick={() => go("call", "transcript", current.id)}>
-                    Read transcript
-                  </Action>
+                  {current.coaching_stage !== "screened" && (
+                    <Action onClick={() => go("call", "transcript", current.id)}>
+                      Read transcript
+                    </Action>
+                  )}
                 </div>
               </ResponsivePreview>
             )}

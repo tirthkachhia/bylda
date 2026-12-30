@@ -25,3 +25,9 @@ export function analysisRequestId(
   if (stage !== "analyzed" && !progress && requestId) return requestId;
   return crypto.randomUUID();
 }
+
+// A reviewed screening-only recording has no buyer exchange to score.
+// Never infer this disposition from a generic speaker identification error.
+export function screeningOnly(stage: unknown, review: unknown) {
+  return stage === "failed" && review === "automated_screening_no_buyer";
+}

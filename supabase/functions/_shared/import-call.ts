@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.45.0";
-import { coachingProcessingState } from "./coaching/processing-state.ts";
+import { coachingProcessingState, screeningOnly } from "./coaching/processing-state.ts";
 
 export const importHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -233,6 +233,15 @@ export async function importCall(
       .maybeSingle();
     if (readError) return json({ error: "Could not check saved transcript" }, 500);
     const stage = existing.metadata?.coaching_stage;
+    if (useQueue && !saved && screeningOnly(stage, existing.metadata?.audio_review)) {
+      return json({
+        call_id: callId,
+        already_imported: true,
+        transcript_available: false,
+        coaching_stage: "screened",
+        transcription_status: "screened",
+      });
+    }
     const updated = existing.metadata?.coaching_updated_at;
     const pending = stage === "queued" && existing.metadata?.coaching_enqueue_id;
     if (useQueue && pending && Date.now() - Date.parse(updated) < 60000)

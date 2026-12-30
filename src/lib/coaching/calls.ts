@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { guestStore } from "@/lib/guest";
 const isGuest = () => guestStore.get().isGuest;
+import { screeningOnly } from "../../../supabase/functions/_shared/coaching/processing-state";
 import { validSourceSeconds } from "./source-navigation";
 
 /** Insight row for one call, as read by the coaching page. */
@@ -26,7 +27,7 @@ export type CoachingCall = {
   disposition: string | null;
   started_at: string | null;
   created_at: string;
-  /** From calls.metadata.coaching_stage: queued | transcribing | transcribed | failed, or null. */
+  /** Persisted stage, with screened shown for reviewed non-conversations. */
   coaching_stage: string | null;
   coaching_updated_at?: string | null;
   coaching_error: string | null;
@@ -201,7 +202,14 @@ async function hydrateCalls(
     i = index(insights.data ?? [], "call_id");
   return rows.map(({ metadata, ...row }) => ({
     ...row,
-    coaching_stage: typeof metadata?.coaching_stage === "string" ? metadata.coaching_stage : null,
+    coaching_stage:
+      !t.has(row.id) &&
+      !i.has(row.id) &&
+      screeningOnly(metadata?.coaching_stage, metadata?.audio_review)
+        ? "screened"
+        : typeof metadata?.coaching_stage === "string"
+          ? metadata.coaching_stage
+          : null,
     coaching_updated_at:
       typeof metadata?.coaching_updated_at === "string" ? metadata.coaching_updated_at : null,
     coaching_error: typeof metadata?.coaching_error === "string" ? metadata.coaching_error : null,

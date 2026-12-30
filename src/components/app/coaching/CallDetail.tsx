@@ -76,6 +76,7 @@ export function CallDetail({
   openShare?: boolean;
 }) {
   const workspace = presentation === "workspace";
+  const screened = call.coaching_stage === "screened";
   const root = useRef<HTMLDivElement>(null);
   const dialogTrigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = (event: Event) => {
@@ -364,12 +365,12 @@ export function CallDetail({
             <button type="button" className="figma-button" onClick={() => onTab("notes")}>
               Add note
             </button>
-            {workspace && (
+            {workspace && !screened && (
               <button className="figma-button" onClick={() => onTab("methodology")}>
                 Playbook
               </button>
             )}
-            {canAssign && call.rep_id && !workspace && (
+            {canAssign && call.rep_id && !workspace && !screened && (
               <button
                 type="button"
                 className="figma-button"
@@ -592,6 +593,7 @@ export function CallDetail({
         </p>
       )}
       <nav
+        hidden={screened && workspace}
         aria-label="Call review sections"
         className="page30-call-tabs flex gap-2 overflow-x-auto"
       >
@@ -605,7 +607,11 @@ export function CallDetail({
             ["notes", "Notes"],
           ] as const
         )
-          .filter(([key]) => !workspace || key === "summary" || key === "transcript")
+          .filter(([key]) =>
+            screened
+              ? !workspace && (key === "notes" || key === "summary")
+              : !workspace || key === "summary" || key === "transcript",
+          )
           .map(([key, label]) => (
             <button
               type="button"
@@ -627,7 +633,7 @@ export function CallDetail({
         onDuration={onDuration}
         onPositionChange={setPlaybackPosition}
       />
-      {!workspace && (
+      {!workspace && !screened && (
         <FigmaCallTimeline
           analysis={analysis ?? null}
           duration={call.duration}
@@ -641,7 +647,11 @@ export function CallDetail({
           }}
         />
       )}
-      {tab === "notes" ? (
+      {screened && (workspace || tab !== "notes") ? (
+        <p role="status" className="b2-meta">
+          Automated screening only. No buyer conversation to score.
+        </p>
+      ) : tab === "notes" ? (
         <CallNotes key={call.id} callId={call.id} />
       ) : tab === "scores" ? (
         <>

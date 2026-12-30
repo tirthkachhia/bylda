@@ -242,3 +242,16 @@ describe("rep directory observed call counts", () => {
     await expect(q.queryFn!({} as never)).rejects.toThrow("Query unavailable");
   });
 });
+
+it("only shows the screening status for reviewed calls with no saved transcript or insight", async () => {
+  const disposition = { coaching_stage: "failed", audio_review: "automated_screening_no_buyer" };
+  state.tables.calls[0].metadata = disposition;
+  state.tables.calls[1].metadata = disposition;
+  state.tables.calls[2].metadata = { coaching_stage: "failed" };
+  const page = await loadCoachingCallsPage({ organizationId: "org", repId: null, since: null });
+  expect(page.calls.slice(0, 3).map((c) => c.coaching_stage)).toEqual([
+    "failed",
+    "screened",
+    "failed",
+  ]);
+});
