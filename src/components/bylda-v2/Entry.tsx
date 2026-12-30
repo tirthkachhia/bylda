@@ -69,7 +69,7 @@ export function Access() {
       )}
       <section className="b2-entry-card">
         <strong className="b2-wordmark">
-          <img src="/figma/bylda-mark.svg" alt="" width={22} height={22} />
+          <img src="/bylda-mark.svg" alt="" width={22} height={22} />
           Bylda
         </strong>
         <h1>{accessTitles[view] ?? accessTitles["sign-in"]}</h1>
