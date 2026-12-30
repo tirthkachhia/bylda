@@ -60,6 +60,7 @@ it("defers excess deliveries and makes one recovery probe, preserving completed 
       "20261230042200_transcription_capacity",
       "20261230043100_audio_daily_budget",
       "20261230044600_audio_queue_heartbeat",
+      "20261230055000_audio_stereo_lane",
     ])
       await db.exec(readFileSync("supabase/migrations/" + path + ".sql", "utf8"));
     const calls = (await db.query<{ id: string }>("select id from calls")).rows;
@@ -106,7 +107,51 @@ it("defers excess deliveries and makes one recovery probe, preserving completed 
       )
     ).rows.map((row) => row.id);
     expect(refreshed.sort()).toEqual([0, 2, 3].map((i) => calls[i].id).sort());
+    // A reserved primary slot must not prevent independent WAV work.
+    await db.exec(`update calls set metadata=metadata||'{"audio_path":"file.wav"}';
+      update coaching_audio_waiting set stereo=true,due_at=now(),sent_until=null;`);
+    expect(await drain()).toHaveLength(2);
+    expect(await drain()).toHaveLength(0);
+    const dual = (
+      await db.query<{ call_id: string }>(
+        "select call_id from coaching_audio_waiting where sent_until>now()",
+      )
+    ).rows;
+    const reserve = async (id: string) =>
+      db.query<{ s: string }>(
+        "select claim_coaching_transcription(id,organization_id,user_id,'file.wav','dual') s from calls where id=$1",
+        [id],
+      );
+    for (const d of dual) expect((await reserve(d.call_id)).rows[0].s).toBe("claimed");
+    const defer = async (id: string, token: string, reason: string) =>
+      (
+        await db.query<{ ok: boolean }>("select defer_stereo_audio($1,$2,$3,120) ok", [
+          id,
+          token,
+          reason,
+        ])
+      ).rows[0].ok;
+    expect(await defer(dual[0].call_id, "wrong", "quality")).toBe(false);
+    expect(await defer(dual[0].call_id, "dual", "quality")).toBe(true);
+    expect(await defer(dual[1].call_id, "dual", "rate_limit")).toBe(true);
+    const result = (
+      await db.query<{ stereo: boolean; reason: string }>(
+        "select stereo,reason from coaching_audio_waiting where stereo_attempts=1 order by reason",
+      )
+    ).rows;
+    expect(result).toEqual([
+      { stereo: false, reason: "stereo_quality" },
+      { stereo: true, reason: "stereo_rate_limit" },
+    ]);
+    expect(
+      (
+        await db.query(
+          "select 1 from coaching_audio_capacity where stereo_pause>now() and paused_until>stereo_pause and rpd=50",
+        )
+      ).rows,
+    ).toHaveLength(1);
     await db.exec("set role authenticated");
+    await expect(defer(dual[0].call_id, "dual", "quality")).rejects.toThrow(/permission denied/);
     await expect(drain()).rejects.toThrow(/permission denied/);
   } finally {
     await db.close();

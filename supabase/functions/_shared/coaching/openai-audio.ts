@@ -26,6 +26,7 @@ export type Receipt = {
   status: "failed" | "succeeded";
 };
 type Usage = {
+  seconds?: number;
   input_tokens?: number;
   output_tokens?: number;
   input_token_details?: { audio_tokens?: number; text_tokens?: number };
@@ -105,6 +106,17 @@ export async function transcribeOpenAI(
   }
   const { turns, usage } = prior ?? (await recognizeSpeech(audio, ext, key, meter, send));
   if (!prior) await checkpoint?.save({ turns, usage });
+  return identifySpeakers(turns, audioModel, usage, key, meter, send);
+}
+
+export async function identifySpeakers(
+  turns: Segment[],
+  model: string,
+  usage: unknown,
+  key: string,
+  meter: (r: Receipt) => Promise<void>,
+  send: typeof fetch,
+) {
   // Diarization labels are not business roles. Ask only for indices, and use
   // the original audio segments as the sole source of words and timestamps.
   const labels = [...new Set(turns.map((t) => t.speaker))];
@@ -152,7 +164,7 @@ export async function transcribeOpenAI(
     status: identified ? "succeeded" : "failed",
   });
   if (!identified) throw new RecordingError(unclear);
-  return buildTranscript(turns, labels[rep], labels[customer], audioModel, result.model, usage);
+  return buildTranscript(turns, labels[rep], labels[customer], model, result.model, usage);
 }
 async function recognizeSpeech(
   audio: Blob,

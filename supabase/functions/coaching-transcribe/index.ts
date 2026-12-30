@@ -1,3 +1,4 @@
+import { transcribeStereo, DeferStereo } from "../_shared/coaching/stereo-speech.ts";
 import { audioPressure, type Pressure } from "../_shared/coaching/audio-pressure.ts";
 import {
   recordingLimit,
@@ -44,7 +45,7 @@ Deno.serve(async (req) => {
   const db = createClient(url, service);
   const { data: lease, error } = await db
     .from("coaching_transcription_claims")
-    .select("call_id")
+    .select("call_id,stereo")
     .eq("call_id", call_id)
     .eq("delivery_id", delivery)
     .gt("lease_expires_at", new Date().toISOString())
@@ -73,6 +74,7 @@ Deno.serve(async (req) => {
     .eq("user_id", user_id)
     .maybeSingle();
   if (lookup || !member) return new Response(null, { status: lookup ? 503 : 403 });
+  const stereo = lease.stereo === true;
   let pressure: Pressure | undefined;
   const monitored: typeof fetch = async (input, init) => {
     let response: Response;
@@ -100,7 +102,12 @@ Deno.serve(async (req) => {
       provider_name: "openai",
       actual_cost_usd: r.actualCostUsd,
       routing_reason: "coaching_transcriber",
-      metadata: { call_id, billed_seconds: r.billedSeconds, ...(pressure ? { pressure } : {}) },
+      metadata: {
+        call_id,
+        ...(stereo ? { route: "stereo-pcm-v1" } : {}),
+        billed_seconds: r.billedSeconds,
+        ...(pressure ? { pressure } : {}),
+      },
     });
     if (error) console.error("Transcription receipt unavailable", error.code);
   };
@@ -138,7 +145,13 @@ Deno.serve(async (req) => {
         const table = "coaching_transcription_windows";
         const speech = (part: number): SpeechCheckpoint | undefined => {
           if (!tag) return;
-          const version = JSON.stringify(["speech-v1", path, tag, blob.size, windows?.length ?? 1]);
+          const version = JSON.stringify([
+            stereo ? "channel-v1" : "speech-v1",
+            path,
+            tag,
+            blob.size,
+            windows?.length ?? 1,
+          ]);
           return {
             load: async () => {
               const { data, error } = await db
@@ -180,29 +193,32 @@ Deno.serve(async (req) => {
             },
           });
         };
-        const row = windows
-          ? await transcribeWindows(windows)
-          : await transcribeOpenAI(
-              blob.slice(0, blob.size, extensions[ext]),
-              ext,
-              key,
-              meter,
-              monitored,
-              signal,
-              speech(0),
-            );
+        const row = stereo
+          ? await transcribeStereo(blob, key, meter, monitored, speech)
+          : windows
+            ? await transcribeWindows(windows)
+            : await transcribeOpenAI(
+                blob.slice(0, blob.size, extensions[ext]),
+                ext,
+                key,
+                meter,
+                monitored,
+                signal,
+                speech(0),
+              );
         const { error: save } = await db
           .from("call_transcripts")
           .insert({ call_id, organization_id, ...row });
         if (save) throw new Error("Save failed");
         receipt = { saved: true };
         await db.from("coaching_audio_waiting").delete().eq("call_id", call_id);
-        await db
-          .from("coaching_audio_capacity")
-          .update({ failures: 0, reason: null })
-          .eq("singleton", true)
-          .gt("failures", 0)
-          .lte("paused_until", new Date().toISOString());
+        if (!stereo)
+          await db
+            .from("coaching_audio_capacity")
+            .update({ failures: 0, reason: null })
+            .eq("singleton", true)
+            .gt("failures", 0)
+            .lte("paused_until", new Date().toISOString());
         if (tag)
           await db
             .from("coaching_transcription_windows")
@@ -218,7 +234,25 @@ Deno.serve(async (req) => {
         if (e instanceof Error && e.message === "Continue transcribing remaining windows")
           pressure = { reason: "window", seconds: 10 };
         receipt = e instanceof RecordingError ? { error: e.message } : { retry: true };
-        if (pressure) {
+        if (stereo) {
+          // Return a rejected pair to the paced diarizer. No partial evidence
+          // reaches scoring. A provider outage pauses only the stereo queue.
+          const reason =
+            pressure?.reason ??
+            (e instanceof DeferStereo
+              ? e.message
+              : e instanceof RecordingError
+                ? "roles"
+                : "interrupted");
+          const { data: deferred, error } = await db.rpc("defer_stereo_audio", {
+            p_call: call_id,
+            p_delivery: delivery,
+            p_reason: reason,
+            p_seconds: pressure?.seconds ?? 0,
+          });
+          if (error || !deferred) console.error("Stereo deferral unavailable");
+          receipt = { retry: true };
+        } else if (pressure) {
           const { data: deferred } = await db.rpc("audio_backoff_budget", {
             p_call: call_id,
             p_delivery: delivery,

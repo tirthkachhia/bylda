@@ -63,3 +63,11 @@ Production build completed; 162 regression tests passed. These checks do not est
 Deployed frontend to `app.usebylda.com`, functions to `ipidfqwlszuhjgjygbvx`, and applied/recorded migration `20260918000001`. Verified in signed-in Chrome: synthetic transcript import, AI summary, six quote-backed conduct observations, persisted results after reload, CRM field preview, and disabled write-back without a linked contact. Unauthenticated import returned HTTP 401. Fixed missing required conduct output and imported calls being hidden beneath dated calls. Regression suite: 162 passed.
 
 The labelled synthetic call remains in the workspace for inspection (`e50dbfbe-6ece-4691-9176-1d441f874642`); no external CRM writes were made. Audio-only end-to-end testing remains blocked by the Chrome extension's file-URL permission, not by a verified application error. Worker configuration names exist, but that alone is not proof of working audio transcription. Latest frontend deployment: `bylda-1oxblop9r-bylda.vercel.app`.
+
+### Optional stereo recovery
+
+The audio stereo migration leaves all calls on their current path. Only operators can enroll untouched waiting WAVs. Check membership, recording permission, storage, no live lease, no prior attempts or charges, no saved windows and no transcript before enrollment. Keep the initial group small. Avoid submitting uploads again.
+
+The additional lane accepts isolated 8 kHz stereo PCM. It transcribes each side with OpenAI Whisper, maps timestamps back to the recording, then uses the same role assignment, scoring and Terra review as the normal path. It allows two concurrent leases with a separate provider cooldown. Channel position never determines sales roles. A quality rejection returns the job to the original provider queue. Paid speech checkpoints are private and are cleared on successful publication.
+
+Compare both audio receipts with the saved transcript, scored exchanges and completed review before expanding. Inspect the stereo_deferred field on call metadata to count fallbacks. Include rejected audio seconds in recovery costs. Stop enrolling if quality rejections are common. To withdraw pending enrollments, clear the stereo flag only on unsent, unclaimed rows with zero attempts and no checkpoints. Never clear leases or a provider cooldown.
