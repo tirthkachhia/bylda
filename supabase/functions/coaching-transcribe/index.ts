@@ -9,6 +9,7 @@ import {
 import { shortSignal } from "../_shared/coaching/mp3-signal.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import {
+  audioModel,
   extensions,
   maxAudioBytes,
   transcribeOpenAI,
@@ -88,28 +89,36 @@ Deno.serve(async (req) => {
     return response;
   };
   const meter = async (r: Receipt) => {
-    const { error } = await db.from("usage_events").insert({
-      user_id,
-      organization_id,
-      event_type: "call_transcription",
-      resource_key: "coaching-transcriber",
-      credits_used: 0,
-      tokens_in: r.tokensIn,
-      tokens_out: r.tokensOut,
-      model: r.model,
-      duration_ms: r.durationMs,
-      status: r.status,
-      provider_name: "openai",
-      actual_cost_usd: r.actualCostUsd,
-      routing_reason: "coaching_transcriber",
-      metadata: {
-        call_id,
-        ...(stereo ? { route: "stereo-pcm-v1", channel_reason: r.channelReason } : {}),
-        billed_seconds: r.billedSeconds,
-        ...(pressure ? { pressure } : {}),
-      },
-    });
-    if (error) console.error("Transcription receipt unavailable", error.code);
+    try {
+      const { error } = await db.from("usage_events").insert({
+        user_id,
+        organization_id,
+        event_type: "call_transcription",
+        resource_key: "coaching-transcriber",
+        credits_used: 0,
+        tokens_in: r.tokensIn,
+        tokens_out: r.tokensOut,
+        model: r.model,
+        duration_ms: r.durationMs,
+        status: r.status,
+        provider_name: "openai",
+        actual_cost_usd: r.actualCostUsd,
+        routing_reason: "coaching_transcriber",
+        metadata: {
+          call_id,
+          ...(stereo ? { route: "stereo-pcm-v1", channel_reason: r.channelReason } : {}),
+          billed_seconds: r.billedSeconds,
+          ...(r.model === audioModel && r.actualCostUsd != null
+            ? { cost_basis: "response_tokens_estimate" }
+            : {}),
+          ...(pressure ? { pressure } : {}),
+        },
+      });
+      if (error) console.error("Transcription receipt unavailable", error.code);
+    } catch {
+      // A failed receipt must never force another paid transcription.
+      console.error("Transcription receipt unavailable");
+    }
   };
   // Only return a receipt. Keep the connection active during long transcriptions.
   const encoder = new TextEncoder();
@@ -169,6 +178,16 @@ Deno.serve(async (req) => {
                 .from(table)
                 .insert({ call_id, source_version: version, part, result });
               if (error) throw new Error("Speech checkpoint save failed");
+            },
+            saveRoles: async (result) => {
+              const { error } = await db
+                .from(table)
+                .update({ result })
+                .eq("call_id", call_id)
+                .eq("source_version", version)
+                .eq("part", part)
+                .is("result->roles", null);
+              if (error) throw new Error("Voice checkpoint save failed");
             },
           };
         };

@@ -47,10 +47,12 @@ export function audioCost(usage?: Usage) {
   return (audio * 6 + text * 2.5 + output * 10) / 1e6;
 }
 type Segment = { speaker: string; start: number; end: number; text: string };
-export type SpeechResult = { turns: Segment[]; usage?: Usage };
+type VoiceRoles = { rep: string; customer: string; model: string };
+export type SpeechResult = { turns: Segment[]; usage?: Usage; roles?: VoiceRoles };
 export type SpeechCheckpoint = {
   load(): Promise<SpeechResult | undefined>;
   save(result: SpeechResult): Promise<void>;
+  saveRoles?(result: SpeechResult & { roles: VoiceRoles }): Promise<void>;
 };
 const unclear =
   "The speakers could not be identified reliably. Upload a TXT transcript labeled Rep and Customer.";
@@ -77,7 +79,7 @@ function coalesce(input: unknown) {
       last.text += " " + text;
     } else turns.push({ speaker: s.speaker, text, start: s.start, end: s.end });
   }
-  if (new Set(turns.map((t) => t.speaker)).size < 2) throw new RecordingError(unclear);
+  if (!turns.length) throw new RecordingError(unclear);
   return turns;
 }
 function stamp(seconds: number) {
@@ -105,9 +107,43 @@ export async function transcribeOpenAI(
     if (quick)
       return buildTranscript(quick.turns, "R", "C", timedModel, quick.role_model, quick.usage);
   }
-  const { turns, usage } = prior ?? (await recognizeSpeech(audio, ext, key, meter, send));
-  if (!prior) await checkpoint?.save({ turns, usage });
-  return identifySpeakers(turns, audioModel, usage, key, meter, send);
+  let speech = prior ?? (await recognizeSpeech(audio, ext, key, meter, send));
+  if (!prior && checkpoint) {
+    // A write may commit before its response is lost. The immutable row for
+    // this recording version and window wins. Retry only storage, never speech.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await checkpoint.save(speech);
+        break;
+      } catch (error) {
+        const saved = await checkpoint.load();
+        if (saved) {
+          speech = saved;
+          break;
+        }
+        if (attempt >= 1) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+  }
+  const { turns, usage, roles } = speech;
+  const voices = new Set(turns.map((t) => t.speaker));
+  if (voices.size < 2) throw new RecordingError(unclear);
+  if (
+    roles &&
+    roles.model === reviewModel &&
+    roles.rep !== roles.customer &&
+    voices.has(roles.rep) &&
+    voices.has(roles.customer)
+  ) {
+    return buildTranscript(turns, roles.rep, roles.customer, audioModel, roles.model, usage);
+  }
+  return identifySpeakers(turns, audioModel, usage, key, meter, send, async (roles) => {
+    // Failure here must not block the primary transcript insert.
+    await checkpoint
+      ?.saveRoles?.({ turns, usage, roles })
+      .catch(() => console.error("Voice checkpoint unavailable"));
+  });
 }
 
 export async function identifySpeakers(
@@ -117,6 +153,7 @@ export async function identifySpeakers(
   key: string,
   meter: (r: Receipt) => Promise<void>,
   send: typeof fetch,
+  saveRoles?: (roles: VoiceRoles) => Promise<void>,
 ) {
   // Diarization labels are not business roles. Ask only for indices, and use
   // the original audio segments as the sole source of words and timestamps.
@@ -165,7 +202,9 @@ export async function identifySpeakers(
     status: identified ? "succeeded" : "failed",
   });
   if (!identified) throw new RecordingError(unclear);
-  return buildTranscript(turns, labels[rep], labels[customer], model, result.model, usage);
+  const row = buildTranscript(turns, labels[rep], labels[customer], model, result.model, usage);
+  await saveRoles?.({ rep: labels[rep], customer: labels[customer], model: result.model });
+  return row;
 }
 async function recognizeSpeech(
   audio: Blob,
