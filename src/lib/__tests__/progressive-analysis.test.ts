@@ -122,3 +122,35 @@ it("reserves room for both shared outputs without changing standalone budgets", 
     expect(state.shared?.insights.summary).toBe("Timing remains open.");
   }
 });
+
+it("uses closed schemas for every nested object only when recovering omitted behavior", async () => {
+  const ask = vi
+    .fn(async (_o: unknown) => result(details))
+    .mockResolvedValueOnce(result({ insights: { summary: "Review timing." } }));
+  const checkpoint = await progressiveStep(source, ask, opts);
+  await progressiveStep(source, ask, { ...opts, checkpoint });
+  const [first, retry] = ask.mock.calls.map(
+    ([o]) => o as import("../../../supabase/functions/_shared/pal/types").PALCallOptions,
+  );
+  expect(first.strictTool).toBeUndefined();
+  expect(retry.strictTool).toBe(true);
+  expect(retry.model).toBe("gpt-6-luna");
+  const inspect = (value: unknown) => {
+    if (!value || typeof value !== "object") return;
+    if ("type" in value && value.type === "object" && "properties" in value) {
+      expect(value).toMatchObject({
+        additionalProperties: false,
+        required: Object.keys(value.properties as object),
+      });
+    }
+    Object.values(value).forEach(inspect);
+  };
+  inspect(retry.tool!.parameters);
+  expect(retry.tool!.parameters.required).toEqual([
+    "context",
+    "dimensions",
+    "events",
+    "final_state",
+  ]);
+  expect(first.tool!.parameters).not.toHaveProperty("additionalProperties");
+});

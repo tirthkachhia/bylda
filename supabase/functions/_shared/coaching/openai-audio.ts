@@ -18,6 +18,7 @@ export const extensions: Record<string, string> = {
 };
 export type Receipt = {
   billedSeconds?: number;
+  channelReason?: string;
   model: string;
   tokensIn: number | null;
   tokensOut: number | null;

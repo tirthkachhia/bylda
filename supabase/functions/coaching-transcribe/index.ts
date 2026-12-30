@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
       routing_reason: "coaching_transcriber",
       metadata: {
         call_id,
-        ...(stereo ? { route: "stereo-pcm-v1" } : {}),
+        ...(stereo ? { route: "stereo-pcm-v1", channel_reason: r.channelReason } : {}),
         billed_seconds: r.billedSeconds,
         ...(pressure ? { pressure } : {}),
       },

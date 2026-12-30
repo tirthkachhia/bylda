@@ -44,7 +44,7 @@ export async function coachingResponse(
       },
       instructions: systemPrompt,
       input: userPrompt,
-      tools: [{ type: "function", ...tool, strict: false }],
+      tools: [{ type: "function", ...tool, strict: options.strictTool === true }],
       tool_choice: { type: "function", name: tool.name },
       parallel_tool_calls: false,
       max_output_tokens: options.maxTokens ?? 1000,

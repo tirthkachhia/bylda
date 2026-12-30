@@ -1,7 +1,10 @@
 // Re-analysis uses saved transcript text by default. Explicit rescoring also uses
 // saved structured turns. Neither mode downloads or transcribes the audio.
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
-import { coachingProcessingState } from "../_shared/coaching/processing-state.ts";
+import {
+  analysisRequestId,
+  coachingProcessingState,
+} from "../_shared/coaching/processing-state.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -137,14 +140,14 @@ Deno.serve(async (req) => {
   }
 
   let resumeRequest = call.metadata?.behavior_request_id;
-  if (mode === "analyze" && resumeRequest) {
+  if (mode === "analyze") {
     const { data: progress, error: progressError } = await admin
       .from("coaching_analysis_progress")
       .select("completed")
       .eq("call_id", callId)
       .maybeSingle();
     if (progressError) return json({ error: "Saved analysis progress could not be checked" }, 503);
-    if (progress?.completed || call.metadata?.coaching_stage === "analyzed") resumeRequest = null;
+    resumeRequest = analysisRequestId(call.metadata?.coaching_stage, resumeRequest, progress);
   }
   const queuedMetadata = {
     ...(call.metadata ?? {}),
@@ -152,10 +155,7 @@ Deno.serve(async (req) => {
     scoring_error: null,
     coaching_error: null,
     coaching_updated_at: new Date().toISOString(),
-    behavior_request_id:
-      mode === "analyze"
-        ? (resumeRequest ?? crypto.randomUUID())
-        : call.metadata?.behavior_request_id,
+    behavior_request_id: mode === "analyze" ? resumeRequest : call.metadata?.behavior_request_id,
   };
   let stageUpdate = admin.from("calls").update({ metadata: queuedMetadata }).eq("id", callId);
   stageUpdate =

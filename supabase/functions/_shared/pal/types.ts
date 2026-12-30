@@ -26,6 +26,8 @@ export interface PALCallOptions {
   userPrompt?: string;
   messages?: PALMessage[];
   tool?: ToolSchema;
+  /** Only for schemas with fully required, closed objects. */
+  strictTool?: boolean;
   maxTokens?: number;
   timeoutMs?: number;
   /** A durable queue owns retries for this model call. */

@@ -12,3 +12,16 @@ export function coachingProcessingState(
     processing && (!Number.isFinite(timestamp) || now - timestamp > 2 * 60 * 60 * 1000);
   return { processing, unconfirmed, canRetry: !processing || unconfirmed };
 }
+
+// The initial upload can have a null request ID. It is part of the source
+// snapshot, so minting an ID on retry would discard its paid checkpoint.
+// The lease RPC independently checks the current transcript, rep and version.
+export function analysisRequestId(
+  stage: string | undefined,
+  requestId: string | null | undefined,
+  progress: { completed: boolean } | null,
+) {
+  if (stage !== "analyzed" && progress?.completed === false) return requestId ?? null;
+  if (stage !== "analyzed" && !progress && requestId) return requestId;
+  return crypto.randomUUID();
+}

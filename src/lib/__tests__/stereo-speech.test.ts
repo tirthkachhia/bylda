@@ -64,3 +64,44 @@ it("restores sample time across silence, preserves punctuation and abstains on u
     ),
   ).toThrow();
 });
+
+it("resumes a saved channel and rejects bad timing without publishing or logging any speech", async () => {
+  const { transcribeStereo } =
+    await import("../../../supabase/functions/_shared/coaching/stereo-speech");
+  const receipts: unknown[] = [];
+  let count = 0;
+  const request: typeof fetch = async (url) => {
+    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+    count++;
+    return Response.json({
+      usage: { type: "duration", seconds: 7 },
+      language: "english",
+      segments: [{ avg_logprob: -0.2, compression_ratio: 1, no_speech_prob: 0.01 }],
+      words: [
+        { word: "private", start: 1, end: 2 },
+        { word: "speech", start: 2, end: 99 },
+      ],
+      text: "private speech",
+    });
+  };
+  await expect(
+    transcribeStereo(
+      new Blob([sample()]),
+      "test",
+      async (r) => {
+        receipts.push(r);
+      },
+      request,
+      (i) => ({
+        load: async () =>
+          i === 0 ? { turns: [{ speaker: "0", text: "private", start: 0, end: 1 }] } : undefined,
+        save: async () => {
+          throw Error("unexpected checkpoint");
+        },
+      }),
+    ),
+  ).rejects.toThrow("quality");
+  expect(count).toEqual(1);
+  expect(receipts).toMatchObject([{ status: "failed", channelReason: "timing", billedSeconds: 7 }]);
+  expect(JSON.stringify(receipts)).not.toContain("private");
+});

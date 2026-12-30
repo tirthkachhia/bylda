@@ -352,6 +352,12 @@ Deno.serve(async (req: Request) => {
       // expiry so a concurrent delivery cannot immediately duplicate the call.
       return json({ ok: false, state: "retry_step" }, 503);
     }
+    // The queue retries an unsuccessful delivery. Avoid showing a terminal
+    // error and exposing a competing manual retry during that backoff.
+    if (nativeLease && body.last_attempt !== true && !analysisJobId) {
+      await releaseNative();
+      return json({ error: "Analysis step will retry" }, 502);
+    }
     await updateAnalysisJob("failed", message);
     return json({ error: message }, 502);
   };

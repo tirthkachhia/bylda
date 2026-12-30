@@ -27,6 +27,7 @@ async function channel(
   body.append("timestamp_granularities[]", "word");
   const start = Date.now();
   let billed: number | undefined,
+    channelReason: string | undefined,
     ok = false;
   try {
     const response = await send("https://api.openai.com/v1/audio/transcriptions", {
@@ -57,7 +58,15 @@ async function channel(
         if (phrases.has(phrase)) throw new Error("repetition");
         phrases.add(phrase);
       }
-    } catch {
+    } catch (e) {
+      // Never write raw model output, provider errors, or transcript text.
+      channelReason =
+        e instanceof Error &&
+        /^(?:incomplete|confidence|timing|ambiguous boundary|gap|silence|word|missing|coverage|repetition)$/.test(
+          e.message,
+        )
+          ? e.message.replace(" ", "_")
+          : "invalid";
       throw new DeferStereo("quality");
     }
     const result = { turns, usage: { seconds: billed } };
@@ -68,6 +77,7 @@ async function channel(
     await meter({
       model: timedModel,
       billedSeconds: billed,
+      channelReason,
       tokensIn: null,
       tokensOut: null,
       actualCostUsd: billed ? billed * 0.0001 : null,
