@@ -11,6 +11,12 @@ export function recordingError(error: string | null) {
       canReupload: false,
     };
   }
+  if (/^Gemini (?:generate|upload).*failed: (?:408|504|524)\b/i.test(error)) {
+    return {
+      message: "Transcription timed out. Your original recording is saved.",
+      canReupload: true,
+    };
+  }
   if (/Gemini|provider error|https?:|Bearer |\{/.test(error)) {
     return {
       message: "Recording processing was interrupted. Contact your administrator.",

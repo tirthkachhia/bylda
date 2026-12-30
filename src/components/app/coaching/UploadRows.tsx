@@ -18,12 +18,18 @@ function formatSize(bytes: number) {
 
 export function UploadRows({
   items,
+  representatives,
+  onAssign,
+  defaultRep,
   onTime,
   onRetry,
   onRemove,
   retryDisabled,
 }: {
   items: UploadItem[];
+  defaultRep: string;
+  representatives?: readonly { id: string; name: string }[];
+  onAssign?: (index: number, repId: string) => void;
   onRetry: (index: number) => void;
   retryDisabled: boolean;
   onTime?: (index: number, value: string, incomplete: boolean) => void;
@@ -32,7 +38,10 @@ export function UploadRows({
   if (!items.length) return null;
   const seen = new Set<string>();
   return (
-    <ul className="divide-y divide-by-border-engraved rounded-lg border border-by-border-engraved text-sm">
+    <ul
+      aria-label="Selected calls"
+      className="divide-y divide-by-border-engraved rounded-lg border border-by-border-engraved text-sm"
+    >
       {items.map((item, index) => {
         const key = JSON.stringify([item.file.name, item.file.size]);
         const duplicate = seen.has(key);
@@ -54,6 +63,30 @@ export function UploadRows({
             {item.status === "queued" && item.speakerHint && (
               <p className="col-span-2 text-xs">{item.speakerHint}</p>
             )}
+            {representatives &&
+              item.importId &&
+              (item.attempted || !onAssign ? (
+                <span className="col-span-2 text-xs">
+                  {item.assignedRepId
+                    ? (representatives.find((r) => r.id === item.assignedRepId)?.name ??
+                      "Representative unavailable")
+                    : defaultRep}
+                </span>
+              ) : (
+                <select
+                  className="col-span-2 min-w-0 rounded border text-xs"
+                  aria-label={"Representative for " + item.file.name}
+                  value={item.assignedRepId ?? ""}
+                  onChange={(e) => onAssign(index, e.target.value)}
+                >
+                  <option value="">Default · {defaultRep}</option>
+                  {representatives.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              ))}
             {onTime && item.status === "queued" && !item.callId && (
               <label className="col-span-2 flex flex-wrap items-center gap-2 text-xs">
                 Call time (optional)

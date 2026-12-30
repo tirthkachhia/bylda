@@ -453,8 +453,71 @@
     padding: 8px;
     font-size: 13px;
   }
+  .b2-modal .b2-upload[data-has-files="true"] > label {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 8px;
+    min-height: 0;
+    margin: 0;
+    padding: 6px 10px;
+  }
+  .b2-modal .b2-upload[data-has-files="true"] > label > .text-xs:not(input),
+  .b2-modal .b2-upload[data-has-files="true"] > label > svg {
+    display: none;
+  }
+  .b2-modal .b2-upload[data-has-files="true"] input[type="file"] {
+    flex: 1 1 180px;
+  }
+  .b2-modal .b2-upload .upload-queue ul {
+    max-height: clamp(105px, calc(100dvh - 515px), 340px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 8px 0;
+  }
+  .b2-modal .b2-upload .upload-queue li {
+    padding: 8px 12px;
+    gap: 4px 8px;
+    background: white;
+  }
+  .b2-modal .b2-upload .upload-queue :is(input, select) {
+    max-width: 100%;
+    padding: 4px 6px;
+    min-height: 32px;
+  }
+  .b2-modal .b2-upload .upload-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: #f8f9fa;
+    padding-block: 8px;
+    border-top: 1px solid var(--b2-line);
+  }
+  .b2-modal .b2-upload .upload-actions label {
+    display: flex;
+    align-items: flex-start;
+    margin: 0 0 10px;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .b2-modal .b2-upload .upload-actions input[type="checkbox"] {
+    min-height: 0;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    accent-color: var(--b2-action);
+  }
+  .b2-modal .b2-upload .upload-actions button.figma-button {
+    background: var(--b2-action);
+    color: white;
+    min-height: 38px;
+    padding: 8px 14px;
+    border-radius: 8px;
+  }
+  .b2-modal .b2-upload .upload-actions button:disabled {
+    opacity: 0.55;
+  }
   .b2-modal .b2-upload label {
-    padding: clamp(12px, 3vw, 24px);
+    padding: 0;
     overflow-wrap: anywhere;
   }
   .b2-modal .b2-upload [role="note"] {

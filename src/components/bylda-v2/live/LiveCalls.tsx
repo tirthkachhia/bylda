@@ -27,6 +27,7 @@ import {
   canonicalRunQuery,
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
+import { DuplicateRecordings } from "./DuplicateRecordings";
 import { RecordingRecovery } from "./RecordingRecovery";
 import { ReviewFindings } from "./ReviewFindings";
 import { MeasuredFingerprint } from "./MeasuredFingerprint";
@@ -364,6 +365,7 @@ export function LiveCalls() {
       <header className="studio-page-title">
         <h1>Calls</h1>
         <div className="studio-title-actions flex flex-wrap gap-2">
+          {c.manager && <DuplicateRecordings />}
           {c.manager && (
             <Action ref={outcomeTrigger} onClick={() => setImportOutcomes(true)}>
               Import outcomes
@@ -843,7 +845,12 @@ export function LiveCalls() {
           if (!transferring) setImporting(false);
         }}
       >
-        <LiveImport onImported={refreshCalls} busy={transferring} onBusyChange={setTransferring} />
+        <LiveImport
+          onViewCalls={() => setImporting(false)}
+          onImported={refreshCalls}
+          busy={transferring}
+          onBusyChange={setTransferring}
+        />
       </Modal>
       {c.manager && (
         <Modal
@@ -918,10 +925,12 @@ export function LiveCalls() {
   );
 }
 function LiveImport({
+  onViewCalls,
   onImported,
   busy,
   onBusyChange,
 }: {
+  onViewCalls: () => void;
   onImported: () => void;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -947,7 +956,9 @@ function LiveImport({
         {c.manager && (
           <Field label="Assign recordings to">
             <select disabled={busy} value={selected} onChange={(e) => setSelected(e.target.value)}>
-              <option value="">Choose a representative</option>
+              <option value="" disabled>
+                Choose a representative
+              </option>
               {reps.data?.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
@@ -958,7 +969,9 @@ function LiveImport({
         )}
         {rep ? (
           <BulkCallUpload
-            key={`${c.organizationId}:${c.userId}:${rep.id}`}
+            key={`${c.organizationId}:${c.userId}`}
+            onViewCalls={onViewCalls}
+            representatives={c.manager ? reps.data : undefined}
             organizationId={c.organizationId}
             userId={c.userId}
             repId={rep.id}
@@ -981,12 +994,11 @@ function LiveImport({
             {!c.manager
               ? "Your recording profile is unavailable. Ask your manager to check your team access."
               : reps.data?.length
-                ? "Import each rep’s files separately."
+                ? "Choose a default representative. You can assign individual files before uploading."
                 : "Add a rep profile to import without an invite."}
           </Notice>
         )}
       </QueryState>
-      {busy && <p role="status">Keep this window open during upload.</p>}
     </>
   );
 }

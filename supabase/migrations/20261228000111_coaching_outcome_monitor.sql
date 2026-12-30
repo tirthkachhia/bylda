@@ -54,5 +54,12 @@ begin
   return completed;
 end $$;
 revoke all on function coaching_ops.evaluate_outcomes() from public,anon,authenticated;
-select cron.schedule('bylda-coaching-outcomes','7,22,37,52 * * * *','select coaching_ops.evaluate_outcomes()');
+-- Fresh preview databases do not always have pg_cron installed.
+do $schedule$
+begin
+  if to_regnamespace('cron') is not null then
+    perform cron.schedule('bylda-coaching-outcomes','7,22,37,52 * * * *','select coaching_ops.evaluate_outcomes()');
+  end if;
+end
+$schedule$;
 commit;

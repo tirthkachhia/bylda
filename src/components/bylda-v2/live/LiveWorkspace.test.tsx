@@ -121,6 +121,17 @@ vi.mock("@tanstack/react-query", async () => {
     state.queryOptions.set(opts.queryKey[0], opts);
     const key = opts.queryKey[0];
     let data: unknown = [];
+    if (key === "duplicate-recordings")
+      data = [
+        {
+          id: "abcdef",
+          counted_id: "kept-123456",
+          uploaded_at: "2026-10-01",
+          rep_name: "Sam",
+          counted_rep: "Alex",
+          summary: "A review-only copy.",
+        },
+      ];
     if (key === "v2-review-outcomes") data = ["follow_up", "placed"];
     if (key === "recorded-outcomes" && (opts.queryKey[3] === call.id || opts.queryKey[3] === null))
       data = [
@@ -1145,6 +1156,27 @@ describe("PR #11 layout with the live backend", () => {
       end: "2023-01-15T00:00:00Z",
     });
     expect(generate.mock.calls[3][2]).not.toBe(generate.mock.calls[2][2]);
+  });
+  it("keeps duplicates out of the library and lets a manager open the counted recording", () => {
+    render("calls", false);
+    expect(host.textContent).not.toContain("Duplicate uploads");
+    expect(state.queryOptions.has("duplicate-recordings")).toBe(false);
+    render("calls", true);
+    expect(host.querySelector("tbody")?.textContent).not.toContain("A review-only copy.");
+    act(() =>
+      [...host.querySelectorAll("button")]
+        .find((b) => b.textContent === "Duplicate uploads (1)")!
+        .click(),
+    );
+    const modal = document.querySelector('[role="dialog"]')!;
+    act(() => modal.querySelector("summary")!.click());
+    expect(modal.textContent).toContain("A review-only copy.");
+    act(() =>
+      [...modal.querySelectorAll("button")]
+        .find((b) => b.textContent?.includes("Open counted call"))!
+        .click(),
+    );
+    expect(state.go).toHaveBeenCalledWith("call", undefined, "kept-123456");
   });
   it("sorts all calls before pagination and keeps comparison available", () => {
     render("calls");
