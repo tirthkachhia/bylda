@@ -13,6 +13,7 @@ import {
   transcribeOpenAI,
   RecordingError,
   type Receipt,
+  type SpeechCheckpoint,
 } from "../_shared/coaching/openai-audio.ts";
 
 function authorized(req: Request, secret: string) {
@@ -131,11 +132,36 @@ Deno.serve(async (req) => {
           windows || Deno.env.get("BYLDA_DISABLE_TIMED_AUDIO") === "true"
             ? undefined
             : await shortSignal(blob, ext).catch(() => undefined);
+        // Speaker assignment is separately billed and can fail after the
+        // audio request succeeds. A partial result must never be scoreable.
+        const tag = response.headers.get("etag");
+        const table = "coaching_transcription_windows";
+        const speech = (part: number): SpeechCheckpoint | undefined => {
+          if (!tag) return;
+          const version = JSON.stringify(["speech-v1", path, tag, blob.size, windows?.length ?? 1]);
+          return {
+            load: async () => {
+              const { data, error } = await db
+                .from(table)
+                .select("result")
+                .eq("call_id", call_id)
+                .eq("source_version", version)
+                .eq("part", part)
+                .maybeSingle();
+              if (error) throw new Error("Speech checkpoint unavailable");
+              return data?.result;
+            },
+            save: async (result) => {
+              const { error } = await db
+                .from(table)
+                .insert({ call_id, source_version: version, part, result });
+              if (error) throw new Error("Speech checkpoint save failed");
+            },
+          };
+        };
         const transcribeWindows = async (parts: NonNullable<typeof windows>) => {
-          const tag = response.headers.get("etag");
           if (!tag) throw new Error("Missing recording version");
           const version = JSON.stringify(["mp3-v1", path, tag, blob.size]);
-          const table = "coaching_transcription_windows";
           const { data, error } = await db
             .from(table)
             .select("part,result")
@@ -145,6 +171,7 @@ Deno.serve(async (req) => {
           const rows = new Map<number, Transcript>((data ?? []).map((r) => [r.part, r.result]));
           return transcribeLongMp3(parts, key, meter, monitored, {
             rows,
+            speech,
             save: async (part, result) => {
               const { error } = await db
                 .from(table)
@@ -162,6 +189,7 @@ Deno.serve(async (req) => {
               meter,
               monitored,
               signal,
+              speech(0),
             );
         const { error: save } = await db
           .from("call_transcripts")
@@ -175,7 +203,7 @@ Deno.serve(async (req) => {
           .eq("singleton", true)
           .gt("failures", 0)
           .lte("paused_until", new Date().toISOString());
-        if (windows)
+        if (tag)
           await db
             .from("coaching_transcription_windows")
             .delete()

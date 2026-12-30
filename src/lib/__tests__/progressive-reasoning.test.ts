@@ -110,3 +110,26 @@ it("only requests low reasoning for opted-in Terra and charges output tokens onc
     expect(r.actualCostUsd).toBeCloseTo(model === pilotModel ? 0.003 : 0.0003, 7);
   }
 });
+it("pins Standard for interactive calls and refuses GPT-5.4 mini before sending", async () => {
+  const options = {
+    model: pilotModel,
+    userPrompt: "example",
+    systemPrompt: "test",
+    tool: { name: "test", parameters: {}, description: "test" },
+  };
+  const send = vi.fn(async (_url: unknown, request?: RequestInit) => {
+    expect(JSON.parse(String(request?.body)).service_tier).toBe("default");
+    return Response.json({
+      model: pilotModel,
+      status: "completed",
+      service_tier: "default",
+      usage: { input_tokens: 100, output_tokens: 30 },
+      output: [{ type: "function_call", name: "test", arguments: "{}" }],
+    });
+  });
+  await coachingResponse(options, "stub", send);
+  for (const model of ["gpt-5.4-mini", "gpt-5.4-mini-2026-03-17"]) {
+    await expect(coachingResponse({ ...options, model }, "stub", send)).rejects.toThrow();
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+});

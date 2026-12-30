@@ -45,6 +45,11 @@ export function audioCost(usage?: Usage) {
   return (audio * 6 + text * 2.5 + output * 10) / 1e6;
 }
 type Segment = { speaker: string; start: number; end: number; text: string };
+export type SpeechResult = { turns: Segment[]; usage?: Usage };
+export type SpeechCheckpoint = {
+  load(): Promise<SpeechResult | undefined>;
+  save(result: SpeechResult): Promise<void>;
+};
 const unclear =
   "The speakers could not be identified reliably. Upload a TXT transcript labeled Rep and Customer.";
 function coalesce(input: unknown) {
@@ -88,55 +93,18 @@ export async function transcribeOpenAI(
   meter: (r: Receipt) => Promise<void>,
   send: typeof fetch = fetch,
   signal?: Signal,
+  checkpoint?: SpeechCheckpoint,
 ) {
   if (!audio.size || audio.size > maxAudioBytes || !Object.hasOwn(extensions, ext))
     throw new RecordingError("Choose a valid recording up to 25 MB or upload a TXT transcript.");
-  if (signal && ext === "mp3") {
+  const prior = await checkpoint?.load();
+  if (!prior && signal && ext === "mp3") {
     const quick = await timedSpeech(audio, signal, key, meter, send);
     if (quick)
       return buildTranscript(quick.turns, "R", "C", timedModel, quick.role_model, quick.usage);
   }
-  const form = new FormData();
-  form.set("model", audioModel);
-  form.set("response_format", "diarized_json");
-  form.set("chunking_strategy", "auto");
-  form.set("file", audio, "recording." + ext);
-  const start = Date.now();
-  let usage: Usage | undefined;
-  let turns: Segment[] = [];
-  try {
-    const response = await send("https://api.openai.com/v1/audio/transcriptions", {
-      method: "POST",
-      redirect: "error",
-      headers: { Authorization: "Bearer " + key },
-      body: form,
-      signal: AbortSignal.timeout(240000),
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      if ([401, 403].includes(response.status))
-        throw new RecordingError(
-          "Transcription credentials need administrator attention. The recording is saved.",
-        );
-      if ([400, 413, 422].includes(response.status))
-        throw new RecordingError(
-          "This recording could not be decoded. Try a shorter MP3 or a TXT transcript.",
-        );
-      throw new Error("Transcription unavailable");
-    }
-    const payload = await response.json();
-    usage = payload.usage;
-    turns = coalesce(payload.segments);
-  } finally {
-    await meter({
-      model: audioModel,
-      tokensIn: usage?.input_tokens ?? null,
-      tokensOut: usage?.output_tokens ?? null,
-      actualCostUsd: audioCost(usage),
-      durationMs: Date.now() - start,
-      status: turns.length ? "succeeded" : "failed",
-    });
-  }
+  const { turns, usage } = prior ?? (await recognizeSpeech(audio, ext, key, meter, send));
+  if (!prior) await checkpoint?.save({ turns, usage });
   // Diarization labels are not business roles. Ask only for indices, and use
   // the original audio segments as the sole source of words and timestamps.
   const labels = [...new Set(turns.map((t) => t.speaker))];
@@ -185,6 +153,56 @@ export async function transcribeOpenAI(
   });
   if (!identified) throw new RecordingError(unclear);
   return buildTranscript(turns, labels[rep], labels[customer], audioModel, result.model, usage);
+}
+async function recognizeSpeech(
+  audio: Blob,
+  ext: string,
+  key: string,
+  meter: (r: Receipt) => Promise<void>,
+  send: typeof fetch,
+): Promise<SpeechResult> {
+  const form = new FormData();
+  form.set("model", audioModel);
+  form.set("response_format", "diarized_json");
+  form.set("chunking_strategy", "auto");
+  form.set("file", audio, "recording." + ext);
+  const start = Date.now();
+  let usage: Usage | undefined;
+  let turns: Segment[] = [];
+  try {
+    const response = await send("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      redirect: "error",
+      headers: { Authorization: "Bearer " + key },
+      body: form,
+      signal: AbortSignal.timeout(240000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if ([401, 403].includes(response.status))
+        throw new RecordingError(
+          "Transcription credentials need administrator attention. The recording is saved.",
+        );
+      if ([400, 413, 422].includes(response.status))
+        throw new RecordingError(
+          "This recording could not be decoded. Try a shorter MP3 or a TXT transcript.",
+        );
+      throw new Error("Transcription unavailable");
+    }
+    const payload = await response.json();
+    usage = payload.usage;
+    turns = coalesce(payload.segments);
+  } finally {
+    await meter({
+      model: audioModel,
+      tokensIn: usage?.input_tokens ?? null,
+      tokensOut: usage?.output_tokens ?? null,
+      actualCostUsd: audioCost(usage),
+      durationMs: Date.now() - start,
+      status: turns.length ? "succeeded" : "failed",
+    });
+  }
+  return { turns, usage };
 }
 function buildTranscript(
   turns: Segment[],

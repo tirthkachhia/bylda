@@ -37,7 +37,8 @@ export async function coachingResponse(
     body: JSON.stringify({
       model,
       store: false,
-      ...(options.serviceTier === "flex" ? { service_tier: "flex" } : {}),
+      // Explicit standard pricing even if an administrator changes the project default.
+      service_tier: options.serviceTier === "flex" ? "flex" : "default",
       reasoning: {
         effort: model === pilotModel && options.reasoningEffort === "low" ? "low" : "none",
       },

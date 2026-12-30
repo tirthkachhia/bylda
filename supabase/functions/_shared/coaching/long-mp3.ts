@@ -1,4 +1,9 @@
-import { maxAudioBytes, RecordingError, transcribeOpenAI } from "./openai-audio.ts";
+import {
+  type SpeechCheckpoint,
+  maxAudioBytes,
+  RecordingError,
+  transcribeOpenAI,
+} from "./openai-audio.ts";
 import { flattenTranscript, toSpeakerSegments } from "./transcript-flatten.ts";
 
 // Older uploads predate browser compression. Cut only between MPEG Layer III
@@ -119,6 +124,7 @@ export async function transcribeLongMp3(
   send: typeof fetch = fetch,
   cache?: {
     rows: Map<number, Transcript>;
+    speech?: (index: number) => SpeechCheckpoint | undefined;
     save: (index: number, row: Transcript) => Promise<void>;
   },
 ) {
@@ -129,7 +135,15 @@ export async function transcribeLongMp3(
   const batch = missing.slice(0, cache ? 1 : 6);
   const results = await Promise.allSettled(
     batch.map(async (i) => {
-      const row = await transcribeOpenAI(parts[i].blob, "mp3", key, meter, send);
+      const row = await transcribeOpenAI(
+        parts[i].blob,
+        "mp3",
+        key,
+        meter,
+        send,
+        undefined,
+        cache?.speech?.(i),
+      );
       if (cache) await cache.save(i, row);
       rows.set(i, row);
     }),

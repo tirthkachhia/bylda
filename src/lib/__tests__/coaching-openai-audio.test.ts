@@ -86,3 +86,43 @@ it("does not truncate a recording above the provider limit", async () => {
   ).rejects.toThrow("25 MB");
   expect(send).not.toHaveBeenCalled();
 });
+it("resumes after a role provider failure without paying twice or publishing partial speech", async () => {
+  const { send, meter } = setup();
+  let stored:
+    | import("../../../supabase/functions/_shared/coaching/openai-audio").SpeechResult
+    | undefined;
+  const checkpoint = {
+    load: async () => stored,
+    save: vi.fn(async (data) => {
+      stored = structuredClone(data);
+    }),
+  };
+  const outage: typeof fetch = async (url, init) =>
+    String(url).endsWith("/responses") ? new Response(null, { status: 503 }) : send(url, init);
+  await expect(
+    transcribeOpenAI(file, "mp3", "test", meter, outage, undefined, checkpoint),
+  ).rejects.toThrow();
+  expect(checkpoint.save).toHaveBeenCalledTimes(1);
+  expect(stored?.turns).toHaveLength(3);
+  const result = await transcribeOpenAI(file, "mp3", "test", meter, send, undefined, checkpoint);
+  expect(result.structured_turns.map((t) => t.speaker)).toEqual(["customer", "rep", "unknown"]);
+  expect(result.structured_meta.usage).toEqual(usage);
+  expect(checkpoint.save).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls.filter(([url]) => String(url).endsWith("/transcriptions"))).toHaveLength(
+    1,
+  );
+});
+it("stops before billing if a paid checkpoint cannot be read", async () => {
+  const { send, meter } = setup();
+  const checkpoint = {
+    load: async () => {
+      throw new Error("unavailable");
+    },
+    save: vi.fn(),
+  };
+  await expect(
+    transcribeOpenAI(file, "mp3", "test", meter, send, undefined, checkpoint),
+  ).rejects.toThrow("unavailable");
+  expect(send).not.toHaveBeenCalled();
+  expect(meter).not.toHaveBeenCalled();
+});
