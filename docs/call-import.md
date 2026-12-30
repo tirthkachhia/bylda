@@ -16,6 +16,18 @@ Deploy the lease migration, `coaching-transcribe`, `coaching-canonical`, the wor
 
 Verify a fictional, unassigned call excluded from team metrics. Check for one saved transcript, correct speaker roles at the start and end, OpenAI usage receipts, completed analysis and a completed review. Keep rejection of unauthenticated requests covered.
 
+## Transcription capacity and recovery
+
+Apply the transcription-capacity and audio-daily-budget migrations. Deploy `coaching-audio-drain` and `coaching-transcribe` using the repository function settings. The former requires a one-use scheduler ticket. The latter still requires the worker secret and a matching live call lease. Both run server-side.
+
+On a new installation with pg_cron and pg_net, configure the scheduler once as the database administrator with `select bylda_cron.configure_audio('https://<project-ref>.supabase.co')` using the project's own URL. Check for one active `bylda-audio-drain` job. The scheduler checks for due work every 15 seconds. Project credentials never appear in cron commands.
+
+The worker claims one call before requesting transcription. The database serializes admission, allows four live recordings by default and persists overflow in `coaching_audio_waiting`. Successful imports and existing transcripts bypass paid transcription. An accepted dispatch gets a 15-minute reservation while it waits for Cloudflare. A lost dispatch receipt becomes eligible after two minutes. A worker claim lasts up to 20 minutes. Long recordings process one missing section per claim.
+
+When a provider rejects a request, check `coaching_audio_capacity` and the safe `pressure` fields on usage receipts. The queue honors Retry-After, reopens with a single probe and paces subsequent calls when an explicit daily ceiling is reported. A provider limit does not mean the audio is lost. Check billing only for quota errors. Do not bulk resend work that is waiting, leased, or already transcribed. Keep ambiguous speakers out of coaching until the roles can be verified.
+
+Validate recovery using one nonempty transcript, exchange scores, an insight and a completed canonical run per call. Reconcile the transcription and scoring receipts with the native and canonical inference events by call ID. Report unknown charges separately and check for duplicate outputs.
+
 ## Historical verification — 2026-09-28
 
 Upload form, global Storage setting, private bucket and worker now allow 100 MiB.

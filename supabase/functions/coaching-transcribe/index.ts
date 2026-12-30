@@ -1,3 +1,4 @@
+import { audioPressure, type Pressure } from "../_shared/coaching/audio-pressure.ts";
 import {
   recordingLimit,
   transcriptionWindows,
@@ -71,6 +72,18 @@ Deno.serve(async (req) => {
     .eq("user_id", user_id)
     .maybeSingle();
   if (lookup || !member) return new Response(null, { status: lookup ? 503 : 403 });
+  let pressure: Pressure | undefined;
+  const monitored: typeof fetch = async (input, init) => {
+    let response: Response;
+    try {
+      response = await fetch(input, init);
+    } catch (e) {
+      pressure = { reason: "transport", seconds: 60 };
+      throw e;
+    }
+    pressure = await audioPressure(response);
+    return response;
+  };
   const meter = async (r: Receipt) => {
     const { error } = await db.from("usage_events").insert({
       user_id,
@@ -86,7 +99,7 @@ Deno.serve(async (req) => {
       provider_name: "openai",
       actual_cost_usd: r.actualCostUsd,
       routing_reason: "coaching_transcriber",
-      metadata: { call_id, billed_seconds: r.billedSeconds },
+      metadata: { call_id, billed_seconds: r.billedSeconds, ...(pressure ? { pressure } : {}) },
     });
     if (error) console.error("Transcription receipt unavailable", error.code);
   };
@@ -130,7 +143,7 @@ Deno.serve(async (req) => {
             .eq("source_version", version);
           if (error) throw new Error("Checkpoint unavailable");
           const rows = new Map<number, Transcript>((data ?? []).map((r) => [r.part, r.result]));
-          return transcribeLongMp3(parts, key, meter, fetch, {
+          return transcribeLongMp3(parts, key, meter, monitored, {
             rows,
             save: async (part, result) => {
               const { error } = await db
@@ -147,7 +160,7 @@ Deno.serve(async (req) => {
               ext,
               key,
               meter,
-              fetch,
+              monitored,
               signal,
             );
         const { error: save } = await db
@@ -155,6 +168,13 @@ Deno.serve(async (req) => {
           .insert({ call_id, organization_id, ...row });
         if (save) throw new Error("Save failed");
         receipt = { saved: true };
+        await db.from("coaching_audio_waiting").delete().eq("call_id", call_id);
+        await db
+          .from("coaching_audio_capacity")
+          .update({ failures: 0, reason: null })
+          .eq("singleton", true)
+          .gt("failures", 0)
+          .lte("paused_until", new Date().toISOString());
         if (windows)
           await db
             .from("coaching_transcription_windows")
@@ -167,7 +187,25 @@ Deno.serve(async (req) => {
               () => console.error("Could not clear transcription checkpoints"),
             );
       } catch (e) {
+        if (e instanceof Error && e.message === "Continue transcribing remaining windows")
+          pressure = { reason: "window", seconds: 10 };
         receipt = e instanceof RecordingError ? { error: e.message } : { retry: true };
+        if (pressure) {
+          const { data: deferred } = await db.rpc("audio_backoff_budget", {
+            p_call: call_id,
+            p_delivery: delivery,
+            p_reason: pressure.reason,
+            p_daily: pressure.requestsPerDay ?? null,
+            p_seconds: pressure.seconds,
+          });
+          // The worker redelivers after 30s. The shared claim gate acknowledges
+          // the retry as busy while the durable queue owns the delayed attempt.
+          receipt = deferred
+            ? { retry: true }
+            : { error: "Transcription paused. Recording saved for review." };
+        } else if (e instanceof RecordingError) {
+          await db.from("coaching_audio_waiting").delete().eq("call_id", call_id);
+        }
       } finally {
         clearInterval(keepalive);
       }

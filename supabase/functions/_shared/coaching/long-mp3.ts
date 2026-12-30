@@ -126,7 +126,7 @@ export async function transcribeLongMp3(
   const missing = parts.map((_, i) => i).filter((i) => !rows.has(i));
   // Limit concurrent requests and return control to the queue between
   // batches. A retry resumes the original offsets and never pays for saved work.
-  const batch = missing.slice(0, 6);
+  const batch = missing.slice(0, cache ? 1 : 6);
   const results = await Promise.allSettled(
     batch.map(async (i) => {
       const row = await transcribeOpenAI(parts[i].blob, "mp3", key, meter, send);

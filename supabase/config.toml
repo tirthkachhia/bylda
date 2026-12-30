@@ -262,3 +262,7 @@ verify_jwt = true
 # Internal only. Authenticated by the queue secret and an active recording lease.
 [functions.coaching-transcribe]
 verify_jwt = false
+
+# One-use private scheduler ticket, consumed by the service role.
+[functions.coaching-audio-drain]
+verify_jwt = false

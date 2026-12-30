@@ -1,0 +1,96 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { it, expect } from "vitest";
+import { audioPressure } from "../../../supabase/functions/_shared/coaching/audio-pressure";
+it("distinguishes exhausted balance, request pacing and outages without persisting raw details", async () => {
+  const check = (code: string) =>
+    audioPressure(
+      Response.json(
+        { error: { code, message: "tokens per min, private details" } },
+        { status: 429, headers: { "retry-after": "82" } },
+      ),
+    );
+  const daily = await audioPressure(
+    Response.json(
+      {
+        error: {
+          message: "requests per day (RPD): Limit 1,250, Used 1250. Private customer data.",
+        },
+      },
+      { status: 429 },
+    ),
+  );
+  expect(daily).toEqual({
+    http: 429,
+    reason: "rate_limit",
+    seconds: 0,
+    limit: "requests per day",
+    requestsPerDay: 1250,
+  });
+  expect(await check("rate_limit_exceeded")).toEqual({
+    http: 429,
+    reason: "rate_limit",
+    seconds: 82,
+    limit: "tokens per min",
+  });
+  expect((await check("insufficient_quota"))?.reason).toBe("quota");
+  expect((await audioPressure(new Response(null, { status: 503 })))?.reason).toBe("upstream");
+  expect(await audioPressure(new Response(null, { status: 413 }))).toBeUndefined();
+});
+it("defers excess deliveries and makes one recovery probe, preserving completed calls", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+ create table calls(id uuid primary key,organization_id uuid,user_id uuid,metadata jsonb,excluded_from_metrics boolean default false);
+ create table call_transcripts(call_id uuid);create table call_insights(call_id uuid);
+ insert into calls select gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'{"audio_path":"file"}',false from generate_series(1,5);`);
+    for (const path of [
+      "20261114000002_transcription_claims",
+      "20261228000202_scheduled_function_tickets",
+      "20261230042200_transcription_capacity",
+      "20261230043100_audio_daily_budget",
+    ])
+      await db.exec(readFileSync("supabase/migrations/" + path + ".sql", "utf8"));
+    const calls = (await db.query<{ id: string }>("select id from calls")).rows;
+    const claim = async (i: number, d: string) =>
+      (
+        await db.query<{ state: string }>(
+          "select claim_coaching_transcription(id,organization_id,user_id,'file',$1) state from calls where id=$2",
+          [d, calls[i].id],
+        )
+      ).rows[0].state;
+    const drain = async () => (await db.query("select * from take_audio_queue()")).rows;
+    await db.exec("update coaching_audio_capacity set slots=1");
+    expect(await claim(0, "first")).toBe("claimed");
+    expect(await claim(0, "duplicate")).toBe("busy");
+    expect(await claim(1, "overflow")).toBe("busy");
+    expect(await drain()).toEqual([]);
+    await db.query("select audio_backoff($1,'first','rate_limit',90)", [calls[0].id]);
+    await db.query("select release_coaching_transcription($1,'first')", [calls[0].id]);
+    expect(await claim(2, "limited")).toBe("busy");
+    expect(await drain()).toEqual([]);
+    await db.exec("update coaching_audio_capacity set slots=4, paused_until=now()");
+    expect(await drain()).toHaveLength(1);
+    expect(await drain()).toHaveLength(0);
+    await db.query("insert into call_transcripts values($1)", [calls[1].id]);
+    expect(await claim(1, "replay")).toBe("saved");
+    expect(await claim(3, "probe")).toBe("claimed");
+    await db.query("select audio_backoff_budget($1,'probe','rate_limit',634,50)", [calls[3].id]);
+    await db.query("select release_coaching_transcription($1,'probe')", [calls[3].id]);
+    expect(await claim(4, "early")).toBe("busy");
+    await db.exec("update coaching_audio_capacity set paused_until=now(),failures=0");
+    expect(await claim(4, "ready")).toBe("claimed");
+    const wait = (
+      await db.query<{ seconds: number }>(
+        "select extract(epoch from (paused_until-now()))::int seconds from coaching_audio_capacity",
+      )
+    ).rows[0].seconds;
+    expect(wait).toBeGreaterThan(1720);
+    expect(await drain()).toHaveLength(0);
+    await db.exec("set role authenticated");
+    await expect(drain()).rejects.toThrow(/permission denied/);
+  } finally {
+    await db.close();
+  }
+}, 15000);

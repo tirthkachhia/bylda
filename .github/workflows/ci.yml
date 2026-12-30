@@ -32,6 +32,7 @@ jobs:
           supabase/functions/coaching-canonical/index.ts
           supabase/functions/coaching-practice/index.ts
           supabase/functions/coaching-transcribe/index.ts
+          supabase/functions/coaching-audio-drain/index.ts
           supabase/functions/coaching-rescore/index.ts
           supabase/functions/coaching-analyze/index.ts
           supabase/functions/send-email/index.ts
