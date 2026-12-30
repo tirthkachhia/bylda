@@ -64,6 +64,18 @@ export async function mp3Parts(audio: Blob, byteLimit = 22_000_000, secondLimit 
   });
 }
 
+// Browser compression can make an hour-long call smaller than 25 MB.
+// Keep the single-request path for short or nonstandard provider-compatible MP3s.
+export async function transcriptionWindows(audio: Blob) {
+  try {
+    const parts = await mp3Parts(audio);
+    return parts.length > 1 ? parts : undefined;
+  } catch (error) {
+    if (error instanceof RecordingError && audio.size <= maxAudioBytes) return;
+    throw error;
+  }
+}
+
 function timestamp(seconds: number) {
   const ms = Math.round(seconds * 1000);
   return (
@@ -101,7 +113,7 @@ export function mergeParts(parts: { offset: number; duration: number; row: Trans
 // Each window resolves its own speaker labels. Never join raw A/B labels
 // across requests or publish a partial transcript if a window failed.
 export async function transcribeLongMp3(
-  audio: Blob,
+  parts: Awaited<ReturnType<typeof mp3Parts>>,
   key: string,
   meter: Parameters<typeof transcribeOpenAI>[3],
   send: typeof fetch = fetch,
@@ -110,7 +122,6 @@ export async function transcribeLongMp3(
     save: (index: number, row: Transcript) => Promise<void>;
   },
 ) {
-  const parts = await mp3Parts(audio);
   const rows = cache?.rows ?? new Map<number, Transcript>();
   const missing = parts.map((_, i) => i).filter((i) => !rows.has(i));
   // Limit concurrent requests and return control to the queue between

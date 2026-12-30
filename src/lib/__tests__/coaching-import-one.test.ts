@@ -299,3 +299,28 @@ it("encodes the whole recording as a bounded mono MP3", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("skips byte-identical live batch selections even if renamed, while retaining same-size edits", async () => {
+  const skipped = vi.fn();
+  const first = new File(["abc"], "one.mp3");
+  const items = await queueRecordings(
+    [],
+    [first, new File(["abc"], "two.mp3"), new File(["abd"], "one.mp3")],
+    skipped,
+  );
+  expect(items.map((item) => item.status)).toEqual(["queued", "queued"]);
+  expect(skipped).toHaveBeenCalledWith("two.mp3");
+  items[0].status = "queued_transcription";
+  items[1].status = "failed";
+  items[1].assignedRepId = "original";
+  items[1].attempted = true;
+  const appended = await queueRecordings(items, [first, new File(["abd"], "one.mp3")], skipped);
+  expect(appended).toHaveLength(2);
+  expect(appended[1]).toMatchObject({
+    status: "queued",
+    importId: items[1].importId,
+    assignedRepId: "original",
+    attempted: true,
+  });
+  expect(skipped).toHaveBeenCalledTimes(2);
+});

@@ -1,5 +1,6 @@
 import {
   recordingLimit,
+  transcriptionWindows,
   transcribeLongMp3,
   type Transcript,
 } from "../_shared/coaching/long-mp3.ts";
@@ -112,12 +113,12 @@ Deno.serve(async (req) => {
           );
         }
         const blob = await response.blob();
+        const windows = ext === "mp3" ? await transcriptionWindows(blob) : undefined;
         const signal =
-          Deno.env.get("BYLDA_DISABLE_TIMED_AUDIO") === "true"
+          windows || Deno.env.get("BYLDA_DISABLE_TIMED_AUDIO") === "true"
             ? undefined
             : await shortSignal(blob, ext).catch(() => undefined);
-        const large = ext === "mp3" && blob.size > maxAudioBytes;
-        const transcribeWindows = async () => {
+        const transcribeWindows = async (parts: NonNullable<typeof windows>) => {
           const tag = response.headers.get("etag");
           if (!tag) throw new Error("Missing recording version");
           const version = JSON.stringify(["mp3-v1", path, tag, blob.size]);
@@ -129,7 +130,7 @@ Deno.serve(async (req) => {
             .eq("source_version", version);
           if (error) throw new Error("Checkpoint unavailable");
           const rows = new Map<number, Transcript>((data ?? []).map((r) => [r.part, r.result]));
-          return transcribeLongMp3(blob, key, meter, fetch, {
+          return transcribeLongMp3(parts, key, meter, fetch, {
             rows,
             save: async (part, result) => {
               const { error } = await db
@@ -139,8 +140,8 @@ Deno.serve(async (req) => {
             },
           });
         };
-        const row = large
-          ? await transcribeWindows()
+        const row = windows
+          ? await transcribeWindows(windows)
           : await transcribeOpenAI(
               blob.slice(0, blob.size, extensions[ext]),
               ext,
@@ -154,7 +155,7 @@ Deno.serve(async (req) => {
           .insert({ call_id, organization_id, ...row });
         if (save) throw new Error("Save failed");
         receipt = { saved: true };
-        if (large)
+        if (windows)
           await db
             .from("coaching_transcription_windows")
             .delete()

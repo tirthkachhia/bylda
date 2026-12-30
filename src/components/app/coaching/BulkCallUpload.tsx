@@ -14,20 +14,41 @@ import { uploadCallAudio } from "@/lib/coaching/upload-audio";
 
 const deps: ImportDeps = {
   upload: uploadCallAudio,
-  invoke: (name, body) => supabase.functions.invoke(name, { body }),
+  invoke: (name, body) => supabase.functions.invoke(name, { body, timeout: 90000 }),
 };
 
-/**
- * Choose many recordings for the rep selected on the page, confirm permission,
- * then run the existing upload → import-call → analyze-call flow for each file
- * in turn. Progress is browser-local; keep the tab open until every row settles.
- */
+// Keep two transfers moving, but only decode one large recording at a time.
+async function transferBatch(
+  rows: UploadItem[],
+  indices: number[],
+  transfer: (index: number) => Promise<void>,
+) {
+  let compressing = false;
+  const large = (i: number) => !rows[i].audioUploaded && rows[i].file.size > 25_000_000;
+  async function work() {
+    while (indices.length) {
+      const next = indices.findIndex((i) => !compressing || !large(i));
+      if (next < 0) return;
+      const [index] = indices.splice(next, 1);
+      if (large(index)) compressing = true;
+      try {
+        await transfer(index);
+      } finally {
+        if (large(index)) compressing = false;
+      }
+    }
+  }
+  await Promise.all([work(), work()]);
+}
+
 export function BulkCallUpload({
   organizationId,
   userId,
   repId,
   repName,
   onImported,
+  onViewCalls,
+  representatives,
   onBusyChange,
   personal = false,
   embedded = false,
@@ -37,6 +58,8 @@ export function BulkCallUpload({
   repId: string;
   repName: string;
   onImported: () => void;
+  onViewCalls?: () => void;
+  representatives?: readonly { id: string; name: string }[];
   onBusyChange?: (busy: boolean) => void;
   personal?: boolean;
   embedded?: boolean;
@@ -44,7 +67,9 @@ export function BulkCallUpload({
   const active = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<UploadItem[]>([]);
-  const [consent, setConsent] = useState(false);
+  const [consentFor, setConsentFor] = useState<string | null>(null);
+  const consent = !!repId && consentFor === repId;
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -66,9 +91,17 @@ export function BulkCallUpload({
     active.current = true;
     setSelecting(true);
     onBusyChange?.(true);
-    setConsent(false);
+    setConsentFor(null);
     try {
-      setItems(await queueRecordings(items, selection));
+      const duplicates: string[] = [];
+      setItems(
+        await queueRecordings(
+          items,
+          selection,
+          embedded ? (name) => duplicates.push(name) : undefined,
+        ),
+      );
+      setSkipped(duplicates);
     } finally {
       setSelecting(false);
       active.current = false;
@@ -76,37 +109,48 @@ export function BulkCallUpload({
     }
   }
 
-  async function start(retryIndex?: number) {
-    if (
-      active.current ||
-      running ||
-      selecting ||
-      !consent ||
-      (retryIndex === undefined && !canStart)
-    )
-      return;
+  const queued = items.filter((item) => item.status === "queued");
+  const ready = queued.filter((item) => !item.timeError).length;
+  const failed = items.filter((item) => item.status === "failed" && item.importId).length;
+  const canStart = consent && !running && !selecting;
+
+  async function start(retry?: number | "failed") {
+    if (active.current || !canStart) return;
+    const indices = items.flatMap((item, i) => {
+      const eligible =
+        retry === undefined
+          ? item.status === "queued" && !item.timeError
+          : item.status === "failed" && item.importId && (retry === "failed" || retry === i);
+      return eligible ? [i] : [];
+    });
+    if (!indices.length) return;
     active.current = true;
     setRunning(true);
     onBusyChange?.(true);
     try {
-      for (let i = 0; i < items.length; i++) {
+      await transferBatch(items, indices, async (i) => {
         const item = items[i];
-        if (retryIndex !== undefined) {
-          if (i !== retryIndex || item.status !== "failed" || !item.importId) continue;
-        } else if (item.status !== "queued") continue;
-        updateItem(i, { status: "uploading", progress: undefined, message: undefined });
+        // Retrying a lost receipt must preserve the original assignment.
+        const assigned = item.assignedRepId || repId;
+        updateItem(i, {
+          assignedRepId: assigned,
+          attempted: true,
+          status: "uploading",
+          progress: undefined,
+          message: undefined,
+        });
         try {
           const result = await importRecording(
             {
-              file: items[i].file,
-              startedAt: items[i].startedAt,
-              importId: items[i].importId,
-              audioUploaded: items[i].audioUploaded,
+              file: item.file,
+              startedAt: item.startedAt,
+              importId: item.importId,
+              audioUploaded: item.audioUploaded,
               onAudioUploaded: () => updateItem(i, { audioUploaded: true }),
               onCallSaved: (callId) => updateItem(i, { callId }),
               organizationId,
               userId,
-              repId,
+              repId: assigned,
               onProgress: (uploaded, total) => {
                 if (total > 0) updateItem(i, { progress: Math.min(1, uploaded / total) });
               },
@@ -123,7 +167,7 @@ export function BulkCallUpload({
             message: error instanceof Error ? error.message : "Import failed",
           });
         }
-      }
+      });
     } finally {
       setRunning(false);
       active.current = false;
@@ -132,20 +176,15 @@ export function BulkCallUpload({
     onImported();
   }
 
-  const queued = items.filter((item) => item.status === "queued").length;
   const saved = items.filter((item) => item.callId);
   const completed = items.filter(
     (item) => item.status !== "queued" && item.status !== "uploading" && item.importId,
   ).length;
-  const canStart =
-    consent &&
-    queued > 0 &&
-    !running &&
-    !selecting &&
-    !items.some((item) => item.status === "queued" && item.timeError);
-
   return (
-    <section className={embedded ? "b2-upload" : "page30-glass page30-setup-panel"}>
+    <section
+      data-has-files={items.length > 0}
+      className={embedded ? "b2-upload" : "page30-glass page30-setup-panel"}
+    >
       <div>
         {!embedded && <h2>{personal ? "Add your calls" : `Upload calls for ${repName}`}</h2>}
         {!embedded && (
@@ -174,7 +213,9 @@ export function BulkCallUpload({
         }}
       >
         <Upload size={24} className="text-by-text-secondary" />
-        <span className="font-medium">Drop files or choose below</span>
+        <span className="font-medium">
+          {items.length ? "Add more files" : "Drop files or choose multiple calls below"}
+        </span>
         <span className="text-xs text-by-text-tertiary">
           MP3, MP4, M4A, WAV, WebM, OGG or FLAC · 100 MB each
           <br />
@@ -193,22 +234,34 @@ export function BulkCallUpload({
           onChange={(event) => void choose(event.target.files)}
         />
       </label>
-      <details className="mt-3 text-xs">
-        <summary className="cursor-pointer font-medium">How to format a TXT transcript</summary>
-        <p className="mt-2">
-          Put each speaker on a new line. Use Rep: and Buyer: to show who said what.
-        </p>
-        <p className="mt-2">
-          Rep: What takes the most time today?
-          <br />
-          Buyer: We enter every order twice.
-        </p>
-      </details>
-      <div className="mt-4">
+      {!items.length && (
+        <details className="mt-3 text-xs">
+          <summary className="cursor-pointer font-medium">How to format a TXT transcript</summary>
+          <p className="mt-2">
+            Put each speaker on a new line. Use Rep: and Buyer: to show who said what.
+          </p>
+          <p className="mt-2">
+            Rep: What takes the most time today?
+            <br />
+            Buyer: We enter every order twice.
+          </p>
+        </details>
+      )}
+      <div className="upload-queue">
         <UploadRows
+          representatives={representatives}
+          defaultRep={repName}
+          onAssign={
+            running || selecting
+              ? undefined
+              : (index, assignedRepId) => {
+                  setConsentFor(null);
+                  updateItem(index, { assignedRepId });
+                }
+          }
           items={items}
           onRetry={(index) => void start(index)}
-          retryDisabled={running || selecting || !consent}
+          retryDisabled={!canStart}
           onRemove={
             running || selecting
               ? undefined
@@ -226,10 +279,21 @@ export function BulkCallUpload({
                   })
           }
         />
-        {queued > 0 && (
+        {queued.length > ready && (
+          <p role="alert" className="text-xs">
+            Files with invalid times will stay here. Correct or clear their times to upload them.
+          </p>
+        )}
+        {queued.length > 0 && !running && (
           <p className="text-xs">
-            Enter the original time ({Intl.DateTimeFormat().resolvedOptions().timeZone}) for
-            coaching history and sales results. Leave it blank if unknown.
+            Times are optional ({Intl.DateTimeFormat().resolvedOptions().timeZone}).
+          </p>
+        )}
+        {skipped.length > 0 && (
+          <p role="status" className="text-xs">
+            Already in this batch, skipped {skipped.length}{" "}
+            {skipped.length === 1 ? "copy" : "copies"} ({skipped[0]}
+            {skipped.length > 1 ? "…" : ""}).
           </p>
         )}
         {selecting && <p role="status">Checking selected files…</p>}
@@ -276,49 +340,69 @@ export function BulkCallUpload({
                 {items.length === 1 ? "Open call review" : "Review " + item.file.name}
               </Link>
             ))}
-          <Link className="figma-button" to="/app/crm/calls" search={{ view: "status" }}>
-            View recording status
-          </Link>
+          {onViewCalls ? (
+            <button type="button" className="figma-button" onClick={onViewCalls}>
+              View calls
+            </button>
+          ) : (
+            <Link className="figma-button" to="/app/crm/calls" search={{ view: "status" }}>
+              View recording status
+            </Link>
+          )}
         </div>
       )}
-      {(queued > 0 ||
-        items.some((item) => item.status === "failed" && item.importId) ||
-        running) && (
-        <label className="my-4 flex items-start gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={consent}
-            disabled={running || selecting}
-            onChange={(event) => setConsent(event.target.checked)}
-          />
-          I have permission to upload and process these files and share them with this workspace.
-        </label>
+      {items.length > 0 && (
+        <div className="upload-actions">
+          {(queued.length > 0 || failed > 0 || running) && (
+            <label className="my-4 flex items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={consent}
+                disabled={running || selecting}
+                onChange={(event) => setConsentFor(event.target.checked ? repId : null)}
+              />
+              I have permission to upload and process these files and share them with this
+              workspace.
+            </label>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {(running || queued.length > 0) && (
+              <button
+                type="button"
+                disabled={!canStart || !ready}
+                onClick={() => void start()}
+                className="figma-button page30-primary"
+              >
+                <Upload className="h-4 w-4" />
+                {running ? "Importing…" : `Upload ${ready} ${ready === 1 ? "file" : "files"}`}
+              </button>
+            )}
+            {!running && failed > 0 && (
+              <button
+                type="button"
+                className="figma-button"
+                disabled={!canStart}
+                onClick={() => void start("failed")}
+              >
+                Retry failed ({failed})
+              </button>
+            )}
+            {!running && !selecting && (
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => {
+                  setConsentFor(null);
+                  setItems([]);
+                  setSkipped([]);
+                }}
+              >
+                Clear list
+              </button>
+            )}
+          </div>
+        </div>
       )}
-      <div className="flex items-center gap-3">
-        {(running || queued > 0) && (
-          <button
-            type="button"
-            disabled={!canStart}
-            onClick={() => void start()}
-            className="figma-button page30-primary"
-          >
-            <Upload className="h-4 w-4" />
-            {running ? "Importing…" : `Upload ${queued} ${queued === 1 ? "file" : "files"}`}
-          </button>
-        )}
-        {!running && !selecting && items.length > 0 && (
-          <button
-            type="button"
-            className="text-sm underline"
-            onClick={() => {
-              setConsent(false);
-              setItems([]);
-            }}
-          >
-            Clear list
-          </button>
-        )}
-      </div>
     </section>
   );
 }

@@ -142,10 +142,10 @@ export async function importRecording(input: ImportInput, deps: ImportDeps): Pro
   return { callId: importId, status: "queued_analysis" };
 }
 
-// A newly selected File can have a different timestamp. Compare only retry
-// candidates, in bounded chunks, so an edited file gets a separate identity.
+// Compare contents in bounded chunks. Same-size edits are separate calls.
 async function sameRecording(previous: File, next: File) {
-  if (previous.name !== next.name || previous.size !== next.size) return false;
+  if (previous === next) return true;
+  if (previous.size !== next.size) return false;
   const chunk = 1024 * 1024;
   for (let i = 0; i < next.size; i += chunk) {
     const [left, right] = await Promise.all(
@@ -159,9 +159,13 @@ async function sameRecording(previous: File, next: File) {
 }
 
 /** Only an unfinished row in this uploader can be resumed, once per selection. */
-export async function queueRecordings(current: UploadItem[], files: File[]): Promise<UploadItem[]> {
+export async function queueRecordings(
+  current: UploadItem[],
+  files: File[],
+  onDuplicate?: (name: string) => void,
+): Promise<UploadItem[]> {
   const items = [...current];
-  for (const file of files) {
+  nextFile: for (const file of files) {
     try {
       const type = validateImportFile(file);
       let speakerHint: string | undefined;
@@ -179,20 +183,29 @@ export async function queueRecordings(current: UploadItem[], files: File[]): Pro
       }
       let retry = -1;
       for (const [index, item] of items.entries()) {
-        if (item.status === "failed" && item.importId && (await sameRecording(item.file, file))) {
-          retry = index;
-          break;
+        if (!item.importId) continue;
+        if (item.status === "failed") {
+          if (item.file.name === file.name && (await sameRecording(item.file, file))) {
+            retry = index;
+            break;
+          }
+        } else if (onDuplicate && (await sameRecording(item.file, file))) {
+          onDuplicate(file.name);
+          continue nextFile;
         }
       }
       if (retry === -1) {
         items.push({ file, status: "queued", importId: crypto.randomUUID(), speakerHint });
       } else {
-        const { importId, audioUploaded, startedAt, callId } = items[retry];
+        const { importId, audioUploaded, startedAt, callId, assignedRepId, attempted } =
+          items[retry];
         items[retry] = {
           file,
           status: "queued",
           importId,
           audioUploaded,
+          assignedRepId,
+          attempted,
           startedAt,
           callId,
           speakerHint,

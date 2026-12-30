@@ -2,6 +2,7 @@
 import { expect, it, vi } from "vitest";
 import {
   mp3Parts,
+  transcriptionWindows,
   mergeParts,
   transcribeLongMp3,
 } from "../../../supabase/functions/_shared/coaching/long-mp3";
@@ -29,12 +30,35 @@ it("splits legacy recordings on MP3 frames and accounts for padding and ID3 meta
   ).toBe(true);
 });
 it("fails closed on a truncated or invalid MP3 without contacting a provider", async () => {
-  const send = vi.fn();
-  await expect(transcribeLongMp3(sample(4).slice(0, -10), "key", vi.fn(), send)).rejects.toThrow(
+  await expect(mp3Parts(sample(4).slice(0, -10))).rejects.toThrow("split");
+  await expect(mp3Parts(new Blob(["invalid"]))).rejects.toThrow("split");
+  expect(await transcriptionWindows(sample(4))).toBeUndefined();
+  expect(await transcriptionWindows(new Blob(["nonstandard"]))).toBeUndefined();
+  await expect(transcriptionWindows(new Blob([new Uint8Array(25_000_001)]))).rejects.toThrow(
     "split",
   );
-  await expect(mp3Parts(new Blob(["invalid"]))).rejects.toThrow("split");
+});
+it("windows long compressed MP3s by duration and reuses durable windows", async () => {
+  const audio = sample(10000);
+  expect(audio.size).toBeLessThan(25_000_000);
+  const parts = await transcriptionWindows(audio);
+  expect(parts).toHaveLength(2);
+  const row = {
+    structured_meta: {},
+    structured_turns: [{ index: 0, start_s: 0, end_s: 1, speaker: "rep", text: "Hello" }],
+  } as Awaited<ReturnType<typeof transcribeOpenAI>>;
+  const send = vi.fn();
+  const cache = {
+    rows: new Map([
+      [1, row],
+      [0, row],
+    ]),
+    save: vi.fn(),
+  };
+  const result = await transcribeLongMp3(parts!, "key", vi.fn(), send, cache);
+  expect(result.structured_turns[1].start_s).toBeCloseTo((5000 * 1152) / 44100);
   expect(send).not.toHaveBeenCalled();
+  expect(cache.save).not.toHaveBeenCalled();
 });
 it("indexes and offsets every turn on the original timeline without changing words or speaker roles", () => {
   const row = {

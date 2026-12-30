@@ -221,3 +221,98 @@ it("protects in-flight uploads and releases the page once processing is queued",
     host.remove();
   }
 });
+
+it("keeps a mixed batch moving behind a stalled file and retries only failed calls under the original reps", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onImported = vi.fn();
+  const reps = [
+    { id: "a", name: "A" },
+    { id: "b", name: "B" },
+  ];
+  const render = (repId: string) =>
+    act(() =>
+      root.render(
+        <BulkCallUpload
+          embedded
+          representatives={reps}
+          organizationId="org"
+          userId="u"
+          repId={repId}
+          repName={repId.toUpperCase()}
+          onImported={onImported}
+        />,
+      ),
+    );
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
+  const consent = () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  let finish!: () => void;
+  deps.upload.mockResolvedValue({ error: null }).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ error: null });
+      }),
+  );
+  const failure = { data: null, error: new Error("lost receipt") };
+  deps.invoke
+    .mockResolvedValue({ data: { coaching_stage: "queued" }, error: null })
+    .mockResolvedValueOnce(failure)
+    .mockResolvedValueOnce(failure);
+  try {
+    render("a");
+    const pick = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(pick.multiple).toBe(true);
+    const files = ["a", "bb", "ccc", "dddd", "eeeee"].map(
+      (name) => new File([name], name + ".mp3"),
+    );
+    Object.defineProperty(pick, "files", { value: [...files, files[0]] });
+    await act(async () => {
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.querySelectorAll("li")).toHaveLength(5);
+    expect(host.textContent).toContain("skipped 1 copy");
+    act(() => consent().click());
+    render("b");
+    expect(consent().checked).toBe(false);
+    const override = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Representative for bb.mp3"]',
+    )!;
+    act(() => {
+      override.value = "a";
+      override.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const time = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Call time for eeeee.mp3"]',
+    )!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        time,
+        "2099-01-01T15:00",
+      );
+      time.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => consent().click());
+    await act(async () => button("Upload 4 files").click());
+    expect(deps.invoke).toHaveBeenCalledTimes(3);
+    expect(onImported).not.toHaveBeenCalled();
+    expect(deps.invoke.mock.calls.map(([, o]) => o.body.rep_id)).toEqual(["a", "b", "b"]);
+    await act(async () => finish());
+    expect(onImported).toHaveBeenCalledTimes(1);
+    expect(deps.upload).toHaveBeenCalledTimes(4);
+    render("a");
+    expect(button("Retry failed (2)").disabled).toBe(true);
+    act(() => consent().click());
+    await act(async () => button("Retry failed (2)").click());
+    expect(deps.upload).toHaveBeenCalledTimes(4);
+    expect(deps.invoke.mock.calls.slice(4)).toEqual(deps.invoke.mock.calls.slice(0, 2));
+    expect(onImported).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain("4 calls saved");
+    expect(host.textContent).toContain("in the past");
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});

@@ -1,8 +1,14 @@
 # Manual call import
 
+## Uploading multiple calls
+
+Choose a default representative, then select or drop several files. Managers can override the representative for each file before starting. The live importer skips byte-identical selections within the open batch. Correct invalid times or file types independently. Confirm permission and leave the dialog open until the transfers finish. Two transfers can run together with at most one local audio conversion. Retry failed files in the same list to keep their original assignment, storage path and import ID. Clearing the list starts a new batch.
+
 ## Production recording path — 2026-12-28
 
 The manual uploader accepts recordings up to 100 MiB. Files over 25 MB are decoded locally and encoded to a mono MP3 before upload. The compressed version is the stored recording. If the browser cannot decode the source or fit the full call into 25 MB, the user can supply a smaller recording or a labeled TXT transcript. Other clients should send files up to 25 MB. No path should truncate audio.
+
+Apply both the transcription window and recording duplicate migrations before deployment. The transcriber splits supported long MP3s on frame boundaries into up to 18 sections of approximately four minutes each. It checkpoints sections against the storage version and publishes the transcript only after every section succeeds. Managers can review copies explicitly mapped to an identical recording in Calls. These copies are excluded from aggregate metrics.
 
 The authenticated importer checks membership and permission, saves the call and queues its stable ID. The Cloudflare worker claims the recording and sends only the ID and lease identifier to the internal Supabase function `coaching-transcribe`. That endpoint checks the worker credential, lease, uploader membership, consent and storage path. It sends the recording to OpenAI for speaker separation. A second OpenAI request maps speaker labels to sales roles. If the roles are ambiguous, Bylda asks for a labeled transcript. Saved transcripts go through the existing scoring and coaching queues. TXT imports bypass audio transcription.
 

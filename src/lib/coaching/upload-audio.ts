@@ -73,6 +73,13 @@ export async function uploadAudioResumable(input: {
         }
         request.setHeader("authorization", `Bearer ${token}`);
         request.setHeader("x-upsert", "false");
+        // TUS retries network errors, but its XHR adapter only listens for
+        // load and error. Route a stalled chunk through the same recovery path.
+        const xhr = request.getUnderlyingObject();
+        if (typeof XMLHttpRequest !== "undefined" && xhr instanceof XMLHttpRequest) {
+          xhr.timeout = 180_000;
+          xhr.ontimeout = (event) => xhr.onerror?.(event);
+        }
       },
       onProgress: input.onProgress,
       onError: reject,
