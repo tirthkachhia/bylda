@@ -74,5 +74,12 @@ begin
 end $$;
 revoke all on function coaching_ops.check_health() from public,anon,authenticated;
 select coaching_ops.check_health();
-select cron.schedule('bylda-coaching-health','*/5 * * * *','select coaching_ops.check_health()');
+-- Fresh preview databases do not always have pg_cron installed.
+do $schedule$
+begin
+  if to_regnamespace('cron') is not null then
+    perform cron.schedule('bylda-coaching-health','*/5 * * * *','select coaching_ops.check_health()');
+  end if;
+end
+$schedule$;
 commit;
