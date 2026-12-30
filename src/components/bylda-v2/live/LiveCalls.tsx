@@ -27,6 +27,7 @@ import {
   canonicalRunQuery,
   canonicalObservationsQuery,
 } from "@/lib/bylda-v2/canonical";
+import { DuplicateRecordings } from "./DuplicateRecordings";
 import { RecordingRecovery } from "./RecordingRecovery";
 import { ReviewFindings } from "./ReviewFindings";
 import { MeasuredFingerprint } from "./MeasuredFingerprint";
@@ -364,6 +365,7 @@ export function LiveCalls() {
       <header className="studio-page-title">
         <h1>Calls</h1>
         <div className="studio-title-actions flex flex-wrap gap-2">
+          {c.manager && <DuplicateRecordings />}
           {c.manager && (
             <Action ref={outcomeTrigger} onClick={() => setImportOutcomes(true)}>
               Import outcomes

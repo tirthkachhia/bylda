@@ -1,3 +1,8 @@
+import {
+  recordingLimit,
+  transcribeLongMp3,
+  type Transcript,
+} from "../_shared/coaching/long-mp3.ts";
 import { shortSignal } from "../_shared/coaching/mp3-signal.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import {
@@ -97,7 +102,10 @@ Deno.serve(async (req) => {
           signal: AbortSignal.timeout(60000),
         });
         if (!response.ok || !response.body) throw new Error("Recording unavailable");
-        if (Number(response.headers.get("content-length")) > maxAudioBytes) {
+        if (
+          Number(response.headers.get("content-length")) >
+          (ext === "mp3" ? recordingLimit : maxAudioBytes)
+        ) {
           await response.body.cancel();
           throw new RecordingError(
             "Your recording is saved. Choose a compressed file up to 25 MB or upload a TXT transcript.",
@@ -108,19 +116,55 @@ Deno.serve(async (req) => {
           Deno.env.get("BYLDA_DISABLE_TIMED_AUDIO") === "true"
             ? undefined
             : await shortSignal(blob, ext).catch(() => undefined);
-        const row = await transcribeOpenAI(
-          blob.slice(0, blob.size, extensions[ext]),
-          ext,
-          key,
-          meter,
-          fetch,
-          signal,
-        );
+        const large = ext === "mp3" && blob.size > maxAudioBytes;
+        const transcribeWindows = async () => {
+          const tag = response.headers.get("etag");
+          if (!tag) throw new Error("Missing recording version");
+          const version = JSON.stringify(["mp3-v1", path, tag, blob.size]);
+          const table = "coaching_transcription_windows";
+          const { data, error } = await db
+            .from(table)
+            .select("part,result")
+            .eq("call_id", call_id)
+            .eq("source_version", version);
+          if (error) throw new Error("Checkpoint unavailable");
+          const rows = new Map<number, Transcript>((data ?? []).map((r) => [r.part, r.result]));
+          return transcribeLongMp3(blob, key, meter, fetch, {
+            rows,
+            save: async (part, result) => {
+              const { error } = await db
+                .from(table)
+                .insert({ call_id, source_version: version, part, result });
+              if (error) throw new Error("Checkpoint save failed");
+            },
+          });
+        };
+        const row = large
+          ? await transcribeWindows()
+          : await transcribeOpenAI(
+              blob.slice(0, blob.size, extensions[ext]),
+              ext,
+              key,
+              meter,
+              fetch,
+              signal,
+            );
         const { error: save } = await db
           .from("call_transcripts")
           .insert({ call_id, organization_id, ...row });
         if (save) throw new Error("Save failed");
         receipt = { saved: true };
+        if (large)
+          await db
+            .from("coaching_transcription_windows")
+            .delete()
+            .eq("call_id", call_id)
+            .then(
+              ({ error }) => {
+                if (error) console.error("Could not clear transcription checkpoints");
+              },
+              () => console.error("Could not clear transcription checkpoints"),
+            );
       } catch (e) {
         receipt = e instanceof RecordingError ? { error: e.message } : { retry: true };
       } finally {

@@ -18,3 +18,10 @@ it("keeps actionable errors and hides raw provider responses", () => {
   expect(recordingError("Too little speech was transcribed to review")?.canReupload).toBe(true);
   expect(recordingError("Gemini generate failed: 503 private")?.message).not.toMatch(/private/);
 });
+
+it("allows a saved recording retry after an old timeout without exposing the provider response", () => {
+  expect(recordingError("Gemini generate failed: 524 private details")).toEqual({
+    message: "Transcription timed out. Your original recording is saved.",
+    canReupload: true,
+  });
+});
