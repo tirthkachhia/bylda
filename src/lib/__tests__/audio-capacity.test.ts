@@ -34,7 +34,16 @@ it("distinguishes exhausted balance, request pacing and outages without persisti
     seconds: 82,
     limit: "tokens per min",
   });
-  expect((await check("insufficient_quota"))?.reason).toBe("quota");
+  for (const code of [
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "project_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+    "organization_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+  ]) {
+    expect((await check(code))?.reason).toBe("quota");
+  }
   expect((await audioPressure(new Response(null, { status: 503 })))?.reason).toBe("upstream");
   expect(await audioPressure(new Response(null, { status: 413 }))).toBeUndefined();
 });
@@ -50,6 +59,7 @@ it("defers excess deliveries and makes one recovery probe, preserving completed 
       "20261228000202_scheduled_function_tickets",
       "20261230042200_transcription_capacity",
       "20261230043100_audio_daily_budget",
+      "20261230044600_audio_queue_heartbeat",
     ])
       await db.exec(readFileSync("supabase/migrations/" + path + ".sql", "utf8"));
     const calls = (await db.query<{ id: string }>("select id from calls")).rows;
@@ -88,6 +98,14 @@ it("defers excess deliveries and makes one recovery probe, preserving completed 
     ).rows[0].seconds;
     expect(wait).toBeGreaterThan(1720);
     expect(await drain()).toHaveLength(0);
+    await db.exec(`update calls set metadata=metadata||'{"coaching_stage":"queued","transcription_status":"queued","coaching_updated_at":"2000-01-01T00:00:00Z"}'::jsonb;
+      select bylda_cron.drain_audio('https://example.invalid');`);
+    const refreshed = (
+      await db.query<{ id: string }>(
+        "select id from calls where (metadata->>'coaching_updated_at')::timestamptz>now()-interval '1 minute'",
+      )
+    ).rows.map((row) => row.id);
+    expect(refreshed.sort()).toEqual([0, 2, 3].map((i) => calls[i].id).sort());
     await db.exec("set role authenticated");
     await expect(drain()).rejects.toThrow(/permission denied/);
   } finally {

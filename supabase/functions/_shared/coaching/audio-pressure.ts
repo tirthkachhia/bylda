@@ -22,9 +22,16 @@ export async function audioPressure(response: Response): Promise<Pressure | unde
       .json()
       .catch(() => null)
   )?.error;
-  const quota = ["insufficient_quota", "billing_hard_limit_reached", "billing_not_active"].some(
-    (v) => err?.type === v || err?.code === v,
-  );
+  const quota = [
+    "insufficient_quota",
+    "billing_hard_limit_reached",
+    "billing_not_active",
+    "credit_balance_exhausted",
+    "organization_usage_limit_exceeded",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+  ].some((v) => err?.type === v || err?.code === v);
   const limit = String(err?.message ?? "")
     .match(
       /\b(TPD|RPD|RPM|TPM|requests per day|tokens per day|requests per min(?:ute)?|tokens per min(?:ute)?)\b/i,
