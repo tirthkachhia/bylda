@@ -1,3 +1,4 @@
+import { Link2, Mail, Printer } from "lucide-react";
 import { assignmentLink, emailDraft } from "./assignment-link";
 import { useState } from "react";
 import type { Rep } from "@/lib/coaching/types";
@@ -101,22 +102,29 @@ export function AssignmentDelivery({
       ) : (
         <strong>{rep.name}</strong>
       )}
+      {draft && !local && rep.user_id && <span className="assignment-recipient">{rep.email}</span>}
       <p>
         {rep.user_id ? "Sign-in required." : "Link this rep’s account to give them access."}
         {local && " This link works only on this device."}
       </p>
-      <div>
-        <button type="button" onClick={() => void copy()}>
+      <div className="assignment-actions">
+        <button className="share-copy" type="button" onClick={() => void copy()}>
+          <Link2 size={16} aria-hidden />
           Copy link
         </button>
         {draft && !local && rep.user_id ? (
-          <a href={draft}>Draft email to {rep.email}</a>
+          <a className="share-email" href={draft} aria-label={`Draft email to ${rep.email}`}>
+            <Mail size={16} aria-hidden />
+            Draft email
+          </a>
         ) : (
           <button type="button" disabled>
+            <Mail size={16} aria-hidden />
             Draft email
           </button>
         )}
         <button type="button" onClick={print}>
+          <Printer size={16} aria-hidden />
           Print / Save PDF
         </button>
       </div>

@@ -515,55 +515,59 @@ function ObjectiveCard({ objective: o }: { objective: LiveObjective }) {
         ).toLocaleDateString(undefined, { timeZone: "UTC" })}{" "}
         UTC
       </p>
-      {o.status === "assigned" &&
-        !o.acknowledged &&
-        c.representativeId &&
-        o.participantIds.includes(c.representativeId) && (
-          <Action disabled={busy} onClick={() => void change("acknowledge")}>
-            Acknowledge this assignment
-          </Action>
-        )}
-      {o.canManage && (
-        <>
-          <label className="b2-checkbox">
-            <input
-              type="checkbox"
-              checked={reviewed}
-              onChange={(e) => setReviewed(e.target.checked)}
-            />
-            I checked the findings.
-          </label>
-          {(transitions[o.status] ?? []).map((s) => (
-            <Action
-              key={s}
-              disabled={
-                busy ||
-                !reviewed ||
-                (["review", "completed"].includes(s) &&
-                  (o.followUp?.eligible ?? 0) < o.targetEligible)
-              }
-              onClick={() => void change(s)}
-            >
-              {s === "assigned"
-                ? "Confirm assignment"
-                : s === "completed"
-                  ? "Done"
-                  : s === "observing" && o.status === "review"
-                    ? "Adjust and keep checking"
-                    : `Move to ${s}`}
+      <footer className="focus-controls">
+        {o.status === "assigned" &&
+          !o.acknowledged &&
+          c.representativeId &&
+          o.participantIds.includes(c.representativeId) && (
+            <Action disabled={busy} onClick={() => void change("acknowledge")}>
+              Acknowledge this assignment
             </Action>
+          )}
+        {o.canManage && (
+          <>
+            <label className="b2-checkbox">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                onChange={(e) => setReviewed(e.target.checked)}
+              />
+              I checked the findings.
+            </label>
+            <div className="focus-transitions">
+              {(transitions[o.status] ?? []).map((s) => (
+                <Action
+                  key={s}
+                  disabled={
+                    busy ||
+                    !reviewed ||
+                    (["review", "completed"].includes(s) &&
+                      (o.followUp?.eligible ?? 0) < o.targetEligible)
+                  }
+                  onClick={() => void change(s)}
+                >
+                  {s === "assigned"
+                    ? "Confirm assignment"
+                    : s === "completed"
+                      ? "Done"
+                      : s === "observing" && o.status === "review"
+                        ? "Adjust and keep checking"
+                        : `Move to ${s}`}
+                </Action>
+              ))}
+            </div>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <details className="focus-history">
+          <summary>Focus history</summary>
+          {o.history.map((h, i) => (
+            <p key={i}>
+              {h.status.replaceAll("_", " ")} · {new Date(h.at).toLocaleString()}
+            </p>
           ))}
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <details>
-        <summary>Focus history</summary>
-        {o.history.map((h, i) => (
-          <p key={i}>
-            {h.status.replaceAll("_", " ")} · {new Date(h.at).toLocaleString()}
-          </p>
-        ))}
-      </details>
+        </details>
+      </footer>
     </article>
   );
 }

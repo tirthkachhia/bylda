@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   loadingSales: false,
   needsSetup: false,
   emptyHome: false,
+  multiObjection: false,
   hasSchedule: false,
   jobActive: false,
   runId: "canonical-run",
@@ -233,6 +234,9 @@ vi.mock("@tanstack/react-query", async () => {
               sampleAdequate: behavior !== "next-step",
               eligible: behavior === "next-step" ? 0 : 20,
               rateAvailable: behavior !== "next-step",
+              ...(state.multiObjection && behavior === "clarification"
+                ? { eligible: 28, observed: 0, calls: 25 }
+                : {}),
             },
             previous: measurement,
             comparable: false,
@@ -959,12 +963,27 @@ describe("PR #11 layout with the live backend", () => {
     render("home");
     expect(host.querySelector("h1")?.textContent).toBe("Team intelligence");
     expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "20 missed chances to check understanding",
+      "Check understanding",
     );
     expect(host.querySelector(".studio-matrix")).not.toBeNull();
     expect(host.textContent).not.toContain("What changed");
     act(() => host.querySelector<HTMLButtonElement>(".ph-source")!.click());
     expect(state.go).toHaveBeenCalledWith("calls", undefined, undefined, { behavior: "listening" });
+  });
+  it("counts multiple objections in one call without presenting missed calls", () => {
+    state.multiObjection = true;
+    try {
+      render("home");
+      expect(host.querySelector(".ph-source strong")?.textContent).toBe(
+        "0 of 28 objections clarified",
+      );
+      expect(host.querySelector(".ph-source .focus-result > span")?.textContent).toBe(
+        "25 calls · AI estimate",
+      );
+      expect(host.querySelector(".studio-manager-focus")?.textContent).not.toContain("28 missed");
+    } finally {
+      state.multiObjection = false;
+    }
   });
   it("keeps the manager at the selected example while cycling in either direction", () => {
     render("home");
@@ -981,7 +1000,13 @@ describe("PR #11 layout with the live backend", () => {
     render("home");
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next behavior"]')!.click());
     expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "15 missed chances to clarify objections",
+      "Clarify objections",
+    );
+    expect(host.querySelector(".ph-source strong")?.textContent).toBe(
+      "5 of 20 objections clarified",
+    );
+    expect(host.querySelector(".ph-source .focus-result > span")?.textContent).toBe(
+      "3 calls · AI estimate",
     );
     expect(host.querySelector(".ed-imprint")?.getAttribute("aria-label")).toContain(
       "15 missed and 5 completed",
@@ -992,7 +1017,7 @@ describe("PR #11 layout with the live backend", () => {
     });
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous behavior"]')!.click());
     expect(host.querySelector(".studio-manager-focus h3")?.textContent).toContain(
-      "check understanding",
+      "Check understanding",
     );
   });
   it.each([true, false])("toggles the monitor editor with a button (manager: %s)", (manager) => {
@@ -1574,6 +1599,9 @@ describe("PR #11 layout with the live backend", () => {
       (b) => b.textContent === "Move to review",
     );
     expect(review?.disabled).toBe(true);
+    const controls = review?.closest(".focus-controls");
+    expect(controls?.querySelector(".focus-history summary")?.textContent).toBe("Focus history");
+    expect(controls?.querySelector(".focus-transitions")?.contains(review!)).toBe(true);
   });
   it("keeps the current Calls filter when a manager opens and cancels creation", () => {
     const select = vi.fn();

@@ -18,7 +18,7 @@ import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-quer
 import { useWorkspace } from "../context";
 import { Go, Section, Notice } from "../primitives";
 
-import { behaviorLabels } from "@/lib/bylda-v2/types";
+import { behaviorLabels, type BehaviorKey } from "@/lib/bylda-v2/types";
 import {
   canonicalExplorerQuery,
   canonicalObservationsQuery,
@@ -47,6 +47,41 @@ import "./behavior-profile-colors.css";
 import "./live-charts.css";
 
 const measures = ["Rate", "Change", "Volume"] as const;
+
+const focusTitles = {
+  clarification: "Clarify objections",
+  discovery: "Explore buyer needs",
+  listening: "Check understanding",
+  "next-step": "Agree on next steps",
+  premature: "Explore before pitching",
+};
+
+function FocusResult({
+  behavior,
+  sample,
+}: {
+  behavior: BehaviorKey;
+  sample: Pick<CanonicalExplorerRow["current"], "eligible" | "observed" | "calls">;
+}) {
+  const { eligible, observed, calls } = sample;
+  const unit = {
+    clarification: eligible === 1 ? "objection clarified" : "objections clarified",
+    discovery: eligible === 1 ? "need explored" : "needs explored",
+    listening: eligible === 1 ? "understanding check made" : "understanding checks made",
+    "next-step": eligible === 1 ? "next step confirmed" : "next steps confirmed",
+    premature: eligible === 1 ? "early pitch" : "early pitches",
+  }[behavior];
+  return (
+    <span className="focus-result">
+      <strong>
+        {observed} of {eligible} {unit}
+      </strong>
+      <span>
+        {calls} {calls === 1 ? "call" : "calls"} · AI estimate
+      </span>
+    </span>
+  );
+}
 
 function BehaviorProfile({
   rows,
@@ -296,12 +331,6 @@ export function LiveHome() {
     .sort((a, b) => b.eligible - b.observed - (a.eligible - a.observed))[0];
   const ready = focus?.current;
   const missed = ready ? ready.eligible - ready.observed : 0;
-  const actions = {
-    clarification: "clarify objections",
-    discovery: "explore buyer needs",
-    listening: "check understanding",
-    "next-step": "agree on next steps",
-  };
   const example = clips.find((x) => x.item && !x.item.observed && x.item.behavior_key === behavior);
   const plan = () => go("development", "create:" + behavior, repId ?? candidate?.rep_id);
   const openFocus = () => go("development", "focus", active?.id);
@@ -372,18 +401,11 @@ export function LiveHome() {
                 {ready && behavior && lead ? (
                   <div className="ed-feature">
                     <div className="ed-lead" aria-live="polite" key={behavior}>
-                      <h3>
-                        <span className="ed-missed-count">{missed}</span>{" "}
-                        <span className="ed-finding">
-                          <span className="ed-missed-label">
-                            missed {missed === 1 ? "chance" : "chances"}
-                          </span>{" "}
-                          <span>to {actions[behavior as keyof typeof actions]}.</span>
-                        </span>
-                      </h3>
+                      <h3>{focusTitles[behavior]}</h3>
                       <p>{lead.action}</p>
                       <details>
                         <summary>Why this focus?</summary>
+                        <p>Bylda counts each opportunity it detects. One call can have several.</p>
                         {rationale ? (
                           <p>
                             {rationale.missed} calls with misses · {rationale.recent} in 14 days ·{" "}
@@ -421,9 +443,7 @@ export function LiveHome() {
                       <Imprint key={behavior} missed={missed} total={ready.eligible} dense />
                       <figcaption>
                         <button className="ph-source" onClick={openCalls}>
-                          <span>{missed} missed</span>
-                          <span>{ready.observed} done</span>
-                          <span>Across {ready.calls} calls</span>
+                          <FocusResult behavior={behavior} sample={ready} />
                         </button>
                         {choices.length > 1 && (
                           <div className="ed-step">
@@ -649,13 +669,13 @@ export function LiveHome() {
                 </section>
               </div>
             )}
-            {candidate && lead && (
+            {candidate && behavior && lead && (
               <button className="ed-plan" onClick={plan}>
                 <Initials name={candidate.name} />
                 <div>
                   <strong>Practice with {candidate.name}</strong>
                   <small>
-                    {candidate.eligible - candidate.observed} missed of {candidate.eligible} chances
+                    <FocusResult behavior={behavior} sample={candidate} />
                   </small>
                 </div>
                 <p>{lead.check}</p>
@@ -714,10 +734,7 @@ export function LiveHome() {
                         />
                       </button>
                       <figcaption>
-                        <strong>
-                          {personalSample.observed} of {personalSample.eligible}
-                        </strong>{" "}
-                        opportunities observed
+                        <FocusResult behavior={personalBehavior} sample={personalSample} />
                       </figcaption>
                     </figure>
                   )}

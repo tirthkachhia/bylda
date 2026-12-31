@@ -13,28 +13,57 @@
   cursor: pointer;
   padding-block: 6px;
 }
-.assignment-delivery > div {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-block: 10px;
+.assignment-delivery .assignment-recipient {
+  color: var(--dim, #696961);
+  font-size: 13px;
+  margin-bottom: 6px;
 }
-.assignment-delivery > div :is(a, button) {
+.assignment-delivery .assignment-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 14px 6px;
+}
+.assignment-delivery .assignment-actions > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border: 1px solid var(--line, #dad7d3);
   background: var(--paper, white);
   color: var(--ink, #201f1c);
   font:
-    600 13px/1.4 Geist,
+    600 14px/1.3 Geist,
     sans-serif;
-  padding: 10px 12px;
+  padding: 10px 14px;
   min-height: 42px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   text-decoration: none;
 }
-.assignment-delivery > div button:disabled {
+.assignment-delivery .assignment-actions > button.share-copy {
+  background: var(--accent, #8d2436);
+  border-color: transparent;
+  color: white;
+}
+.assignment-delivery .assignment-actions > a.share-email {
+  background: var(--ink, #20211c);
+  border-color: transparent;
+  color: white;
+}
+.assignment-delivery .assignment-actions > :is(a, button:enabled):hover {
+  filter: brightness(0.93);
+}
+.assignment-delivery .assignment-actions > button:disabled {
   opacity: 0.58;
   cursor: default;
+}
+@media (max-width: 540px) {
+  .assignment-delivery .assignment-actions > :is(a, button) {
+    width: 100%;
+    min-height: 44px;
+  }
 }
 .assignment-delivery > span {
   display: block;

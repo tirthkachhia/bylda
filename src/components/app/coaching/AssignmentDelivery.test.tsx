@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assignmentLink, emailDraft } from "./assignment-link";
 import { AssignmentDelivery, DeliveryNotice } from "./AssignmentDelivery";
@@ -33,4 +33,26 @@ it("explains in-app delivery and withholds email for a rep with no linked accoun
   );
   expect(html).not.toContain("mailto:");
   expect(html).toContain("Print / Save PDF");
+});
+
+it.each(["localhost", "app.example.org"])("shows the correct sharing actions on %s", (hostname) => {
+  const root = document.createElement("div");
+  vi.stubGlobal("window", { location: new URL("https://" + hostname) });
+  try {
+    root.innerHTML = renderToStaticMarkup(
+      <AssignmentDelivery view="focus" id="id" title="Practice" due="Monday" people={[rep]} />,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  const actions = root.querySelector(".assignment-actions")!;
+  expect(actions.querySelector(".share-copy")?.textContent).toBe("Copy link");
+  if (hostname === "localhost") {
+    expect(actions.querySelector("button:disabled")?.textContent).toBe("Draft email");
+  } else {
+    expect(root.querySelector(".assignment-recipient")?.textContent).toBe(rep.email);
+    expect(actions.querySelector(".share-email")?.textContent).toBe("Draft email");
+    expect(actions.querySelector("a")?.getAttribute("aria-label")).toContain(rep.email);
+    expect(actions.querySelector("a")?.getAttribute("href")).toMatch(/^mailto:/);
+  }
 });
