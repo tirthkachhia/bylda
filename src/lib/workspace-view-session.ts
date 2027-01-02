@@ -31,6 +31,26 @@ export function clearWorkspaceView(userId: string) {
   }
 }
 
+export function startManagerOAuth() {
+  sessionStorage.setItem(intentKey, "manager");
+}
+
+export function managerOAuthPending() {
+  try {
+    return sessionStorage.getItem(intentKey) === "manager";
+  } catch {
+    return false;
+  }
+}
+
+export function clearOAuthIntent() {
+  try {
+    sessionStorage.removeItem(intentKey);
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+
 export function startAgentOAuth() {
   // Failing to persist intent should stop the login rather than restoring the
   // previous manager presentation after an agent explicitly chooses agent login.

@@ -26,7 +26,7 @@ export const Route = createFileRoute("/auth/sign-in")({
   component: () => <SignIn />,
 });
 
-export function SignIn() {
+export function SignIn({ manager = false }: { manager?: boolean }) {
   const rawRedirect = useRouterState({
     select: (state) => (state.location.search as { redirect?: string }).redirect,
   });
@@ -48,7 +48,9 @@ export function SignIn() {
       });
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in could not be verified.");
-      const workspace = await configureLoginWorkspace(data.user.id);
+      const workspace = manager
+        ? await configureLoginWorkspace(data.user.id, true)
+        : await configureLoginWorkspace(data.user.id);
       setWorkspaceView(
         data.user.id,
         workspace && ["owner", "admin", "manager"].includes(workspace.role) ? "manager" : "agent",
@@ -63,7 +65,8 @@ export function SignIn() {
   return (
     <AuthShell
       screen="sign-in"
-      title="Sign in"
+      title={manager ? "Manager sign in" : "Sign in"}
+      subtitle={manager ? "Use the account you manage your team with." : undefined}
       action={
         <>
           <span>New to Bylda?</span>
@@ -73,7 +76,7 @@ export function SignIn() {
         </>
       }
     >
-      <OAuthSignIn provider="google" redirect={redirect ?? "/app/v2"} />
+      <OAuthSignIn manager={manager} provider="google" redirect={redirect ?? "/app/v2"} />
       <p className="access-divider">or sign in with email</p>
       <form onSubmit={onSubmit}>
         <Field label="Work email">
@@ -113,10 +116,18 @@ export function SignIn() {
           </div>
         </div>
         <Button type="submit" disabled={loading}>
-          {loading ? "Signing in…" : "Sign in"}
+          {loading ? "Signing in…" : manager ? "Sign in as manager" : "Sign in"}
           {!loading && <ArrowRight aria-hidden />}
         </Button>
       </form>
+      <Link
+        className="access-login-switch"
+        to={manager ? "/auth/sign-in" : "/auth/manager-sign-in"}
+        search={{ redirect }}
+      >
+        {manager ? "Back to regular sign in" : "Manager sign in"}
+        <ArrowRight size={16} aria-hidden />
+      </Link>
     </AuthShell>
   );
 }

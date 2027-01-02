@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   invalidate: vi.fn(),
   toast: vi.fn(),
   signIn: vi.fn(),
+  google: vi.fn(),
   configure: vi.fn(),
   brief: vi.fn(),
 }));
@@ -16,7 +17,9 @@ vi.mock("@/lib/workspace-view", () => ({ useWorkspaceView: () => state.view }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useRouterState: () => undefined,
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
   Navigate: ({ to }: { to: string }) => <a href={to}>Open redesigned workspace</a>,
 }));
 vi.mock("@tanstack/react-query", () => ({
@@ -35,14 +38,18 @@ vi.mock("@/components/app/ManagerIntelligenceFeed", () => ({
   },
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { signInWithPassword: state.signIn } },
+  supabase: { auth: { signInWithPassword: state.signIn, signInWithOAuth: state.google } },
 }));
 vi.mock("@/lib/manager-access", () => ({ configureLoginWorkspace: state.configure }));
 vi.mock("@/lib/invokeEdge", () => ({ invokeEdge: state.invite }));
 vi.mock("sonner", () => ({ toast: { success: state.toast, error: state.toast } }));
 import { ManagerAgents } from "@/components/app/coaching/ManagerAgents";
+import { Route as ManagerLoginRoute } from "@/routes/auth.manager-sign-in";
+import { ManagerOAuthReturn } from "@/components/app/ManagerOAuthReturn";
+import { managerOAuthPending, readWorkspaceView } from "@/lib/workspace-view-session";
 import { SignIn } from "@/routes/auth.sign-in";
 import { Route } from "@/routes/app.manager";
+const ManagerLogin = ManagerLoginRoute.options.component as ComponentType;
 const ManagerHome = Route.options.component as ComponentType;
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { value: true, configurable: true });
 const host = document.createElement("div");
@@ -56,6 +63,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
   root = createRoot(host);
 });
 function fill(input: HTMLInputElement, value: string) {
@@ -214,3 +223,61 @@ it("can reveal and mask the password without submitting the login", () => {
   expect(input.value).toBe("test-only");
   expect(state.signIn).not.toHaveBeenCalled();
 });
+
+it("links regular and manager sign in without changing the form layout", () => {
+  act(() => root.render(<SignIn />));
+  expect(host.querySelector('a[href="/auth/manager-sign-in"]')?.textContent).toContain(
+    "Manager sign in",
+  );
+  act(() => root.render(<ManagerLogin />));
+  expect(host.querySelector("h1")?.textContent).toBe("Manager sign in");
+  expect(host.querySelector('button[type="submit"]')?.textContent).toContain("Sign in as manager");
+  expect(host.querySelector('a[href="/auth/sign-in"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/auth/forgot-password"]')).not.toBeNull();
+  expect(host.querySelector(".access-oauth")?.textContent).toContain("Google");
+});
+
+it("opens the managed workspace only after verifying the password account", async () => {
+  const replace = vi.fn();
+  vi.stubGlobal("location", { replace });
+  state.signIn.mockResolvedValue({ data: { user: { id: "mixed" } }, error: null });
+  state.configure
+    .mockRejectedValueOnce(new Error("No manager access"))
+    .mockResolvedValueOnce({ organization_id: "work", role: "manager" });
+  act(() => root.render(<ManagerLogin />));
+  await submit();
+  expect(state.configure).toHaveBeenCalledWith("mixed", true);
+  expect(state.toast).toHaveBeenCalledWith("No manager access");
+  expect(replace).not.toHaveBeenCalled();
+  expect(readWorkspaceView("mixed")).toBe("agent");
+  await submit();
+  expect(readWorkspaceView("mixed")).toBe("manager");
+  expect(replace).toHaveBeenCalledWith("/app/v2");
+});
+
+it.each([true, false])(
+  "verifies manager Google login before opening the app (allowed=%s)",
+  async (allowed) => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { origin: "https://app.example.com", reload });
+    state.google.mockResolvedValueOnce({ error: null });
+    act(() => root.render(<ManagerLogin />));
+    await act(async () => host.querySelector<HTMLButtonElement>(".access-oauth")!.click());
+    expect(state.google).toHaveBeenCalledWith({
+      provider: "google",
+      options: { redirectTo: "https://app.example.com/app/v2" },
+    });
+    expect(managerOAuthPending()).toBe(true);
+    if (allowed) state.configure.mockResolvedValueOnce({ organization_id: "work", role: "admin" });
+    else state.configure.mockRejectedValueOnce(new Error("Manager access required"));
+    await act(async () => root.render(<ManagerOAuthReturn userId="google-user" />));
+    expect(state.configure).toHaveBeenCalledWith("google-user", true);
+    expect(reload).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(readWorkspaceView("google-user")).toBe(allowed ? "manager" : "agent");
+    if (allowed) expect(managerOAuthPending()).toBe(false);
+    else
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+        "Manager access required",
+      );
+  },
+);

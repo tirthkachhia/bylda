@@ -204,6 +204,16 @@
 .access-form .figma-button.page30-primary:hover {
   background: var(--accent-deep);
 }
+.access-login-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  margin: 10px auto 0;
+  width: fit-content;
+  font-size: 14px;
+}
 .access-divider {
   display: flex;
   align-items: center;

@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-router";
 
 import { useEffect, useState } from "react";
+import { ManagerOAuthReturn } from "@/components/app/ManagerOAuthReturn";
+import { managerOAuthPending } from "@/lib/workspace-view-session";
 import { AuthenticatorGate } from "@/components/app/AuthenticatorGate";
 import { ConnectedWorkspace } from "@/components/bylda-v2/ConnectedWorkspace";
 import { retainedArea, redesignedDestination } from "@/lib/bylda-v2/legacy-navigation";
@@ -22,8 +24,12 @@ export const Route = createFileRoute("/app")({
 
 function ProtectedAppLayout() {
   const { user, profile, currentOrg, loading } = useAuth();
+  const checkingManager = !!user && managerOAuthPending();
   const needsSetup =
-    !!user && currentOrg?.owner_id === user.id && profile?.onboarding_complete === false;
+    !checkingManager &&
+    !!user &&
+    currentOrg?.owner_id === user.id &&
+    profile?.onboarding_complete === false;
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
   const [slowSession, setSlowSession] = useState(false);
@@ -75,9 +81,13 @@ function ProtectedAppLayout() {
 
   return (
     <AuthenticatorGate>
-      <WorkspaceViewProvider>
-        <AppLayout />
-      </WorkspaceViewProvider>
+      {checkingManager ? (
+        <ManagerOAuthReturn userId={user.id} />
+      ) : (
+        <WorkspaceViewProvider>
+          <AppLayout />
+        </WorkspaceViewProvider>
+      )}
     </AuthenticatorGate>
   );
 }

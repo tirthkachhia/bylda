@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { startAgentOAuth } from "@/lib/workspace-view-session";
+import { clearOAuthIntent, startAgentOAuth, startManagerOAuth } from "@/lib/workspace-view-session";
 export function OAuthSignIn({
   provider,
   redirect = "/app",
+  manager = false,
 }: {
   provider: "google" | "azure";
   redirect?: string;
+  manager?: boolean;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -20,9 +22,10 @@ export function OAuthSignIn({
           setBusy(true);
           setError("");
           try {
-            startAgentOAuth();
+            if (manager) startManagerOAuth();
+            else startAgentOAuth();
           } catch {
-            setError("Browser storage is required to select your agent workspace.");
+            setError("Browser storage is required to select your workspace.");
             setBusy(false);
             return;
           }
@@ -40,6 +43,7 @@ export function OAuthSignIn({
               if (error) throw error;
             })
             .catch((e) => {
+              clearOAuthIntent();
               setError(e.message);
               setBusy(false);
             });

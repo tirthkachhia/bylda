@@ -452,10 +452,11 @@ it("aggregates full pattern cohorts, exposes real representative spread and resp
     [[id(100), id(101), id(102)]],
   );
   await asUser(owner);
+  // The preceding monitor fixture timestamps these calls relative to now.
   const get = async (repId: string | null = null, search = "", outcome: string | null = null) =>
     (
       await db.query<any>(
-        "select coaching_canonical_explorer($1,'2026-12-01','2027-01-01',$2,$3,$4) value",
+        "select coaching_canonical_explorer($1,now()-interval '30 days',now(),$2,$3,$4) value",
         [org, repId, search, outcome],
       )
     ).rows[0].value;
@@ -478,7 +479,7 @@ it("aggregates full pattern cohorts, exposes real representative spread and resp
   expect((await get(null, "", "declined")).totalCalls).toBe(0);
   const sources = (
     await db.query<any>(
-      "select read_coaching_canonical_sources($1,null,'2026-12-01','2027-01-01',null,0,'premature','Pattern fixture','follow_up') value",
+      "select read_coaching_canonical_sources($1,null,now()-interval '30 days',now(),null,0,'premature','Pattern fixture','follow_up') value",
       [org],
     )
   ).rows[0].value;
@@ -488,7 +489,7 @@ it("aggregates full pattern cohorts, exposes real representative spread and resp
   expect((await get()).rows.find((r: any) => r.behavior === "premature").current.eligible).toBe(6);
   await expect(get(peerRep)).rejects.toThrow("not authorized");
   await expect(
-    db.query("select coaching_canonical_explorer($1,'2026-12-01','2027-01-01')", [otherOrg]),
+    db.query("select coaching_canonical_explorer($1,now()-interval '30 days',now())", [otherOrg]),
   ).rejects.toThrow("access required");
 });
 it("counts a recurring sequence only when all three observations occur in order in the same retained run", async () => {
